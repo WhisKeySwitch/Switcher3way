@@ -1,5 +1,15 @@
 # Tasks
 
+> **German and French were taken over by `add-western-languages-with-cyrillic`** (2026-10-14), which
+> adds them together with Spanish and Italian, in combination with the Cyrillic languages. The tasks
+> below that name de or fr (1.2–1.4 corpora and measurement, 2.1 rows, 5.1–5.4, 6.2, 8.3) are done
+> or tracked there; this change keeps the framework (unsupported-language skip, the preference popup,
+> Belarusian and Kazakh) and the Bulgarian record at the end.
+>
+> **Outcome there (2026-11-10): French admitted, German declined** — it failed the typo bar in
+> ru+bg+de and takes part on the dictionary alone. Where a task below expects German detection
+> (5.1, 6.2, 8.3), read it as French and Italian.
+
 ## 1. Measure first
 
 - [ ] 1.1 Replace the draft `BulgarianCostTests.swift` with `LanguageCombinationTests.swift`, which reads layout tables at run time from every installed input source and skips a language with a printed reason when its layout or dictionary is missing. Verify: the file compiles and the old draft is gone.

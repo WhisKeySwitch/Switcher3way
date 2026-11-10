@@ -47,5 +47,18 @@ enum ShortWordFixture {
             "аз", "ти", "то", "те", "ни", "ви", "му", "ги", "им", "ѝ", "са", "сте", "от", "до",
             "във", "със", "той", "ние", "вие", "кой", "коя", "кое", "още", "тук", "път", "ли",
         ],
+        // The short words of the French and Italian prose in `CombinationCorpus`,
+        // extracted as above — elided forms whole (`c'è`), since the resolver judges them whole.
+        "fr": [
+            "a", "au", "aux", "bus", "ce", "ces", "de", "des", "dit", "du", "en", "est", "et", "il",
+            "ira", "je", "la", "le", "les", "lis", "ma", "me", "mes", "mon", "mot", "on", "ont",
+            "ou", "par", "pas", "peu", "que", "qui", "rue", "se", "si", "sur", "tel", "un", "une",
+            "à", "ça",
+        ],
+        "it": [
+            "a", "amo", "c'è", "che", "ciò", "con", "da", "di", "e", "ed", "era", "fa", "gli", "ha",
+            "i", "il", "in", "la", "le", "lo", "lì", "ma", "mi", "mia", "mio", "ne", "non", "o",
+            "per", "po", "se", "si", "tra", "un", "una", "via", "è",
+        ],
     ]
 }

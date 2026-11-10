@@ -116,6 +116,9 @@ final class KeyboardMonitor: @unchecked Sendable {
     var onWordBoundary: (() -> Void)?
     /// issue #10: any user input/click — to hide the caret flag while typing.
     var onUserInput: (() -> Void)?
+    /// Characters a run of keys leaves on screen in the current layout, nil when it cannot tell.
+    /// Wired by the app to the resolver's rendering; the tap runs on the main run loop.
+    var screenLength: (([TypedKey]) -> Int?)?
     /// Called SYNCHRONOUSLY for every real keydown/click (synthetic events are filtered out
     /// before this by kSwitcher3wEventMarker) — aborts the retype engine's in-flight injection
     /// so its backspaces never erase characters the user just typed. Must stay synchronous:
@@ -340,8 +343,13 @@ final class KeyboardMonitor: @unchecked Sendable {
         // Backspace
         if keyCode == KC.backspace {
             if currentWordLength > 0 {
-                currentWordLength -= 1
-                if !currentWordKeys.isEmpty { currentWordKeys.removeLast() }
+                // One Backspace removes one character on screen, and a dead-key accent is two keys.
+                if let length = screenLength {
+                    currentWordKeys = KeyComposition.afterBackspace(currentWordKeys, length: length)
+                } else if !currentWordKeys.isEmpty {
+                    currentWordKeys.removeLast()
+                }
+                currentWordLength = currentWordKeys.count
             } else {
                 fullReset()
             }

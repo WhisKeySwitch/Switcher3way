@@ -155,5 +155,37 @@ public enum ShortWords {
             // abbreviations typed as themselves
             "лв", "км", "кг", "см", "мм", "мин", "сек", "бр", "ул", "др", "гр", "тел",
         ],
+        // French: articles, pronouns and the elided forms short enough to fall under the list
+        // (`l'a`, `n'a`, `c'a`), prepositions, and the short forms of être and avoir.
+        "fr": [
+            "a", "à", "y", "ô", "o",
+            "ah", "ai", "as", "au", "ça", "ce", "de", "du", "en", "es", "et", "eu", "il", "je",
+            "la", "le", "lu", "ma", "me", "mi", "ne", "ni", "nu", "oh", "on", "or", "ou", "où",
+            "pu", "sa", "se", "si", "ta", "te", "tu", "un", "va", "vu", "ok",
+            "aux", "bon", "bus", "ces", "cet", "dit", "des", "dès", "est", "été", "eux",
+            "fin", "fit", "ici", "ils", "ira", "ont", "jus", "les", "lis", "lui", "mal", "mer",
+            "mes", "moi", "mon", "mot", "nez", "nos", "par", "pas", "peu", "pré", "qui", "que",
+            "rue", "sec", "ses", "six", "son", "sud", "sur", "tel", "ton", "toi", "tes", "tôt",
+            "une", "vie", "vos", "été", "car", "dix", "est", "oui", "non", "eau",
+            "feu", "fil", "lit", "nul", "sel", "tas", "vin", "riz",
+            "l'a", "n'a", "m'a", "t'a", "s'y", "j'y",
+            "kg", "km", "cm", "mm", "min", "env", "etc", "tél",
+        ],
+        // Italian: articles and their elided forms, the articulated prepositions, pronouns, the
+        // short forms of essere, avere and fare, and the accented monosyllables (`è`, `già`, `più`).
+        "it": [
+            "a", "e", "è", "i", "o",
+            "ad", "ah", "ce", "ci", "da", "dà", "di", "dì", "ed", "eh", "fa", "fu", "ha", "ho",
+            "il", "in", "io", "la", "là", "le", "li", "lì", "lo", "ma", "me", "mi", "ne", "né",
+            "no", "od", "oh", "ok", "or", "po", "qua", "qui", "re", "se", "sé", "si", "sì", "so",
+            "su", "sa", "sto", "te", "ti", "tu", "tè", "un", "va", "vi", "zio",
+            "ai", "al", "all", "amo", "bar", "blu", "bus", "c'è", "che", "chi",
+            "ciò", "col", "com", "con", "cui", "dai", "dal", "del", "dei", "due", "era", "fai",
+            "fra", "gas", "già", "gli", "hai", "lei", "lui", "mai", "mia", "mie",
+            "mio", "mie", "nei", "nel", "noi", "non", "nè", "ora", "per", "più", "può", "re",
+            "sei", "sta", "sul", "sue", "suo", "tra", "tre", "tua", "tue", "tuo", "una", "uno",
+            "via", "voi", "c'è", "dov", "gol", "mal", "mar",
+            "kg", "km", "cm", "mm", "min", "ecc", "tel", "sig",
+        ],
     ]
 }

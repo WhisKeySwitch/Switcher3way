@@ -33,14 +33,14 @@ public enum TypoGuard {
         for i in chars.indices {
             var v = chars
             v.remove(at: i)
-            if dict.isValidWord(String(v), lang: lang) { return true }
+            if LanguageProfile.isWord(String(v), lang: lang, dict: dict) { return true }
         }
 
         // Two adjacent letters swapped.
         for i in 0..<(chars.count - 1) {
             var v = chars
             v.swapAt(i, i + 1)
-            if dict.isValidWord(String(v), lang: lang) { return true }
+            if LanguageProfile.isWord(String(v), lang: lang, dict: dict) { return true }
         }
 
         // A wrong or extra letter. This is the part that needs the alphabet, and it is why the
@@ -52,12 +52,12 @@ public enum TypoGuard {
             for i in 0...chars.count {
                 var v = chars
                 v.insert(c, at: i)
-                if dict.isValidWord(String(v), lang: lang) { return true }
+                if LanguageProfile.isWord(String(v), lang: lang, dict: dict) { return true }
             }
             for i in chars.indices where chars[i] != c {
                 var v = chars
                 v[i] = c
-                if dict.isValidWord(String(v), lang: lang) { return true }
+                if LanguageProfile.isWord(String(v), lang: lang, dict: dict) { return true }
             }
         }
         return false

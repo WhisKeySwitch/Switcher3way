@@ -104,15 +104,18 @@ struct SystemLayoutCatalog: LayoutCatalog {
         guard let source = LayoutSwitcher.installedLayouts()
             .first(where: { LayoutSwitcher.sourceID($0) == layoutID }),
               let data = DynamicKeyMapping.layoutDataForSource(source) else { return nil }
-        var out = ""
-        for k in keys {
-            guard let c = DynamicKeyMapping.translateKeycode(k.keyCode, layoutData: data,
-                                                             shift: k.shift, caps: k.caps) else {
-                return nil
-            }
-            out.append(c)
+        // Composed, so a dead-key accent reads as the character on screen in every layout.
+        return DynamicKeyMapping.renderWord(keys, layoutData: data)
+    }
+
+    /// One layout lookup for the whole word, rather than the default's one per key.
+    func renderEachKey(_ keys: [TypedKey], layoutID: String) -> [Character?] {
+        guard let source = LayoutSwitcher.installedLayouts()
+            .first(where: { LayoutSwitcher.sourceID($0) == layoutID }),
+              let data = DynamicKeyMapping.layoutDataForSource(source) else {
+            return keys.map { _ in nil }
         }
-        return out
+        return keys.map { DynamicKeyMapping.translateKeycode($0.keyCode, layoutData: data, shift: $0.shift, caps: $0.caps) }
     }
 }
 

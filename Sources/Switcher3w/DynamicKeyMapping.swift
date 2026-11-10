@@ -130,6 +130,34 @@ enum DynamicKeyMapping {
         return data
     }
 
+    /// A whole word as the layout types it, dead keys included (`´` then `a` is `á` on Spanish), as
+    /// on screen. The rules are `KeyComposition`'s; this supplies `UCKeyTranslate` with the dead-key
+    /// state carried between keys.
+    static func renderWord(_ keys: [TypedKey], layoutData: Data) -> String? {
+        KeyComposition.render(keys) { key, deadKeyState in
+            composingTranslate(key, layoutData: layoutData, deadKeyState: &deadKeyState)
+        }
+    }
+
+    /// One key through `UCKeyTranslate` without the no-dead-keys mask: a dead key yields "" and a
+    /// non-zero state, the key after it yields the composed character.
+    static func composingTranslate(_ key: TypedKey, layoutData: Data, deadKeyState: inout UInt32) -> String? {
+        var chars = [UniChar](repeating: 0, count: 4)
+        var length = 0
+        var modifierKeyState: UInt32 = key.shift ? (UInt32(shiftKey >> 8) & 0xFF) : 0
+        if key.caps { modifierKeyState |= UInt32(alphaLock >> 8) & 0xFF }
+        let result = layoutData.withUnsafeBytes { rawBuffer -> OSStatus in
+            guard let ptr = rawBuffer.baseAddress?.assumingMemoryBound(to: UCKeyboardLayout.self) else {
+                return -1
+            }
+            return UCKeyTranslate(ptr, key.keyCode, UInt16(kUCKeyActionDown), modifierKeyState,
+                                  UInt32(LMGetKbdType()), 0, &deadKeyState,
+                                  chars.count, &length, &chars)
+        }
+        guard result == noErr else { return nil }
+        return String(utf16CodeUnits: chars, count: length)
+    }
+
     static func translateKeycode(_ keycode: UInt16, layoutData: Data, shift: Bool, caps: Bool = false) -> Character? {
         var deadKeyState: UInt32 = 0
         var chars = [UniChar](repeating: 0, count: 4)

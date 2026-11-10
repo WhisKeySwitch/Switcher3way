@@ -190,10 +190,16 @@ final class BulgarianTests: XCTestCase {
             XCTAssertTrue(real.isValidWord(p.canary.word, lang: code), "\(code) rejects its canary \(p.canary.word)")
             XCTAssertFalse(real.isValidWord(p.canary.mash, lang: code), "\(code) accepts its mash \(p.canary.mash)")
         }
-        // The Bulgarian canary must be Bulgarian only, or a dictionary answering for the wrong
-        // language would pass it.
-        if real.isAvailable("ru") { XCTAssertFalse(real.isValidWord("здравей", lang: "ru")) }
-        if real.isAvailable("uk") { XCTAssertFalse(real.isValidWord("здравей", lang: "uk")) }
+        // Each canary must belong to its language only, or a dictionary answering for the wrong
+        // language would pass it. Within a script only: the Latin dictionaries accept every
+        // Cyrillic word (`привіт` is "valid English" — they do not flag a script they do not
+        // cover), which is harmless, because a Latin layout never renders Cyrillic for them to judge.
+        for (code, p) in LanguageProfile.all {
+            for (other, q) in LanguageProfile.all where other != code && q.script == p.script && real.isAvailable(other) {
+                XCTAssertFalse(real.isValidWord(p.canary.word, lang: other),
+                               "\(code)'s canary \(p.canary.word) is also a \(other) word")
+            }
+        }
     }
     #endif
 }

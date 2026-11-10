@@ -5,7 +5,7 @@ import Foundation
 ///
 /// `en` and `uk` are the Windows port's `PrecisionRecallCorpus`
 /// (`windows/tests/Switcher3way.Core.Tests/Corpus.cs`), copied verbatim so both ports score against
-/// the same text. `ru`, `bg`, `de` and `fr` were written for this measurement on the same pattern:
+/// the same text. `ru`, `bg`, `de`, `fr`, `es` and `it` were written for this measurement on the same pattern:
 /// someone describing their work, an evening out, a visit to their parents. They include the
 /// language's own capitalisation, apostrophes and hyphens, because the keep measurement types them
 /// as they are.
@@ -153,6 +153,49 @@ enum CombinationCorpus {
         toujours une tarte quand j'arrive et me dit que j'ai maigri. Mon père me montre le jardin et
         raconte comment les pommes de terre ont poussé cette année. J'aime ces voyages parce qu'ils me
         rappellent mon enfance, quand tout semblait simple.
+        """,
+        "es": """
+        Hoy quiero escribir algunas frases en español para comprobar cómo se comporta el programa con un
+        texto normal. Cuando escribo rápido, me equivoco a menudo, y es normal, porque nadie escribe sin
+        errores. Lo importante es que el programa no intente corregir lo que no está mal. Por ejemplo, si
+        me olvido de una letra en una palabra, es una simple errata y no otra distribución del teclado.
+        Lo hablamos con mis compañeros y estuvimos de acuerdo en que es mejor dejar una palabra como está
+        que convertirla en algo que nadie entiende. Me gusta mucho mi trabajo, pero a veces me quita
+        demasiado tiempo. Hay que encontrar un equilibrio entre el trabajo y el descanso. Mañana será
+        otro día y todo saldrá bien. Me llamo Lucía y trabajo como correctora en una pequeña editorial
+        en las afueras de la ciudad. Cada día leo decenas de páginas escritas por otros, corrijo errores
+        y escribo cartas cortas a los autores. El trabajo me gusta, aunque cuesta concentrarse cuando la
+        calle está llena de ruido. Mi ordenador es viejo y el teclado se atasca un poco, así que a veces
+        las letras se duplican o desaparecen. Anoche fui al teatro con una amiga. La obra era larga pero
+        muy interesante, y después estuvimos mucho tiempo hablando de ella en la parada mientras
+        esperábamos el autobús. De camino a casa empezó a llover y me acordé de que el paraguas se había
+        quedado en la oficina. La semana que viene pienso tomarme unos días libres e ir a ver a mis
+        padres al pueblo. Allí todo es tranquilo, huele a manzanas y por la mañana se oyen los gallos. Mi
+        madre siempre hace una tarta cuando llego y me dice que he adelgazado. Mi padre me enseña el
+        huerto y me cuenta cómo han crecido las patatas este año. Me encantan estos viajes porque me
+        recuerdan mi niñez, cuando todo parecía sencillo.
+        """,
+        "it": """
+        Oggi voglio scrivere alcune frasi in italiano per controllare come si comporta il programma con
+        un testo normale. Quando scrivo in fretta sbaglio spesso, ed è normale, perché nessuno scrive
+        senza errori. L'importante è che il programma non cerchi di correggere ciò che non è sbagliato.
+        Per esempio, se dimentico una lettera in una parola, è un semplice errore di battitura e non
+        un'altra disposizione della tastiera. Ne abbiamo parlato con i colleghi e siamo d'accordo che è
+        meglio lasciare una parola com'è piuttosto che trasformarla in qualcosa di illeggibile. Mi piace
+        molto il mio lavoro, ma a volte mi porta via troppo tempo. Bisogna trovare un equilibrio tra il
+        lavoro e il riposo. Domani sarà un altro giorno e andrà tutto bene. Mi chiamo Giulia e lavoro
+        come correttrice in una piccola casa editrice alla periferia della città. Ogni giorno leggo
+        decine di pagine scritte da altri, correggo gli errori e scrivo brevi lettere agli autori. Il
+        lavoro mi piace, anche se è difficile concentrarsi quando la strada è rumorosa. Il mio computer è
+        vecchio e la tastiera si inceppa un po', così a volte le lettere si raddoppiano o spariscono.
+        Ieri sera sono andata a teatro con un'amica. Lo spettacolo era lungo ma molto interessante, e
+        dopo ne abbiamo parlato a lungo alla fermata aspettando l'autobus. Sulla strada di casa ha
+        cominciato a piovere e mi sono ricordata che l'ombrello era rimasto in ufficio. La settimana
+        prossima penso di prendere qualche giorno di ferie e andare a trovare i miei genitori in campagna.
+        Lì è tranquillo, c'è profumo di mele e la mattina si sentono i galli. Mia madre fa sempre una
+        torta quando arrivo e mi dice che sono dimagrita. Mio padre mi mostra l'orto e racconta come sono
+        cresciute le patate quest'anno. Amo questi viaggi perché mi ricordano la mia infanzia, quando
+        tutto sembrava semplice.
         """,
     ]
 }

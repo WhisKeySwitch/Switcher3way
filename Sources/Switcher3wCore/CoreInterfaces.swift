@@ -101,6 +101,15 @@ public protocol LayoutCatalog {
     /// How the typed keycodes look in a specific layout, or nil when they cannot be rendered
     /// (no layout data, or characters forwarded through a remote desktop).
     func render(_ keys: [TypedKey], layoutID: String) -> String?
+    /// Each key on its own in the layout — nil for a key that types nothing alone (a dead key).
+    /// For checks that need to know what one key typed, which a composed rendering cannot say.
+    func renderEachKey(_ keys: [TypedKey], layoutID: String) -> [Character?]
+}
+
+public extension LayoutCatalog {
+    func renderEachKey(_ keys: [TypedKey], layoutID: String) -> [Character?] {
+        keys.map { key in render([key], layoutID: layoutID).flatMap { $0.count == 1 ? $0.first : nil } }
+    }
 }
 
 /// The user's word exception lists. (Mirrors `IAlwaysConvertList` and the never-convert check.)

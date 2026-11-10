@@ -119,6 +119,9 @@ public final class NWayResolver {
     /// taking auto-fix away from people who use it today is not a side effect to ship quietly.
     public static let transliterationExempt: Set<String> = ["ru", "uk"]
 
+    /// Latin-script per the language profiles. An unprofiled language is not assumed to be anything.
+    static func isLatin(_ lang: String) -> Bool { LanguageProfile.of(lang)?.script == .latin }
+
     /// Layouts already reported as skipped, so the log says it once per session, not per word.
     private var skippedTransliterating: Set<String> = []
 
@@ -228,6 +231,7 @@ public final class NWayResolver {
         // trailing "!" or a leading "(" doesn't hide an otherwise-valid word.
         var byLang: [String: Candidate] = [:]
         var claimedBy: [String] = []   // excluded transliterating layouts on which this is a word
+        let letterVeto = LetterVeto(catalog: catalog, keys: keys, currentID: currentID)
         for layout in layouts {
             let lang = String(layout.lang.prefix(2))
             // What is on screen is the current layout's rendering; a sibling layout of the same
@@ -243,7 +247,8 @@ public final class NWayResolver {
                 if dict.isAvailable(lang), let r = rendered(keys, in: layout.id) {
                     let core = SoftGates.letterCore(Array(r))
                     if !core.isEmpty, ShortWords.admits(core, lang: lang), Contractions.admits(core, lang: lang),
-                       dict.isValidWord(core.lowercased(), lang: lang) {
+                       RomanLetters.admits(core, lang: lang),
+                       LanguageProfile.isWord(core.lowercased(), lang: lang, dict: dict) {
                         claimedBy.append("\(lang):'\(r)'")
                     }
                 }
@@ -274,7 +279,9 @@ public final class NWayResolver {
             let valid = !core.isEmpty
                 && ShortWords.admits(core, lang: lang)
                 && Contractions.admits(core, lang: lang)
-                && dict.isValidWord(core.lowercased(), lang: lang)
+                && RomanLetters.admits(core, lang: lang)
+                && LanguageProfile.isWord(core.lowercased(), lang: lang, dict: dict)
+                && !letterVeto.turnsLettersIntoDigitsOrHyphens(layout.id)
             if let existing = byLang[lang] {
                 if valid && !existing.isValid {   // a valid render outweighs any other
                     byLang[lang] = Candidate(layoutID: layout.id, lang: lang, string: rendered, isValid: true)
@@ -348,7 +355,7 @@ public final class NWayResolver {
             // dictionary can never rescue them — but a word typed in the wrong layout is gibberish
             // in the layout it landed in and word-shaped in the one it was meant for, and that
             // asymmetry is checkable. Runs with every gate the dictionary path has, plus its own.
-            if let rescue = rescue(current: current, byLang: byLang, capsLock: capsLock, dump: dump) {
+            if let rescue = rescue(current: current, byLang: byLang, capsLock: capsLock, dump: dump, letterVeto: letterVeto) {
                 return rescue
             }
             CoreLog.write("nway: nil — no valid target language [\(dump)]")
@@ -378,6 +385,18 @@ public final class NWayResolver {
         let currentCore = SoftGates.letterCore(Array(current.string)).lowercased()
         let coreLength = min(currentCore.count,
                              winners.map { SoftGates.letterCore(Array($0.converted)).count }.min() ?? currentCore.count)
+        // Between two Latin layouts the same text is no correction at all: US and Spanish type the
+        // same letters, and someone writing Spanish on the US layout by choice would have the layout
+        // changed under them once the phrase read as Spanish. Checked before the short-word band,
+        // which would otherwise act on the phrase's word. The uk/ru same-text switch below is
+        // different — there the layout decides the next word's letters.
+        if weighEvidence, Self.isLatin(currentLang), winners.allSatisfy({ Self.isLatin($0.lang) }),
+           winners.allSatisfy({ SoftGates.letterCore(Array($0.converted)).lowercased() == currentCore }) {
+            CoreLog.write("nway: nil — same text in Latin \(winners.map(\.lang).sorted().joined(separator: "/")),"
+                          + " moving between Latin layouts changes nothing on screen [\(dump)]")
+            return .keep(.sameTextUncorroborated)
+        }
+
         if weighEvidence && coreLength < Self.nearMissTrustedFrom {
             if let phraseLang, let byPhrase = winners.first(where: { $0.lang == phraseLang }) {
                 guard dict.verifyTrust(byPhrase.lang) else {
@@ -455,6 +474,22 @@ public final class NWayResolver {
             return .keep(.dictionaryUntrusted)
         }
 
+        // Latin languages tying on the same text: the text is right whichever is chosen, so convert
+        // it, and let the phrase pick the layout — or, without one, the user's first Latin layout in
+        // macOS input-source order. With English and Spanish both enabled, nearly every English
+        // word typed on a Cyrillic layout ties like this (`рщеуд` is `hotel` in both), and keeping
+        // them all cost the recall the second Latin language was enabled for.
+        if trusted.count > 1, trusted.allSatisfy({ Self.isLatin($0.lang) }),
+           Set(trusted.map { SoftGates.letterCore(Array($0.converted)).lowercased() }).count == 1 {
+            let byPhrase = trusted.first { $0.lang == phraseLang }
+            let byOrder = layouts.lazy.compactMap { l in trusted.first { $0.layoutID == l.id } }.first
+            if let pick = byPhrase ?? byOrder {
+                CoreLog.write("nway: same text in Latin \(trusted.map(\.lang).sorted().joined(separator: "/")),"
+                              + " → \(pick.lang) by \(byPhrase != nil ? "the phrase" : "input-source order") [\(dump)]")
+                return .convert(Decision(targetLayoutID: pick.layoutID, lang: pick.lang,
+                                         original: current.string, converted: pick.converted))
+            }
+        }
         if trusted.count > 1 {
             CoreLog.write("nway: ambiguous (\(trusted.map(\.lang).sorted().joined(separator: "/"))) [\(dump)]")
             return .ambiguous(original: current.string, winners: trusted)
@@ -491,7 +526,7 @@ public final class NWayResolver {
     /// Returns nil when the rescue does not apply; the caller then keeps as before. Every decline
     /// on the way is logged: this path exists precisely where the log used to show nothing.
     private func rescue(current: Candidate, byLang: [String: Candidate],
-                        capsLock: Bool, dump: String) -> Outcome? {
+                        capsLock: Bool, dump: String, letterVeto: LetterVeto) -> Outcome? {
         // The dictionary path's own vetoes first, on the UN-lowercased core: the all-caps and
         // camelCase vetoes are about letter case, and lowercasing first would blind them.
         let rawCore = SoftGates.letterCore(Array(current.string))
@@ -526,7 +561,8 @@ public final class NWayResolver {
             let candCore = SoftGates.letterCore(Array(cand.string)).lowercased()
             let candVowels = dict.vowels(cand.lang)
             guard !candVowels.isEmpty,
-                  WordShape.isPlausible(candCore, vowels: candVowels, lang: cand.lang) else { continue }
+                  WordShape.isPlausible(candCore, vowels: candVowels, lang: cand.lang),
+                  !letterVeto.turnsLettersIntoDigitsOrHyphens(cand.layoutID) else { continue }
             plausible.append(Winner(lang: cand.lang, layoutID: cand.layoutID, converted: cand.string))
         }
 
@@ -552,6 +588,39 @@ public final class NWayResolver {
             }
             CoreLog.write("nway: rescue declined — word-shaped in \(langs.sorted().joined(separator: "/")), nothing to choose [\(dump)]")
             return nil
+        }
+    }
+
+    /// Does a candidate layout turn a letter the user typed into a digit or a hyphen? French and
+    /// Italian put letters on the digit row, so `érites` typed on AZERTY is `2rites` on US — and
+    /// `rites` is English, because the letter core drops the digit. The Spanish, Italian and German
+    /// layouts type `-` on a key where Bulgarian has a letter, so `ебше` read as the "hyphenated
+    /// word" `e-te`, and the dictionary judges hyphenated strings piece by piece. Neither is the
+    /// letter the user meant. Other punctuation is not judged: `,`→`б` and `.`→`ю` are how Cyrillic
+    /// words reach their own letters, and `'`→`є` is how English contractions reach theirs.
+    /// Computed lazily, per decision.
+    @MainActor private final class LetterVeto {
+        let catalog: LayoutCatalog
+        let keys: [TypedKey]
+        let currentID: String
+        lazy var currentEach: [Character?] = catalog.renderEachKey(keys, layoutID: currentID)
+        var verdicts: [String: Bool] = [:]
+
+        init(catalog: LayoutCatalog, keys: [TypedKey], currentID: String) {
+            self.catalog = catalog
+            self.keys = keys
+            self.currentID = currentID
+        }
+
+        func turnsLettersIntoDigitsOrHyphens(_ layoutID: String) -> Bool {
+            guard layoutID != currentID else { return false }
+            if let hit = verdicts[layoutID] { return hit }
+            let theirs = catalog.renderEachKey(keys, layoutID: layoutID)
+            let verdict = zip(currentEach, theirs).contains { mine, other in
+                (mine?.isLetter ?? false) && (other.map { $0.isNumber || $0 == "-" } ?? false)
+            }
+            verdicts[layoutID] = verdict
+            return verdict
         }
     }
 

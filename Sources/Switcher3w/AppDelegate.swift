@@ -358,8 +358,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, @preconcurrency UNUser
                     let spaces = String(repeating: " ", count: mtrailing)
                     let steps = plan.candidates.map { (text: $0.converted + spaces, layoutID: $0.targetLayoutID) }
                     // Bookkeeping only if the injection wasn't aborted by concurrent typing.
+                    // Erase what is on screen, not one character per key: a dead-key accent is two
+                    // keys and one character, and counting keys erased the character before the word.
                     _ = self.textConverter.beginCycle(home: plan.original + spaces, steps: steps,
-                                                      eraseCount: mkeys.count + mtrailing,
+                                                      eraseCount: plan.original.count + mtrailing,
                                                       previousLayoutID: plan.originalLayoutID) { [weak self] success in
                         guard let self, success else { return }
                         self.keyboardMonitor.markConverted()
@@ -371,8 +373,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, @preconcurrency UNUser
                                                                    converted: first.converted)
                         }
                     }
-                } else if let target = self.textConverter.convertViaClipboard(wordLength: keys.count,
-                                                                              prevWordLength: prevKeys.count,
+                } else if let target = self.textConverter.convertViaClipboard(wordLength: Self.screenLength(keys),
+                                                                              prevWordLength: Self.screenLength(prevKeys),
                                                                               boundaryCount: bc) {
                     // No keystroke buffer (text selected with the mouse): rendering by keycode is
                     // impossible, so the clipboard path maps the selection into each layout and
@@ -459,6 +461,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, @preconcurrency UNUser
         // Synchronous abort signal for the retype engine: any real keydown/click while an
         // injection is in flight stops it before it can erase the user's fresh characters.
         keyboardMonitor.onRealUserEvent = { [textConverter] in textConverter.noteRealUserEvent() }
+        // Backspace drops a whole composed character (a dead-key accent is two keys). The event tap
+        // is on the main run loop, so the resolver can be asked synchronously.
+        keyboardMonitor.screenLength = { keys in
+            MainActor.assumeIsolated { NWay.resolver.renderCurrent(keys: keys)?.count }
+        }
         // Phrase memory (phrase-aware-ambiguity): resets with the word buffer, tracks multi-space
         // runs. Async main hop like onWordBoundary — order among these dispatches follows event
         // order; races against retype completions are caught by the tracker's generation guard.
@@ -813,6 +820,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, @preconcurrency UNUser
             self.phraseTracker.record(keys: keys, shownText: decision.converted,
                                       spacesAfter: bc, kind: kind, ifGeneration: gen)
         }
+    }
+
+    /// How many characters the buffered keys left on screen in the current layout — fewer than the
+    /// keys when a dead key composed an accent. Falls back to the key count when the current layout
+    /// cannot render them (forwarded remote-desktop characters, a dead key still pending), which is
+    /// one character per key, as before.
+    static func screenLength(_ keys: [TypedKey]) -> Int {
+        NWay.resolver.renderCurrent(keys: keys)?.count ?? keys.count
     }
 
     /// Plain-language reason for a word being left alone, for the debug log.
