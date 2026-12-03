@@ -400,7 +400,7 @@ permission state. `rslog(...)` is the logger; auto-convert decisions log as `aut
   releases (`switcher3way-releases`), modernized UI (toolbar-tab
   Settings, onboarding checklist, status-first menu with Pause), stable signing, abort-safe
   retype with phrase-aware ambiguity resolution.
-- **Windows — 0.7.2 ready to submit** (December 2026; Store on 0.7.1). The fix for a Store review
+- **Windows — 0.7.2 submitted to the Store, reporter emailed** (December 2026). The fix for a Store review
   and the email behind it: after boot the app sat in the tray not responding, or with no icon, until
   ended in Task Manager (Windows 11 26H2). `Win32Tray` added its icon once, never checked the result,
   marked it added anyway, and from then on only *modified* an icon that did not exist — and it ignored
