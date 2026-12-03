@@ -531,6 +531,12 @@ private func keyboardCallback(
     userInfo: UnsafeMutableRawPointer?
 ) -> Unmanaged<CGEvent>? {
     if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
+        // Logged regardless of the debug setting. A timeout here means the main thread was
+        // blocked long enough for macOS to switch the tap off (keystrokes went unseen in between),
+        // and before this line it was re-enabled silently, so a stall left no trace at all.
+        logAlways(type == .tapDisabledByTimeout
+                  ? "tap: disabled by macOS after a timeout (main thread blocked) — re-enabling"
+                  : "tap: disabled by user input — re-enabling")
         if let userInfo {
             let monitor = Unmanaged<KeyboardMonitor>.fromOpaque(userInfo).takeUnretainedValue()
             if let tap = monitor.eventTap {

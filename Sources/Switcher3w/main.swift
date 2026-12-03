@@ -4,6 +4,19 @@ import AppKit
 // settings read (L10n lazily reads the interface language on first access).
 SettingsManager.migrateLegacyDefaults()
 
+// Every question this process asks another app through Accessibility is bounded, process-wide.
+// The password guard, the caret chip and the deaf-typing check run on the main thread, where the
+// event tap also lives, and ask the frontmost app about its focused element. They set a timeout on
+// the *application* element, but a timeout does not carry over to the elements it hands back:
+// measured on macOS 27 with the target paused, a question to the app element returned in 0.25 s
+// while the same question to its window took 1.50 s, the system default. A few of those in a row
+// froze the menu and starved the tap. Set on the system-wide element, the timeout applies to every
+// element (0.26 s in the same test). Explicit per-element timeouts still take precedence, so the
+// guard's 0.05 s and the chip's 0.25 s are unchanged. 0.5 s, not lower: an answer this slow is
+// already a stall, and a healthy app answers in milliseconds, but Chromium and Electron build their
+// tree lazily on first ask, and a guard that times out answers "not a password".
+AXUIElementSetMessagingTimeout(AXUIElementCreateSystemWide(), 0.5)
+
 // `Switcher3way diagpw` — print what the password guard sees for whatever currently has focus,
 // then exit. The verdict alone is not enough to trust: knowing WHICH signal answered is what
 // separates a working guard from one that is right by accident. Runs on a 3 s countdown so the
