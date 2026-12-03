@@ -26,6 +26,14 @@ internal static class Native
     /// application injecting text, so it is accept-all or reject-all.
     /// </summary>
     public static readonly IntPtr OwnInputTag = new(0x53573357); // "SW3W"
+    /// <summary>
+    /// Stamped on the user's own keystrokes when they are re-sent after being held back during a
+    /// rewrite. Unlike <see cref="OwnInputTag"/> these are treated as real typing — they are — and the
+    /// tag only stops them from being held a second time.
+    /// </summary>
+    public static readonly IntPtr ReplayInputTag = new(0x53573358);
+    public const uint LLKHF_EXTENDED = 0x01, LLKHF_UP = 0x80, VK_PACKET = 0xE7;
+    public const uint KEYEVENTF_EXTENDEDKEY = 0x0001;
 
     // ---- Low-level mouse hook (to reset the word buffer on clicks) --------------------------
     public const int WH_MOUSE_LL = 14;

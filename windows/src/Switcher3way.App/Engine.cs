@@ -202,7 +202,19 @@ internal sealed class Engine
         {
             // Auto-fix gates on the master toggle, not-paused, AND the auto-fix setting.
             if (_settings.EffectivelyEnabled && _settings.AutoFix)
-                _work.Add(() => AutoConvert(word, boundary));
+            {
+                // Read here, on the hook thread, before another key can be counted: it names this
+                // word's boundary, and is how the rewrite later knows nothing has been typed since.
+                long seq = _monitor.LastBoundarySeq;
+                _work.Add(() =>
+                {
+                    _boundarySeq = seq;
+                    // The hold a rewrite starts lasts until the layout has been switched too, so the
+                    // keys typed meanwhile arrive in the layout the word was converted to.
+                    try { AutoConvert(word, boundary); }
+                    finally { _monitor.EndHold(); }
+                });
+            }
         };
         _monitor.TriggerPressed += OnTrigger;
         _monitor.Typed += () => { lock (_cycleLock) _cycle = null; _lastKeyUtc = DateTime.UtcNow; };
@@ -542,9 +554,24 @@ internal sealed class Engine
         }
     }
 
-    /// <summary>A rewrite guarded by the abort flag: a real keystroke mid-stream aborts and restores.</summary>
+    /// <summary>The boundary of the word the worker is deciding now (see KeyboardMonitor.TryBeginHold).</summary>
+    private long _boundarySeq;
+
+    /// <summary>
+    /// An automatic rewrite. The user's keys are held back for its duration and sent on afterwards
+    /// (by the caller of <see cref="AutoConvert"/>), so typing on cannot land inside it. If the user
+    /// had already typed on before it could start, nothing is touched: those keys are on screen after
+    /// the word, and erasing "the last N characters" would erase the wrong ones.
+    ///
+    /// The abort flag stays as the fallback for a hold that had to be released early.
+    /// </summary>
     private TextRewriter.Result ArmedRewrite(int eraseCount, string replacement, string original)
     {
+        if (!_monitor.TryBeginHold(_boundarySeq))
+        {
+            Diagnostics.Log("  auto: the user typed on before the rewrite could start — nothing touched");
+            return TextRewriter.Result.Aborted;
+        }
         _monitor.ArmRewrite();
         try
         {

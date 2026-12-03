@@ -83,7 +83,7 @@ is how a whole test session once ran against the wrong binary. `windows/RELEASIN
 - Injected input is deliberately *accepted* (only the app's own `dwExtraInfo`-tagged events are
   ignored), so Remote Desktop and remappers work — and so trigger behaviour can be driven end to end
   by a script.
-- **The Store review ask** (`openspec/changes/ask-for-a-store-review`) asks once, at 75 conversions
+- **The Store review ask** (`openspec/changes/archive/2026-11-13-ask-for-a-store-review`) asks once, at 75 conversions
   across 5 active days on an install at least 14 days old; `StoreReview` in Core decides it and is
   unit-tested, and a permanent "Rate Switcher3way" row (tray + Settings → About) is there regardless,
   packaged builds only. Two things are worth knowing before touching the numbers. **The Windows debug
@@ -399,10 +399,25 @@ permission state. `rslog(...)` is the logger; auto-convert decisions log as `aut
   the STA main thread (bounded at 10 s), and `UiWatchdog` logs any UI-thread stall over 5 s with
   debug logging off — Partner Center files this app's crashes and hangs as "Uncategorized" (about
   3–6 devices a day, so each spike in its chart is one machine), which gave nothing to go on.
-  Compiled on macOS against the Windows App SDK; **not yet built or run on Windows** — reboot-test
-  the Store package before submitting.
+  **0.7.2 also carries the typing-during-a-rewrite fix**, from a user's Telegram screenshot
+  (`lLj,hbqдень` for "Добрий день"): a key typed while a word was being rewritten landed inside the
+  rewrite, the abort put the original back *after* it, and the next word was then converted against a
+  screen the buffer no longer described — reported `Ok`. Reproduced in Notepad at any gap under about
+  150 ms after the space. Now `KeyboardMonitor` holds the user's keys for the length of an automatic
+  rewrite and sends them on afterwards, after the layout switch (`TryBeginHold`/`EndHold`, 4 s cap);
+  if the user typed on before the rewrite could start, nothing is touched. Clean at 0–300 ms gaps and
+  in continuous typing, on the packaged build, Notepad only. The manual trigger path is unchanged
+  and unexamined.
+  Built on Windows 2026-12-03 (247 tests; store and sideload packages read back as 0.7.2.0); the
+  icon showed after a reboot and two `TaskbarCreated` re-adds were logged.
+  **Open before submitting:** 18 minutes after that boot `UiWatchdog` logged a stall that never
+  recovered — the tray window still answered sent messages, a click opened the flyout as a black
+  window, and the dispatcher ran nothing. Store 0.7.1 was running beside it the whole time (a
+  sideload does *not* replace the Store build: different publisher, different family name, two
+  hooks). The process was ended before a stack was taken; a fresh single instance did not reproduce
+  it. Cause unknown.
 - **Windows — 0.7.1 live on the Store** (November 2026). 0.7.0 before it carries the rating feature
-  (`openspec/changes/ask-for-a-store-review`) — an in-app "Rate Switcher3way" entry plus a once-ever
+  (`openspec/changes/archive/2026-11-13-ask-for-a-store-review`) — an in-app "Rate Switcher3way" entry plus a once-ever
   ask gated on 75 conversions / 5 active days / 14 days installed — and the **vowel-less held-word
   rule switched on**, which had been waiting since 1.6.0 for its fixture to read zero and now does
   (0/76 on Hunspell; macOS stays off at 2/76, a deliberate divergence recorded on the constant).
