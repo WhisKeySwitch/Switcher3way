@@ -123,14 +123,22 @@ internal sealed class ReviewPrompt
         Ask: StoreReview.ParseState(_settings.ReviewAskState),
         AskedUtc: _settings.ReviewAskedUtc);
 
-    private StoreReview.Context CurrentContext() => new(
+    /// <param name="probeSecureField">
+    /// Whether to ask the focused application if it is showing a password field. That question goes
+    /// into another process, and this runs on the UI thread from a 400 ms poll: asked every tick, as
+    /// it was from 0.7.0 to 0.7.1, it put the UI thread at the mercy of whatever application had
+    /// focus, two and a half times a second, for every user — and froze the app. It is the last
+    /// condition checked and the only expensive one, so it is asked only once everything else already
+    /// says "ask", which for almost every tick of almost every install is never.
+    /// </param>
+    private StoreReview.Context CurrentContext(bool probeSecureField) => new(
         NowUtc: DateTime.UtcNow,
         IsPackaged: PackageInfo.IsPackaged,
         ConversionEnabled: _settings.EffectivelyEnabled,
         OnboardingComplete: _settings.HasCompletedOnboarding,
-        // Both of these cost a Win32 call, and both are the reason the ask must not appear: asking
-        // over a password field, or in a terminal where the app deliberately does nothing.
-        SecureFieldFocused: SafeSecureField(),
+        // Both of these are the reason the ask must not appear: asking over a password field, or in
+        // a terminal where the app deliberately does nothing.
+        SecureFieldFocused: probeSecureField && SafeSecureField(),
         DeniedAppForeground: _settings.IsDeniedApp(LayoutSwitcher.Foreground().Exe),
         OwnWindowOpen: _ownWindowOpen(),
         SettingsLoadFailed: _settings.LoadFailed,
@@ -141,7 +149,9 @@ internal sealed class ReviewPrompt
     /// <summary>A probe that fails must answer "no password field", never veto by throwing.</summary>
     private static bool SafeSecureField()
     {
-        try { return SecureField.IsFocusedPassword(); }
+        // Off the UI thread and bounded (see OtherProcess). No answer in time counts as a password
+        // field: the cost is asking a little later, against asking over someone's password.
+        try { return OtherProcess.Ask("password field", true, SecureField.IsFocusedPassword); }
         catch (Exception ex) { Diagnostics.Log("review: secure-field probe failed — " + ex.Message); return false; }
     }
 
@@ -157,7 +167,13 @@ internal sealed class ReviewPrompt
     {
         try
         {
-            var decision = StoreReview.ShouldAsk(CurrentState(), CurrentContext(), StoreReview.Thresholds.Shipping);
+            var state = CurrentState();
+            var decision = StoreReview.ShouldAsk(state, CurrentContext(probeSecureField: false),
+                                                 StoreReview.Thresholds.Shipping);
+            // Only now is the focused application asked anything.
+            if (decision.Ask)
+                decision = StoreReview.ShouldAsk(state, CurrentContext(probeSecureField: true),
+                                                 StoreReview.Thresholds.Shipping);
             if (!decision.Ask)
             {
                 if (decision.Why is string why && _loggedReasons.Add(why))
