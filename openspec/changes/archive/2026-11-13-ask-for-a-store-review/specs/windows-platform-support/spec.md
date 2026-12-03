@@ -11,8 +11,9 @@ The ask SHALL be earned rather than scheduled. It SHALL become eligible only aft
 demonstrably done its job for this user — a threshold of successful automatic conversions, spread over
 several distinct days of use, on an installation that is not new — and those thresholds SHALL be
 calibrated against recorded field use rather than chosen by taste. Conversions the user reversed SHALL
-NOT count toward the threshold, and conversions the user performed with the manual trigger SHALL NOT
-count as the application's own work.
+NOT count toward the threshold. A conversion made with the manual trigger SHALL count once — the field
+log showed manual fixes outnumbering automatic ones — but further taps that steer the same trigger cycle
+through its candidates SHALL NOT count, since they are one fix, not several.
 
 The evidence the ask depends on SHALL be local counts only — no typed text, no per-event record, and
 nothing transmitted anywhere — and SHALL hold the same line as the debug log, which does not record what
