@@ -12,6 +12,13 @@ namespace Switcher3way.App;
 /// used. The menu is rebuilt on every open, so checkmarks are always live.
 ///
 /// Must be constructed on the UI thread: the WinUI message pump dispatches this window's messages.
+///
+/// The icon survives the taskbar not being there. At sign-in Windows starts startup apps while
+/// Explorer's notification area is still coming up, so the first <c>NIM_ADD</c> can fail; and
+/// Explorer restarting removes every icon. Both left the app running with no icon, or a dead one
+/// that ignored clicks, until it was ended in Task Manager (a 0.7.1 report, Windows 11 26H2). So an
+/// add is checked and retried every few seconds until it lands, and the icon is re-added whenever
+/// Explorer broadcasts <c>TaskbarCreated</c>, which is the documented contract for tray apps.
 /// </summary>
 internal sealed class Win32Tray : IDisposable
 {
@@ -30,7 +37,13 @@ internal sealed class Win32Tray : IDisposable
     private readonly IntPtr _hwnd;
     private readonly List<Action?> _actions = new();
     private bool _added;
+    private bool _addFailedLogged;
     private IntPtr _hIcon;
+    private string _tip = "Switcher3way";
+
+    /// <summary>Broadcast by Explorer whenever the taskbar is (re)created.</summary>
+    private static readonly uint WM_TASKBARCREATED = RegisterWindowMessageW("TaskbarCreated");
+    private const uint RetryTimerId = 1, RetryMs = 3000;
 
     public Win32Tray(Func<Row[]> menuBuilder)
     {
@@ -56,18 +69,50 @@ internal sealed class Win32Tray : IDisposable
     public void SetIcon(IntPtr hIcon, string tooltip)
     {
         _hIcon = hIcon;
-        var data = new NOTIFYICONDATAW
+        _tip = tooltip.Length > 127 ? tooltip[..127] : tooltip;
+        if (_added)
         {
-            cbSize = (uint)Marshal.SizeOf<NOTIFYICONDATAW>(),
-            hWnd = _hwnd,
-            uID = 1,
-            uFlags = NIF_ICON | NIF_MESSAGE | NIF_TIP,
-            uCallbackMessage = WM_TRAYICON,
-            hIcon = hIcon,
-            szTip = tooltip.Length > 127 ? tooltip[..127] : tooltip,
-        };
-        Shell_NotifyIconW(_added ? NIM_MODIFY : NIM_ADD, ref data);
-        _added = true;
+            var data = IconData();
+            if (Shell_NotifyIconW(NIM_MODIFY, ref data)) return;
+            // The icon is gone from under us (Explorer restarted without the broadcast reaching us).
+            _added = false;
+        }
+        TryAdd();
+    }
+
+    private NOTIFYICONDATAW IconData() => new()
+    {
+        cbSize = (uint)Marshal.SizeOf<NOTIFYICONDATAW>(),
+        hWnd = _hwnd,
+        uID = 1,
+        uFlags = NIF_ICON | NIF_MESSAGE | NIF_TIP,
+        uCallbackMessage = WM_TRAYICON,
+        hIcon = _hIcon,
+        szTip = _tip,
+    };
+
+    /// <summary>Add the icon; on failure keep retrying on a timer until it lands.</summary>
+    private void TryAdd()
+    {
+        if (_hIcon == IntPtr.Zero || _hwnd == IntPtr.Zero) return;
+        var data = IconData();
+        if (Shell_NotifyIconW(NIM_ADD, ref data))
+        {
+            _added = true;
+            KillTimer(_hwnd, (UIntPtr)RetryTimerId);
+            if (_addFailedLogged) Diagnostics.LogAlways("tray: icon added after retrying");
+            _addFailedLogged = false;
+            return;
+        }
+        // Logged once per outage, regardless of the debug setting: without it a missing icon leaves
+        // no trace at all, and that is exactly the report this code exists to answer.
+        if (!_addFailedLogged)
+        {
+            Diagnostics.LogAlways($"tray: adding the icon failed (error {Marshal.GetLastWin32Error()}) — " +
+                                  $"retrying every {RetryMs / 1000} s; the taskbar is probably not ready yet");
+            _addFailedLogged = true;
+        }
+        SetTimer(_hwnd, (UIntPtr)RetryTimerId, RetryMs, IntPtr.Zero);
     }
 
     // ---- message handling -------------------------------------------------------------------
@@ -77,6 +122,20 @@ internal sealed class Win32Tray : IDisposable
         {
             uint ev = (uint)(lParam.ToInt64() & 0xFFFF);
             if (ev is WM_RBUTTONUP or WM_LBUTTONUP or WM_CONTEXTMENU) ShowMenu();
+            return IntPtr.Zero;
+        }
+        if (msg == WM_TASKBARCREATED && WM_TASKBARCREATED != 0)
+        {
+            // Every icon died with the old taskbar; ours must be added again, not modified.
+            Diagnostics.LogAlways("tray: the taskbar was (re)created — re-adding the icon");
+            _added = false;
+            TryAdd();
+            return IntPtr.Zero;
+        }
+        if (msg == WM_TIMER && (ulong)wParam == RetryTimerId)
+        {
+            if (_added) KillTimer(_hwnd, (UIntPtr)RetryTimerId);
+            else TryAdd();
             return IntPtr.Zero;
         }
         return DefWindowProcW(hWnd, msg, wParam, lParam);
@@ -134,6 +193,7 @@ internal sealed class Win32Tray : IDisposable
 
     public void Dispose()
     {
+        if (_hwnd != IntPtr.Zero) KillTimer(_hwnd, (UIntPtr)RetryTimerId);
         if (_added)
         {
             var data = new NOTIFYICONDATAW
@@ -150,6 +210,7 @@ internal sealed class Win32Tray : IDisposable
     private const int WM_APP = 0x8000;
     private const uint WM_TRAYICON = WM_APP + 1;
     private const uint WM_NULL = 0x0000;
+    private const uint WM_TIMER = 0x0113;
     private const uint WM_LBUTTONUP = 0x0202;
     private const uint WM_RBUTTONUP = 0x0205;
     private const uint WM_CONTEXTMENU = 0x007B;
@@ -196,8 +257,11 @@ internal sealed class Win32Tray : IDisposable
         public IntPtr hBalloonIcon;
     }
 
-    [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     private static extern bool Shell_NotifyIconW(uint msg, ref NOTIFYICONDATAW data);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern uint RegisterWindowMessageW(string name);
+    [DllImport("user32.dll")] private static extern UIntPtr SetTimer(IntPtr hWnd, UIntPtr id, uint ms, IntPtr proc);
+    [DllImport("user32.dll")] private static extern bool KillTimer(IntPtr hWnd, UIntPtr id);
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern ushort RegisterClassExW(ref WNDCLASSEXW cls);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
