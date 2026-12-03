@@ -172,8 +172,13 @@ final class KeyHold: @unchecked Sendable {
             let holding = keys.isHolding
             if holding, let tap { CGEvent.tapEnable(tap: tap, enable: true) }
             lock.unlock()
-            logAlways("hold: tap disabled by macOS (\(type == .tapDisabledByTimeout ? "timeout" : "user input"))"
-                      + (holding ? " while holding — re-enabled" : ""))
+            // "By user input" is also what the tap is told when this class switches it off after
+            // a hold, which is every time. Only a disable that interrupts a hold, or a timeout,
+            // is news.
+            if holding || type == .tapDisabledByTimeout {
+                logAlways("hold: tap disabled by macOS (\(type == .tapDisabledByTimeout ? "timeout" : "user input"))"
+                          + (holding ? " while holding — re-enabled" : ""))
+            }
             return Unmanaged.passUnretained(event)
         }
         let mark = event.getIntegerValueField(.eventSourceUserData)

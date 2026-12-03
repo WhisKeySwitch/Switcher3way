@@ -11,8 +11,10 @@
 // It opens a new TextEdit document itself and types only while TextEdit is frontmost; if anything
 // else comes to the front it stops. Each trial starts on the enabled English layout.
 //
-// Expected once the hold works: every line reads "привіт д" (the word converted, the letter after
-// it, in the converted layout). Before it: short gaps scramble the line.
+// With the hold: no line is damaged. A letter typed while the word is being rewritten is held and
+// arrives after it ("привіт д"). A letter typed sooner than that, while the app is still deciding
+// (about 90 ms after the space on the test Mac), is already in the document, so the app leaves the
+// line as typed ("ghbdsn l"). Without the hold, 1.7.4 erased that letter or garbled the line.
 import AppKit
 import ApplicationServices
 import Carbon
@@ -79,7 +81,11 @@ let lines = (documentText() ?? "").split(separator: "\n", omittingEmptySubsequen
 print("gap after the space → what TextEdit shows")
 for (i, gap) in gapsMs.enumerated() {
     let line = i < lines.count ? lines[i] : "(missing)"
-    let ok = line == "привіт д"
-    print(String(format: "%4d ms → %@%@", gap, "\"\(line)\"", ok ? "" : "   ← not \"привіт д\""))
+    // TextEdit capitalises the first letter of a line, so compare without case.
+    let l = line.lowercased()
+    let verdict = l == "привіт д" ? "converted, letter after it"
+                : l == "ghbdsn l" ? "left as typed (no damage, not converted)"
+                : "DAMAGED"
+    print(String(format: "%4d ms → %@   %@", gap, "\"\(line)\"", verdict))
 }
 print("\nThen: grep -E 'cycle abort|hold:' ~/Library/Logs/Switcher3w/switcher3w.log | tail -20")
