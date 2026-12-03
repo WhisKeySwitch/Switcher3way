@@ -328,6 +328,16 @@ permission state. `rslog(...)` is the logger; auto-convert decisions log as `aut
 
 ## Current state
 
+- **macOS — 1.7.4** (December 2026): no main-thread stalls on a slow app. Found while checking the
+  Windows 0.7.2 hang on the Mac: the password guard, caret chip and deaf-typing check ask the frontmost
+  app about its focused element on the main thread (where the event tap lives), and the 0.05 s/0.25 s
+  timeouts were set on the *application* element only. A timeout does not carry to the elements it
+  returns — measured with the target paused: app element 0.25 s, its window 1.50 s (the system
+  default). `main.swift` now sets 0.5 s on the system-wide element, which bounds every element
+  (0.50 s in the same test) while explicit per-element timeouts still win (0.06 s). Tap disables
+  (`tapDisabledByTimeout`) are now logged with `logAlways`; they were re-enabled silently, so a stall
+  left no trace. Not addressed here: keys typed during a rewrite land in the gap (1 in 184 rewrites
+  in a two-week log) — needs an active tap to hold them, proposed separately.
 - **macOS — 1.7.3** (November 2026, `openspec/changes/convert-words-left-behind`): words are no
   longer stranded inside a phrase correction. A field log showed `Це все, xbv z …`: Ukrainian typed on
   the English layout, the held words around `чим я` converted, `чим` and `я` left in Latin. 4 of 15
