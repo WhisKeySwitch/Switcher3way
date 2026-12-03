@@ -9,7 +9,7 @@
 //   2. swift scripts/type-during-rewrite.swift
 //
 // It opens a new TextEdit document itself and types only while TextEdit is frontmost; if anything
-// else comes to the front it stops. Each trial starts on the US layout.
+// else comes to the front it stops. Each trial starts on the enabled English layout.
 //
 // Expected once the hold works: every line reads "привіт д" (the word converted, the letter after
 // it, in the converted layout). Before it: short gaps scramble the line.
@@ -31,11 +31,20 @@ func key(_ code: CGKeyCode) {
     usleep(8_000)
     CGEvent(keyboardEventSource: src, virtualKey: code, keyDown: false)?.post(tap: .cghidEventTap)
 }
+/// The first enabled keyboard layout whose language is English (US, ABC, U.S. International…).
+/// The letter keys used here sit in the same places on all of them.
 func selectUS() -> Bool {
-    let filter = [kTISPropertyInputSourceID as String: "com.apple.keylayout.US"] as CFDictionary
-    guard let list = TISCreateInputSourceList(filter, false)?.takeRetainedValue() as? [TISInputSource],
-          let us = list.first else { return false }
-    return TISSelectInputSource(us) == noErr
+    let filter = [kTISPropertyInputSourceCategory as String: kTISCategoryKeyboardInputSource as String] as CFDictionary
+    guard let list = TISCreateInputSourceList(filter, false)?.takeRetainedValue() as? [TISInputSource] else { return false }
+    for source in list {
+        guard let cap = TISGetInputSourceProperty(source, kTISPropertyInputSourceIsSelectCapable),
+              CFBooleanGetValue(Unmanaged<CFBoolean>.fromOpaque(cap).takeUnretainedValue()),
+              let langs = TISGetInputSourceProperty(source, kTISPropertyInputSourceLanguages),
+              let first = (Unmanaged<CFArray>.fromOpaque(langs).takeUnretainedValue() as? [String])?.first,
+              first == "en" else { continue }
+        return TISSelectInputSource(source) == noErr
+    }
+    return false
 }
 func documentText() -> String? {
     guard let app = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.TextEdit").first else { return nil }
@@ -47,7 +56,7 @@ func documentText() -> String? {
     return value as? String
 }
 
-guard selectUS() else { print("The US layout is not installed/enabled."); exit(1) }
+guard selectUS() else { print("No English keyboard layout is enabled."); exit(1) }
 let script = "tell application \"TextEdit\"\nactivate\nmake new document\nend tell"
 NSAppleScript(source: script)?.executeAndReturnError(nil)
 RunLoop.main.run(until: Date().addingTimeInterval(1.5))
