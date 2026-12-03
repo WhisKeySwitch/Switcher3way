@@ -197,18 +197,24 @@ internal static class SecureField
         const int CHILDID_SELF = 0;
 
         var iid = new Guid("618736e0-3c3d-11cf-810c-00aa00389b71"); // IID_IAccessible
-        if (AccessibleObjectFromWindow(hwnd, OBJID_CLIENT, ref iid, out object? acc) != 0 || acc is null)
-            return false;
+        object? acc = null, focused = null;
+        try
+        {
+            if (AccessibleObjectFromWindow(hwnd, OBJID_CLIENT, ref iid, out acc) != 0 || acc is null)
+                return false;
 
-        // accFocus gives either a child id (int) or the focused IAccessible itself.
-        object target = acc;
-        object childId = CHILDID_SELF;
-        var focused = Invoke(acc, "accFocus", null);
-        if (focused is int id) childId = id;
-        else if (focused is not null && Marshal.IsComObject(focused)) target = focused;
+            // accFocus gives either a child id (int) or the focused IAccessible itself.
+            object target = acc;
+            object childId = CHILDID_SELF;
+            focused = Invoke(acc, "accFocus", null);
+            if (focused is int id) childId = id;
+            else if (focused is not null && Marshal.IsComObject(focused)) target = focused;
 
-        var state = Invoke(target, "accState", new[] { childId });
-        return state is int s && (s & STATE_SYSTEM_PROTECTED) != 0;
+            var state = Invoke(target, "accState", new[] { childId });
+            return state is int s && (s & STATE_SYSTEM_PROTECTED) != 0;
+        }
+        // Released here, not left to the collector: see OtherProcess.
+        finally { OtherProcess.Release(focused); OtherProcess.Release(acc); }
     }
 
     /// <summary>Call an IDispatch property by name — avoids needing an IAccessible interop type.</summary>

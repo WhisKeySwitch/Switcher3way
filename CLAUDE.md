@@ -410,12 +410,19 @@ permission state. `rslog(...)` is the logger; auto-convert decisions log as `aut
   and unexamined.
   Built on Windows 2026-12-03 (247 tests; store and sideload packages read back as 0.7.2.0); the
   icon showed after a reboot and two `TaskbarCreated` re-adds were logged.
-  **Open before submitting:** 18 minutes after that boot `UiWatchdog` logged a stall that never
-  recovered — the tray window still answered sent messages, a click opened the flyout as a black
-  window, and the dispatcher ran nothing. Store 0.7.1 was running beside it the whole time (a
-  sideload does *not* replace the Store build: different publisher, different family name, two
-  hooks). The process was ended before a stack was taken; a fresh single instance did not reproduce
-  it. Cause unknown.
+  **And the hang itself, which the taskbar fix was not.** 18 and 20 minutes into two sessions
+  `UiWatchdog` logged a stall that never recovered: the tray window answered sent messages, a click
+  opened the flyout as a black window, nothing queued ran. The native stack of the frozen UI thread
+  was an incoming COM cleanup call → oleacc → an outgoing release into another process → a wait with
+  no end. Since 0.7.0 `ReviewPrompt.Evaluate` ran `SecureField.IsFocusedPassword` on the UI thread
+  every 400 ms — a call into whichever application had focus, leaving cross-process proxies for the
+  collector to release back on the UI thread later. Very likely the 0.7.1 "ended in Task Manager"
+  reports. Now the probe runs only once every other condition says "ask"; anything the UI thread asks
+  another process goes through `OtherProcess.Ask` (pool thread, 250 ms, fallback); proxies are
+  released at once. Reproducible on demand: suspend the focused application and watch the log —
+  before, `not responded for 5 s … responding again after 15 s`; after, nothing. **Never call into
+  another process from the UI thread, and never leave a cross-process COM object to the collector.**
+  The delayed-release path cannot be triggered on demand; only hours of use confirm it.
 - **Windows — 0.7.1 live on the Store** (November 2026). 0.7.0 before it carries the rating feature
   (`openspec/changes/archive/2026-11-13-ask-for-a-store-review`) — an in-app "Rate Switcher3way" entry plus a once-ever
   ask gated on 75 conversions / 5 active days / 14 days installed — and the **vowel-less held-word
