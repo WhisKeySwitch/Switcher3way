@@ -2,7 +2,7 @@
   "version": "1.7.5",
   "build": "56",
   "dev": "",
-  "sha256": "",
+  "sha256": "4a2c88bd462f221256d9ae39236a67a527e1fb06627ed220b07e1bd19ed80ac6",
   "notes": {
     "en": "Typing while a word is being corrected no longer scrambles it.\n\nIf you kept typing at the moment Switcher3way was replacing a word, your next letter could land inside that word. Keys you type during a correction now wait for it to finish, and then arrive in order, after the word and in the right layout.\n\nNothing else has changed.",
     "uk": "Набір під час виправлення слова більше його не псує.\n\nЯкщо ви продовжували друкувати саме тоді, коли Switcher3way замінював слово, ваша наступна літера могла опинитися всередині цього слова. Тепер клавіші, натиснуті під час виправлення, чекають, доки воно завершиться, і потім з'являються по черзі, після слова і в правильній розкладці.\n\nБільше нічого не змінилося.",
