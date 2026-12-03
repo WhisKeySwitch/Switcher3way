@@ -1,0 +1,76 @@
+// Measurement for openspec/changes/hold-keys-during-rewrite, tasks 1.1 and 3.1.
+//
+// Types the way a fast typist does: a word in the wrong layout, a space, and then the first letter
+// of the next word a set time after the space, which is while Switcher3way is rewriting the word.
+// The keys carry no marker, so the app sees them as a person's. It then reads the line back from
+// TextEdit and prints what ended up on screen for each gap.
+//
+//   1. Switcher3way running, auto-fix on, debug logging on.
+//   2. swift scripts/type-during-rewrite.swift
+//
+// It opens a new TextEdit document itself and types only while TextEdit is frontmost; if anything
+// else comes to the front it stops. Each trial starts on the US layout.
+//
+// Expected once the hold works: every line reads "привіт д" (the word converted, the letter after
+// it, in the converted layout). Before it: short gaps scramble the line.
+import AppKit
+import ApplicationServices
+import Carbon
+
+guard AXIsProcessTrusted() else { print("This terminal is not trusted for Accessibility."); exit(1) }
+
+let gapsMs = [0, 10, 20, 40, 60, 80, 120, 150, 250]
+let word: [CGKeyCode] = [5, 4, 11, 2, 1, 45]     // g h b d s n on US = "привіт" on Ukrainian
+let space: CGKeyCode = 49, nextLetter: CGKeyCode = 37 /* l = "д" */, returnKey: CGKeyCode = 36
+
+func frontIsTextEdit() -> Bool { NSWorkspace.shared.frontmostApplication?.bundleIdentifier == "com.apple.TextEdit" }
+func key(_ code: CGKeyCode) {
+    guard frontIsTextEdit() else { print("TextEdit is no longer frontmost — stopping."); exit(1) }
+    let src = CGEventSource(stateID: .hidSystemState)
+    CGEvent(keyboardEventSource: src, virtualKey: code, keyDown: true)?.post(tap: .cghidEventTap)
+    usleep(8_000)
+    CGEvent(keyboardEventSource: src, virtualKey: code, keyDown: false)?.post(tap: .cghidEventTap)
+}
+func selectUS() -> Bool {
+    let filter = [kTISPropertyInputSourceID as String: "com.apple.keylayout.US"] as CFDictionary
+    guard let list = TISCreateInputSourceList(filter, false)?.takeRetainedValue() as? [TISInputSource],
+          let us = list.first else { return false }
+    return TISSelectInputSource(us) == noErr
+}
+func documentText() -> String? {
+    guard let app = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.TextEdit").first else { return nil }
+    let ax = AXUIElementCreateApplication(app.processIdentifier)
+    var focused: AnyObject?
+    guard AXUIElementCopyAttributeValue(ax, kAXFocusedUIElementAttribute as CFString, &focused) == .success else { return nil }
+    var value: AnyObject?
+    guard AXUIElementCopyAttributeValue(focused as! AXUIElement, kAXValueAttribute as CFString, &value) == .success else { return nil }
+    return value as? String
+}
+
+guard selectUS() else { print("The US layout is not installed/enabled."); exit(1) }
+let script = "tell application \"TextEdit\"\nactivate\nmake new document\nend tell"
+NSAppleScript(source: script)?.executeAndReturnError(nil)
+RunLoop.main.run(until: Date().addingTimeInterval(1.5))
+guard frontIsTextEdit() else { print("Could not bring TextEdit to the front."); exit(1) }
+
+for gap in gapsMs {
+    _ = selectUS()
+    usleep(400_000)
+    for k in word { key(k); usleep(30_000) }
+    key(space)
+    usleep(useconds_t(gap * 1000))
+    key(nextLetter)
+    usleep(900_000)          // let the rewrite, the hold and the replay finish
+    key(returnKey)
+    usleep(300_000)
+}
+usleep(500_000)
+
+let lines = (documentText() ?? "").split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+print("gap after the space → what TextEdit shows")
+for (i, gap) in gapsMs.enumerated() {
+    let line = i < lines.count ? lines[i] : "(missing)"
+    let ok = line == "привіт д"
+    print(String(format: "%4d ms → %@%@", gap, "\"\(line)\"", ok ? "" : "   ← not \"привіт д\""))
+}
+print("\nThen: grep -E 'cycle abort|hold:' ~/Library/Logs/Switcher3w/switcher3w.log | tail -20")

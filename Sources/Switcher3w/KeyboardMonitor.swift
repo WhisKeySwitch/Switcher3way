@@ -114,6 +114,10 @@ final class KeyboardMonitor: @unchecked Sendable {
     private var onAltReconvert: (() -> Void)?
     /// Auto-conversion: called (async) at the word boundary when autoConvert is on.
     var onWordBoundary: (() -> Void)?
+    /// Holds the user's keys during a rewrite. Created and torn down with the main tap, at the
+    /// same tap location. nil when it could not be created (the rewrite then falls back to
+    /// abort-and-restore).
+    private(set) var keyHold: KeyHold?
     /// issue #10: any user input/click — to hide the caret flag while typing.
     var onUserInput: (() -> Void)?
     /// Called SYNCHRONOUSLY for every real keydown/click (synthetic events are filtered out
@@ -196,6 +200,7 @@ final class KeyboardMonitor: @unchecked Sendable {
         runLoopSource = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0)
         CFRunLoopAddSource(CFRunLoopGetMain(), runLoopSource, .commonModes)
         CGEvent.tapEnable(tap: tap, enable: true)
+        keyHold = KeyHold(location: tapLocation)
 
         rslog("Event tap created and enabled successfully")
         return true
@@ -228,6 +233,8 @@ final class KeyboardMonitor: @unchecked Sendable {
     }
 
     func stop() {
+        keyHold?.shutdown()
+        keyHold = nil
         if let tap = eventTap {
             CGEvent.tapEnable(tap: tap, enable: false)
         }
@@ -557,6 +564,18 @@ private func keyboardCallback(
 
     let monitor = Unmanaged<KeyboardMonitor>.fromOpaque(userInfo).takeUnretainedValue()
 
+    // A held key coming back. It is handled below like any key the user typed; afterwards the
+    // hold is told the main thread has finished with it. The hop is queued behind anything the
+    // handling itself queued (the word-boundary handler), so it arrives after a rewrite that this
+    // key set off has begun. See `KeyHold.drain`.
+    if event.getIntegerValueField(.eventSourceUserData) == kSwitcher3wReplayMarker, let hold = monitor.keyHold {
+        defer { DispatchQueue.main.async { hold.acknowledgeReplay() } }
+        return handleEvent(monitor: monitor, type: type, event: event)
+    }
+    return handleEvent(monitor: monitor, type: type, event: event)
+}
+
+private func handleEvent(monitor: KeyboardMonitor, type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
     if type == .keyDown {
         let keyCode = UInt16(event.getIntegerValueField(.keyboardEventKeycode))
         let remote = SettingsManager.shared.remoteDesktopMode
