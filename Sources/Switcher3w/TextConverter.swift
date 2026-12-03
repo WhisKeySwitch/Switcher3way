@@ -20,6 +20,10 @@ final class TextConverter {
     /// thread (event tap / scheduling), read on injectQueue between synthetic events — the
     /// injection aborts instead of erasing characters the user just typed.
     nonisolated private let realInputSinceSchedule = OSAllocatedUnfairLock(initialState: false)
+    /// Where to find the key hold (it is rebuilt with the keyboard tap). With one, the user's keys
+    /// are held for the length of a rewrite instead of landing inside it; without, the abort below
+    /// is the only protection.
+    var keyHoldProvider: (() -> KeyHold?)?
 
     // State of the retype cycle (keystroke buffer → unicode insert). The manual trigger
     // cycles through the N-way candidates; auto-conversion is a single-step cycle. The cycle wraps
@@ -181,8 +185,28 @@ final class TextConverter {
         // Scheduling happens on the main thread — the same thread the event tap posts from —
         // so every real keystroke after this line is guaranteed to set the flag.
         realInputSinceSchedule.withLock { $0 = false }
+        // From here the user's keys are swallowed and queued. Begun on this thread, in the same
+        // step as the scheduling above, so the only real input the flag can still report is a key
+        // that got past the tap before the hold.
+        let hold = keyHoldProvider?()
+        hold?.beginRewrite()
         injectQueue.async { [weak self] in
-            guard let self else { return }
+            guard let self else { hold?.endRewrite(); return }
+            if hold != nil {
+                // Such a key is already in the document, after the word, and the erase count no
+                // longer describes what precedes the caret. Give the main tap a moment to report
+                // it, and if it does, touch nothing.
+                usleep(2_000)
+                if self.realInputArrived() {
+                    rslog("hold: a key arrived before the hold began — not rewriting")
+                    Task { @MainActor in
+                        self.invalidateCycleAfterAbort()
+                        completion(false)
+                        hold?.endRewrite()
+                    }
+                    return
+                }
+            }
             var erased = 0
             var aborted = false
             while erased < erase {
@@ -201,6 +225,7 @@ final class TextConverter {
                 Task { @MainActor in
                     self.invalidateCycleAfterAbort()
                     completion(false)
+                    hold?.endRewrite()
                 }
                 return
             }
@@ -208,6 +233,9 @@ final class TextConverter {
             Task { @MainActor in
                 self.isConverting = false
                 completion(true)
+                // After `completion`, which is where the caller switches the layout: the held
+                // keys must arrive in the layout the word was converted to.
+                hold?.endRewrite()
             }
         }
     }
