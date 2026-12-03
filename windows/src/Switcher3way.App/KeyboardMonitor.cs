@@ -52,6 +52,109 @@ internal sealed class KeyboardMonitor
     /// <summary>True if a real keystroke arrived since the rewrite was armed.</summary>
     public bool RewriteAborted => _aborted;
 
+    // ---- Holding the user's keys back while a rewrite is in flight ---------------------------
+    //
+    // A rewrite takes 100-300 ms and people do not stop typing for it. A key that arrives in the
+    // middle lands in the middle: the erase has removed the old word, the user's letter drops into
+    // the gap, and whatever is typed next — the replacement, or the original being put back — goes in
+    // *after* it. Aborting cannot fix that, because the letter is already in the document. Measured
+    // in Notepad, "Lj,hbq" then "ltym" typed 80 ms after the space came out as "lLj,   день", and a
+    // user sent the same thing from Telegram.
+    //
+    // So for the length of an automatic rewrite the hook swallows the user's keys and queues them,
+    // and they are sent again, in order, once the rewrite and the layout switch are done. Nothing
+    // can land mid-rewrite, and the queued letters arrive in the layout the word was converted to.
+    //
+    // Everything is held, key-ups and modifiers included: letting a Shift-up through ahead of the
+    // letter it was held for would change what that letter is.
+    private readonly record struct HeldKey(uint Vk, uint Scan, uint Flags);
+    private readonly Queue<HeldKey> _held = new();
+    private readonly object _drainLock = new();
+    private bool _holding;                     // guarded by _lock
+    private Timer? _holdDeadline;
+    private long _keySeq, _boundarySeq;        // guarded by _lock
+    /// <summary>Longest the keyboard is ever held. No rewrite takes this long; a stuck one must not
+    /// take the keyboard with it.</summary>
+    private const int MaxHoldMs = 4000;
+    /// <summary>Pause after each replayed key press. The receiving application drops events that
+    /// arrive faster than it reads them — the same finding as the rewrite's own pacing.</summary>
+    private const int ReplayGapMs = 10;
+
+    /// <summary>
+    /// Identifies the moment the most recent word was finished. Read it inside the
+    /// <see cref="WordCompleted"/> handler; <see cref="TryBeginHold"/> uses it to tell whether the
+    /// user has typed anything since.
+    /// </summary>
+    public long LastBoundarySeq { get { lock (_lock) return _boundarySeq; } }
+
+    /// <summary>
+    /// Start holding the user's keys, but only if nothing has been typed since the boundary that
+    /// <paramref name="boundarySeq"/> names. If something has, it is already on screen after the word,
+    /// the erase count no longer describes what precedes the caret, and the caller must not rewrite.
+    /// The check and the start of the hold are one step, so no key can slip between them.
+    /// </summary>
+    public bool TryBeginHold(long boundarySeq)
+    {
+        lock (_lock)
+        {
+            if (_keySeq != boundarySeq) return false;
+            if (_holding) return true;
+            _holding = true;
+            _holdDeadline = new Timer(_ =>
+            {
+                Diagnostics.LogAlways($"hold: still holding the keyboard after {MaxHoldMs} ms — releasing it");
+                EndHold();
+            }, null, MaxHoldMs, Timeout.Infinite);
+            return true;
+        }
+    }
+
+    /// <summary>Stop holding and send the queued keys on, in the order they were typed.</summary>
+    public void EndHold()
+    {
+        lock (_drainLock)
+        {
+            int sent = 0;
+            while (true)
+            {
+                HeldKey k;
+                lock (_lock)
+                {
+                    // Keys typed while the queue drains join the back of it, so the order holds; the
+                    // hold ends only at the instant the queue is found empty.
+                    if (_held.Count == 0)
+                    {
+                        if (!_holding) return;
+                        _holding = false;
+                        _holdDeadline?.Dispose();
+                        _holdDeadline = null;
+                        break;
+                    }
+                    k = _held.Dequeue();
+                }
+                bool up = (k.Flags & Native.LLKHF_UP) != 0;
+                uint flags = (up ? Native.KEYEVENTF_KEYUP : 0)
+                           | ((k.Flags & Native.LLKHF_EXTENDED) != 0 ? Native.KEYEVENTF_EXTENDEDKEY : 0);
+                // VK_PACKET carries a character rather than a key (on-screen keyboards, other tools'
+                // Unicode injection); it has to go back the way it came.
+                var input = new Native.INPUT
+                {
+                    type = Native.INPUT_KEYBOARD,
+                    ki = k.Vk == Native.VK_PACKET
+                        ? new Native.KEYBDINPUT { wVk = 0, wScan = (ushort)k.Scan, dwFlags = flags | Native.KEYEVENTF_UNICODE,
+                                                  time = 0, dwExtraInfo = Native.ReplayInputTag }
+                        : new Native.KEYBDINPUT { wVk = (ushort)k.Vk, wScan = (ushort)k.Scan, dwFlags = flags,
+                                                  time = 0, dwExtraInfo = Native.ReplayInputTag },
+                };
+                Native.SendInput(1, new[] { input }, Marshal.SizeOf<Native.INPUT>());
+                sent++;
+                if (!up) Thread.Sleep(ReplayGapMs);
+            }
+            // A count, never the keys: this log must not be able to reconstruct what was typed.
+            if (sent > 0) Diagnostics.Log($"  hold: sent on {sent} key event(s) typed during the rewrite");
+        }
+    }
+
     /// <summary>Thread-safe snapshot of the current (in-progress) and previous (completed) words.</summary>
     public (IReadOnlyList<TypedKey> Current, IReadOnlyList<TypedKey> Prev) Snapshot()
     {
@@ -132,6 +235,17 @@ internal sealed class KeyboardMonitor
             bool ours = data.dwExtraInfo == Native.OwnInputTag;
             if (!ours)
             {
+                bool down = msg == Native.WM_KEYDOWN || msg == Native.WM_SYSKEYDOWN;
+                lock (_lock)
+                {
+                    // Held keys come back through here tagged as replays, and must not be held again.
+                    if (_holding && data.dwExtraInfo != Native.ReplayInputTag)
+                    {
+                        _held.Enqueue(new HeldKey(data.vkCode, data.scanCode, data.flags));
+                        return (IntPtr)1;
+                    }
+                    if (down && KeyClassifier.Classify(data.vkCode) != KeyKind.Modifier) _keySeq++;
+                }
                 if (msg == Native.WM_KEYDOWN || msg == Native.WM_SYSKEYDOWN)
                 { if (HandleKeyDown(data)) return (IntPtr)1; }          // swallow control keys
                 else if (msg == Native.WM_KEYUP || msg == Native.WM_SYSKEYUP)
@@ -277,6 +391,7 @@ internal sealed class KeyboardMonitor
             {
                 finished = new List<TypedKey>(_current);
                 _prev.Clear(); _prev.AddRange(_current); _current.Clear();
+                _boundarySeq = _keySeq; // the boundary key itself is already counted
             }
         }
         // Fire outside the lock (handlers may re-enter the monitor's public surface).
