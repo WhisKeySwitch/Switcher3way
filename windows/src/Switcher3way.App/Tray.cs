@@ -16,6 +16,7 @@ internal sealed class Tray : IDisposable
     private readonly UpdateChecker _updater;
     private readonly ReviewPrompt _review;
     private readonly DispatcherQueue _dispatcher = DispatcherQueue.GetForCurrentThread();
+    private readonly UiWatchdog _watchdog;
     private readonly DispatcherQueueTimer _poll;
     private string _iconKey = "";
 
@@ -37,6 +38,8 @@ internal sealed class Tray : IDisposable
 
     public Tray()
     {
+        // First, so a hang anywhere in startup — the reported failure mode — is logged.
+        _watchdog = new UiWatchdog(_dispatcher);
         _settings = SettingsManager.Load();
         Loc.Configure(_settings.InterfaceLanguage);
 
@@ -301,5 +304,6 @@ internal sealed class Tray : IDisposable
         _chip.Dispose();
         _tray.Dispose();
         Toast.Shutdown();
+        _watchdog.Dispose();
     }
 }

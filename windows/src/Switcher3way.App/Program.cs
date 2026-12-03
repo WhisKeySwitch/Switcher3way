@@ -50,7 +50,22 @@ internal static class Program
         if (!primary.IsCurrent)
         {
             var activation = Microsoft.Windows.AppLifecycle.AppInstance.GetCurrent().GetActivatedEventArgs();
-            primary.RedirectActivationToAsync(activation).AsTask().GetAwaiter().GetResult();
+            // Off the STA main thread, and bounded. Waiting on the redirect synchronously from the
+            // main thread is the pattern Microsoft's guidance warns can deadlock; a copy stuck there
+            // never exits, holds no window, and can only be ended from Task Manager. If the primary
+            // does not take the activation in time, give up: the primary is already running, and
+            // losing one notification click is far better than a process that never ends.
+            var redirect = System.Threading.Tasks.Task.Run(
+                () => primary.RedirectActivationToAsync(activation).AsTask().GetAwaiter().GetResult());
+            try
+            {
+                if (!redirect.Wait(TimeSpan.FromSeconds(10)))
+                    Diagnostics.LogAlways("main: handing the activation to the running copy timed out — exiting anyway");
+            }
+            catch (AggregateException ex)
+            {
+                Diagnostics.LogAlways("main: handing the activation to the running copy failed: " + ex.InnerException?.Message);
+            }
             if (!packaged) Bootstrap.Shutdown();
             return;
         }

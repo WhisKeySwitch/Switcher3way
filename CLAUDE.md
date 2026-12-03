@@ -390,6 +390,17 @@ permission state. `rslog(...)` is the logger; auto-convert decisions log as `aut
   releases (`switcher3way-releases`), modernized UI (toolbar-tab
   Settings, onboarding checklist, status-first menu with Pause), stable signing, abort-safe
   retype with phrase-aware ambiguity resolution.
+- **Windows — 0.7.2 ready to submit** (December 2026; Store on 0.7.1). The fix for a Store review
+  and the email behind it: after boot the app sat in the tray not responding, or with no icon, until
+  ended in Task Manager (Windows 11 26H2). `Win32Tray` added its icon once, never checked the result,
+  marked it added anyway, and from then on only *modified* an icon that did not exist — and it ignored
+  `TaskbarCreated`, so an Explorer restart lost the icon for good. Now the add is checked and retried
+  every 3 s, and `TaskbarCreated` re-adds it. Also: the single-instance redirect no longer waits on
+  the STA main thread (bounded at 10 s), and `UiWatchdog` logs any UI-thread stall over 5 s with
+  debug logging off — Partner Center files this app's crashes and hangs as "Uncategorized" (about
+  3–6 devices a day, so each spike in its chart is one machine), which gave nothing to go on.
+  Compiled on macOS against the Windows App SDK; **not yet built or run on Windows** — reboot-test
+  the Store package before submitting.
 - **Windows — 0.7.1 live on the Store** (November 2026). 0.7.0 before it carries the rating feature
   (`openspec/changes/ask-for-a-store-review`) — an in-app "Rate Switcher3way" entry plus a once-ever
   ask gated on 75 conversions / 5 active days / 14 days installed — and the **vowel-less held-word
