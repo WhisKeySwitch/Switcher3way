@@ -390,7 +390,20 @@ permission state. `rslog(...)` is the logger; auto-convert decisions log as `aut
   releases (`switcher3way-releases`), modernized UI (toolbar-tab
   Settings, onboarding checklist, status-first menu with Pause), stable signing, abort-safe
   retype with phrase-aware ambiguity resolution.
-- **Windows — 0.7.2 ready to submit** (December 2026; Store on 0.7.1). The fix for a Store review
+- **Windows — 0.7.3 ready to submit** (December 2026; Store on 0.7.2). One fix, from a two-day field
+  log off a 0.7.2 machine: 72 `Mismatch` results against 59 `Ok`, and in 51 of them the text had landed
+  exactly as wanted. A browser rich-text box (Gmail compose, the Teams message box — any
+  `contenteditable`) stores a space at the end of a line as U+00A0; every rewrite ends in the boundary
+  the user typed, the read-back compared exactly, so the app called its own correct conversion a
+  mismatch, put the wrong-layout text back and showed "couldn't convert that word here". The trigger
+  failed the same way (37 abandoned cycles). Not new in 0.7.2 — the verification has done this since it
+  was written, and it was only ever exercised in plain text boxes. `TextRewriter.ReadBack` now reads a
+  no-break space as a space. Reproduced on the Store 0.7.2 and fixed on the packaged 0.7.3 with a local
+  `contenteditable` page in Edge; Gmail and Teams themselves not yet tried. **A browser test of the
+  rewrite needs a rich-text box as well as a plain one — they do not store the same characters.**
+  Still open from that log: all 20 rewrites in Roundcube webmail were `Mismatch` because the read-back
+  returned the compose form's header labels instead of the body. Not reproduced, cause unknown.
+- **Windows — 0.7.2 live on the Store** (December 2026). The fix for a Store review
   and the email behind it: after boot the app sat in the tray not responding, or with no icon, until
   ended in Task Manager (Windows 11 26H2). `Win32Tray` added its icon once, never checked the result,
   marked it added anyway, and from then on only *modified* an icon that did not exist — and it ignored
