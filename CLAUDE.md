@@ -400,7 +400,46 @@ permission state. `rslog(...)` is the logger; auto-convert decisions log as `aut
   releases (`switcher3way-releases`), modernized UI (toolbar-tab
   Settings, onboarding checklist, status-first menu with Pause), stable signing, abort-safe
   retype with phrase-aware ambiguity resolution.
-- **Windows — 0.7.2 ready to submit** (December 2026; Store on 0.7.1). The fix for a Store review
+- **Windows — 0.7.3 ready to submit** (December 2026; Store on 0.7.2). One fix, from a two-day field
+  log off a 0.7.2 machine: 72 `Mismatch` results against 59 `Ok`, and in 51 of them the text had landed
+  exactly as wanted. A browser rich-text box (Gmail compose, the Teams message box — any
+  `contenteditable`) stores a space at the end of a line as U+00A0; every rewrite ends in the boundary
+  the user typed, the read-back compared exactly, so the app called its own correct conversion a
+  mismatch, put the wrong-layout text back and showed "couldn't convert that word here". The trigger
+  failed the same way (37 abandoned cycles). Not new in 0.7.2 — the verification has done this since it
+  was written, and it was only ever exercised in plain text boxes. `TextRewriter.ReadBack` now reads a
+  no-break space as a space. Reproduced on the Store 0.7.2 and fixed on the packaged 0.7.3 with a local
+  `contenteditable` page in Edge and with a real Roundcube (both its plain-text and HTML editors, run
+  from Docker with a dummy mail server); then confirmed by hand in Gmail on the test build; Teams confirmed after the layout fix below. **A browser test of
+  the rewrite needs a rich-text box as well as a plain one — they do not store the same characters.**
+  The other 20 mismatches in that log were Roundcube, and were something else: the focused element was
+  the whole document (`type=50030`) and the read-back returned the compose form's header labels, the
+  same string before and after every rewrite. That exact page state was not reproduced — a stock
+  Roundcube in Edge focuses the editor properly — but its signature was, by typing with the caret
+  parked in a page's static text. `Verify` now answers `Unverified` instead of `Mismatch` when the
+  photograph never showed the typed word and the rewrite changed nothing the reader can see: a reader
+  that is not looking at the caret is not evidence the rewrite failed.
+  **And Teams, which was neither.** The new Teams keeps its top-level window in `ms-teams.exe` and its
+  message box in a WebView2 process, each thread with its own keyboard layout. A layout request posted
+  to the top-level window does change the layout the user types in — on the WebView2 thread; the
+  top-level thread never moves (measured: uk requested, top thread stayed 0x04090409, focus thread went
+  to 0xF0A80422). The app read the top-level thread, so a switch that had worked was logged `via None`
+  and every later word was judged against a layout the user was no longer typing in: `ghbdsn` read as
+  `привіт`, "already a word", left alone. `LayoutSwitcher.InputThreadOf` now resolves the thread that
+  holds keyboard focus; the current-layout read, the switch confirmation, the tray badge and the
+  per-app memory all use it. Confirmed by hand in Teams: en→uk, en→ru and uk→en all `via Primary : Ok`.
+  **The layout that matters is the focus window's thread, not the foreground window's.** A `via None`
+  beside an `Ok` rewrite is the tell.
+  **And the first word of every session.** The Hunspell dictionaries loaded on first use — about 2–3 s
+  for en + uk + ru, `uk.dic` alone being 8.9 MB — which put the load inside the first decision after
+  every launch. By the time it arrived the user had typed on, and since 0.7.2 that means "nothing
+  touched": three fresh launches, three first words decided 2.7 s late and left alone. `Engine.Start`
+  now warms them on a below-normal background thread (`dict: loaded en,uk,ru in 2154 ms`), and the
+  loader is a `Lazy` so the warm-up and an early first word share one load. After: first word
+  converted, three of three. This was found chasing a single 6 s `ui: … not responded` on the first
+  chip after a fresh launch on a loaded machine; that stall did not recur in nine further launches,
+  six before the warm-up and three after, so whether the load caused it is a guess, not a finding.
+- **Windows — 0.7.2 live on the Store** (December 2026). The fix for a Store review
   and the email behind it: after boot the app sat in the tray not responding, or with no icon, until
   ended in Task Manager (Windows 11 26H2). `Win32Tray` added its icon once, never checked the result,
   marked it added anyway, and from then on only *modified* an icon that did not exist — and it ignored

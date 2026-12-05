@@ -20,6 +20,44 @@ internal static class LayoutSwitcher
         return new ForegroundInfo(hwnd, tid, pid, ExeName(pid));
     }
 
+    /// <summary>
+    /// The thread whose keyboard layout decides what the user's keys type into <paramref name="hwnd"/>:
+    /// the thread that owns the window holding keyboard focus, which is not always the thread that owns
+    /// the top-level window.
+    ///
+    /// The new Teams is the case that showed it. Its top-level window belongs to <c>ms-teams.exe</c> and
+    /// the message box to a WebView2 process, each with its own layout. A layout request posted to the
+    /// top-level window does change the layout the user types in — but on the WebView2 thread; the
+    /// top-level thread never moves. Reading the top-level thread therefore reported a switch that had
+    /// worked as failed, and went on describing a layout the user was no longer typing in: after one
+    /// conversion a Ukrainian word typed on the English layout was read as already Ukrainian and left.
+    /// </summary>
+    public static uint InputThreadOf(IntPtr hwnd)
+    {
+        uint top = Native.GetWindowThreadProcessId(hwnd, out _);
+        var gti = new GUITHREADINFO { cbSize = (uint)System.Runtime.InteropServices.Marshal.SizeOf<GUITHREADINFO>() };
+        if (top != 0 && GetGUIThreadInfo(top, ref gti) && gti.hwndFocus != IntPtr.Zero)
+        {
+            uint focus = Native.GetWindowThreadProcessId(gti.hwndFocus, out _);
+            if (focus != 0) return focus;
+        }
+        return top;
+    }
+
+    /// <summary>The thread the user is typing into right now.</summary>
+    public static uint InputThread() => InputThreadOf(Native.GetForegroundWindow());
+
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+    private struct GUITHREADINFO
+    {
+        public uint cbSize, flags;
+        public IntPtr hwndActive, hwndFocus, hwndCapture, hwndMenuOwner, hwndMoveSize, hwndCaret;
+        public int left, top, right, bottom;
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern bool GetGUIThreadInfo(uint thread, ref GUITHREADINFO gti);
+
     public static string ExeName(uint pid)
     {
         IntPtr h = Native.OpenProcess(Native.PROCESS_QUERY_LIMITED_INFORMATION, false, pid);
@@ -43,17 +81,20 @@ internal static class LayoutSwitcher
         var fg = Foreground();
         if (fg.Hwnd == IntPtr.Zero) return SwitchPath.None;
 
+        // Confirm on the thread that holds keyboard focus — the one whose layout the user types in.
+        uint input = InputThreadOf(fg.Hwnd);
+
         // Primary: post the standard input-language change request to the foreground window.
         Native.PostMessage(fg.Hwnd, Native.WM_INPUTLANGCHANGEREQUEST, Native.INPUTLANGCHANGE_FORWARD, targetHkl);
-        if (WaitForHkl(fg.ThreadId, targetHkl)) return SwitchPath.Primary;
+        if (WaitForHkl(input, targetHkl)) return SwitchPath.Primary;
 
         // Fallback: attach to the foreground input thread and activate the layout there.
         uint self = Native.GetCurrentThreadId();
-        if (Native.AttachThreadInput(self, fg.ThreadId, true))
+        if (Native.AttachThreadInput(self, input, true))
         {
             try { Native.ActivateKeyboardLayout(targetHkl, Native.KLF_SETFORPROCESS); }
-            finally { Native.AttachThreadInput(self, fg.ThreadId, false); }
-            if (WaitForHkl(fg.ThreadId, targetHkl)) return SwitchPath.Fallback;
+            finally { Native.AttachThreadInput(self, input, false); }
+            if (WaitForHkl(input, targetHkl)) return SwitchPath.Fallback;
         }
         return SwitchPath.None;
     }

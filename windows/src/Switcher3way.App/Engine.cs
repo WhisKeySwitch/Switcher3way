@@ -189,7 +189,7 @@ internal sealed class Engine
     // Per-app layout memory: last-used layout per exe, and the app we're currently tracking.
     private readonly Dictionary<string, IntPtr> _appLayouts = new(StringComparer.OrdinalIgnoreCase);
     private string? _lastExe;
-    private uint _lastThread;
+    private IntPtr _lastHwnd;
 
     public Engine(SettingsManager settings)
     {
@@ -227,23 +227,25 @@ internal sealed class Engine
     // ---- Per-app layout memory -------------------------------------------------------------
     private void OnForegroundChanged(IntPtr hwnd)
     {
-        uint newThread = Native.GetWindowThreadProcessId(hwnd, out uint pid);
+        Native.GetWindowThreadProcessId(hwnd, out uint pid);
         string newExe = LayoutSwitcher.ExeName(pid);
 
         // Remember the layout of the app we're leaving.
-        if (_lastThread != 0 && _lastExe is not null)
-            _appLayouts[_lastExe] = Native.GetKeyboardLayout(_lastThread);
+        // Resolved now rather than on arrival: the window that will hold focus often does not exist yet
+        // when its application first comes forward.
+        if (_lastHwnd != IntPtr.Zero && _lastExe is not null)
+            _appLayouts[_lastExe] = Native.GetKeyboardLayout(LayoutSwitcher.InputThreadOf(_lastHwnd));
 
         // Restore the new app's remembered layout (if enabled and different from current).
         if (_settings.EffectivelyEnabled && _settings.PerAppMemory
             && _appLayouts.TryGetValue(newExe, out var hkl) && hkl != IntPtr.Zero
-            && Native.GetKeyboardLayout(newThread) != hkl)
+            && Native.GetKeyboardLayout(LayoutSwitcher.InputThreadOf(hwnd)) != hkl)
         {
             LayoutSwitcher.SwitchForeground(Win32LayoutCatalog.HklToId(hkl));
         }
 
         _lastExe = newExe;
-        _lastThread = newThread;
+        _lastHwnd = hwnd;
     }
 
     /// <summary>Start the keyboard/mouse hook + conversion worker (both background). Non-blocking.</summary>
@@ -253,6 +255,22 @@ internal sealed class Engine
         hookThread.SetApartmentState(ApartmentState.STA);
         hookThread.Start();
         new Thread(WorkerLoop) { IsBackground = true, Name = "worker" }.Start();
+
+        // Read the dictionaries now, off to one side, so the first word of the session is not the one
+        // that pays for them. Below normal priority: nothing is waiting on this unless the user types
+        // within the first seconds, and then the worker simply waits for the same load.
+        new Thread(() =>
+        {
+            try
+            {
+                var sw = System.Diagnostics.Stopwatch.StartNew();
+                var langs = _catalog.InstalledLayouts().Select(l => l.Lang).OfType<string>().Distinct().ToList();
+                (_dict as HunspellDictionaryValidator)?.Warm(langs);
+                Diagnostics.Log($"dict: loaded {string.Join(",", langs)} in {sw.ElapsedMilliseconds} ms");
+            }
+            catch (Exception ex) { Diagnostics.Log("dict: warm-up failed: " + ex.Message); }
+        })
+        { IsBackground = true, Name = "dict-warm", Priority = ThreadPriority.BelowNormal }.Start();
     }
 
     public void Stop() => _work.CompleteAdding();
