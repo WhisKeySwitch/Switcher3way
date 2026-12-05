@@ -399,10 +399,16 @@ permission state. `rslog(...)` is the logger; auto-convert decisions log as `aut
   failed the same way (37 abandoned cycles). Not new in 0.7.2 — the verification has done this since it
   was written, and it was only ever exercised in plain text boxes. `TextRewriter.ReadBack` now reads a
   no-break space as a space. Reproduced on the Store 0.7.2 and fixed on the packaged 0.7.3 with a local
-  `contenteditable` page in Edge; Gmail and Teams themselves not yet tried. **A browser test of the
-  rewrite needs a rich-text box as well as a plain one — they do not store the same characters.**
-  Still open from that log: all 20 rewrites in Roundcube webmail were `Mismatch` because the read-back
-  returned the compose form's header labels instead of the body. Not reproduced, cause unknown.
+  `contenteditable` page in Edge and with a real Roundcube (both its plain-text and HTML editors, run
+  from Docker with a dummy mail server); Gmail and Teams themselves not yet tried. **A browser test of
+  the rewrite needs a rich-text box as well as a plain one — they do not store the same characters.**
+  The other 20 mismatches in that log were Roundcube, and were something else: the focused element was
+  the whole document (`type=50030`) and the read-back returned the compose form's header labels, the
+  same string before and after every rewrite. That exact page state was not reproduced — a stock
+  Roundcube in Edge focuses the editor properly — but its signature was, by typing with the caret
+  parked in a page's static text. `Verify` now answers `Unverified` instead of `Mismatch` when the
+  photograph never showed the typed word and the rewrite changed nothing the reader can see: a reader
+  that is not looking at the caret is not evidence the rewrite failed.
 - **Windows — 0.7.2 live on the Store** (December 2026). The fix for a Store review
   and the email behind it: after boot the app sat in the tray not responding, or with no icon, until
   ended in Task Manager (Windows 11 26H2). `Win32Tray` added its icon once, never checked the result,

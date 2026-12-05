@@ -365,6 +365,23 @@ internal static class TextRewriter
             if (textOk && (!countUsable || countAfter == expected) && tailOk) return Result.Ok;
             if (attempt == 0) continue;
 
+            // A reader that is not looking at the caret is not evidence of anything. Seen in a field log
+            // from a webmail compose page: the focused element was the whole document, and the "text
+            // before the caret" was the form's header labels — the same string before every rewrite and
+            // after it, whatever had been typed. All 20 rewrites there were called mismatches and
+            // "repaired". If the photograph never showed the word the user had just typed, and erasing it
+            // and typing another changed nothing the reader can see, this target cannot be read back.
+            if (wanted is null && before is not null && original is not null && original.Length > 0
+                && (!countUsable || countAfter == countBefore))
+            {
+                int n = Math.Min(before.Length, landed.Length);
+                if (n > 0 && string.CompareOrdinal(before, before.Length - n, landed, landed.Length - n, n) == 0)
+                {
+                    Diagnostics.LogAlways($"  rewrite: unverified — the read-back shows \"{landed.Replace("\r", "").Replace("\n", "\\n")}\" before and after, not what was typed");
+                    return Result.Unverified;
+                }
+            }
+
             // Distinguish the two failures, because they need opposite repairs. If the old text is still
             // sitting immediately before the new text, the insert worked and the removal did not: undoing
             // means deleting what we typed and stopping there. Re-inserting the original as well — which is
