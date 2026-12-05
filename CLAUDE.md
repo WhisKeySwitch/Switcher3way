@@ -400,7 +400,7 @@ permission state. `rslog(...)` is the logger; auto-convert decisions log as `aut
   releases (`switcher3way-releases`), modernized UI (toolbar-tab
   Settings, onboarding checklist, status-first menu with Pause), stable signing, abort-safe
   retype with phrase-aware ambiguity resolution.
-- **Windows — 0.7.3 ready to submit** (December 2026; Store on 0.7.2). One fix, from a two-day field
+- **Windows — 0.7.3 live on the Store** (December 2026). Four fixes, the first from a two-day field
   log off a 0.7.2 machine: 72 `Mismatch` results against 59 `Ok`, and in 51 of them the text had landed
   exactly as wanted. A browser rich-text box (Gmail compose, the Teams message box — any
   `contenteditable`) stores a space at the end of a line as U+00A0; every rewrite ends in the boundary
