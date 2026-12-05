@@ -255,6 +255,22 @@ internal sealed class Engine
         hookThread.SetApartmentState(ApartmentState.STA);
         hookThread.Start();
         new Thread(WorkerLoop) { IsBackground = true, Name = "worker" }.Start();
+
+        // Read the dictionaries now, off to one side, so the first word of the session is not the one
+        // that pays for them. Below normal priority: nothing is waiting on this unless the user types
+        // within the first seconds, and then the worker simply waits for the same load.
+        new Thread(() =>
+        {
+            try
+            {
+                var sw = System.Diagnostics.Stopwatch.StartNew();
+                var langs = _catalog.InstalledLayouts().Select(l => l.Lang).OfType<string>().Distinct().ToList();
+                (_dict as HunspellDictionaryValidator)?.Warm(langs);
+                Diagnostics.Log($"dict: loaded {string.Join(",", langs)} in {sw.ElapsedMilliseconds} ms");
+            }
+            catch (Exception ex) { Diagnostics.Log("dict: warm-up failed: " + ex.Message); }
+        })
+        { IsBackground = true, Name = "dict-warm", Priority = ThreadPriority.BelowNormal }.Start();
     }
 
     public void Stop() => _work.CompleteAdding();

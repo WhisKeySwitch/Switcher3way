@@ -13,7 +13,7 @@ namespace Switcher3way.Dictionaries;
 public sealed class HunspellDictionaryValidator : IDictionaryValidator
 {
     private readonly string _directory;
-    private readonly ConcurrentDictionary<string, WordList?> _cache = new();
+    private readonly ConcurrentDictionary<string, Lazy<WordList?>> _cache = new();
 
     /// <param name="dictionaryDirectory">Folder holding <c>en.dic/en.aff</c>, <c>ru.dic/ru.aff</c>, …</param>
     public HunspellDictionaryValidator(string dictionaryDirectory) => _directory = dictionaryDirectory;
@@ -23,13 +23,32 @@ public sealed class HunspellDictionaryValidator : IDictionaryValidator
 
     private static string Two(string lang) => lang.Length <= 2 ? lang : lang.Substring(0, 2);
 
-    private WordList? Load(string lang) => _cache.GetOrAdd(Two(lang), l =>
+    // Lazy, so a language is parsed once however many threads ask for it at the same moment: the
+    // start-up warm-up and the first typed word can both arrive while a nine-megabyte file is still
+    // being read, and the second caller should wait for the first rather than read it again.
+    private WordList? Load(string lang) => _cache.GetOrAdd(Two(lang), l => new Lazy<WordList?>(() =>
     {
         var dic = Path.Combine(_directory, l + ".dic");
         var aff = Path.Combine(_directory, l + ".aff");
         if (!File.Exists(dic) || !File.Exists(aff)) return null;
         return WordList.CreateFromFiles(dic, aff);
-    });
+    })).Value;
+
+    /// <summary>
+    /// Load these languages now instead of on the first word that needs them.
+    ///
+    /// Loading is slow enough to matter — about three seconds for en + uk + ru, the Ukrainian file alone
+    /// being 8.9 MB — and it used to happen inside the first decision after every launch. By the time
+    /// that decision arrived the user had typed on, so the first wrong-layout word of every session was
+    /// left alone. Measured on three fresh launches: decided 2.7 s after the space, three times of three.
+    /// </summary>
+    public void Warm(IEnumerable<string> langs)
+    {
+        foreach (var lang in langs.Select(Two).Distinct())
+        {
+            try { Load(lang); } catch { /* a dictionary that cannot be read is found out on first use */ }
+        }
+    }
 
     public bool IsAvailable(string lang) => Load(lang) is not null;
 

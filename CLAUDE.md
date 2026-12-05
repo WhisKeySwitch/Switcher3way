@@ -420,8 +420,15 @@ permission state. `rslog(...)` is the logger; auto-convert decisions log as `aut
   per-app memory all use it. Confirmed by hand in Teams: en→uk, en→ru and uk→en all `via Primary : Ok`.
   **The layout that matters is the focus window's thread, not the foreground window's.** A `via None`
   beside an `Ok` rewrite is the tell.
-  Seen once and not chased: 6 s of `ui: … not responded` on the first chip after a fresh launch, on a
-  loaded machine (Docker running, package just installed); two other launches that day logged none.
+  **And the first word of every session.** The Hunspell dictionaries loaded on first use — about 2–3 s
+  for en + uk + ru, `uk.dic` alone being 8.9 MB — which put the load inside the first decision after
+  every launch. By the time it arrived the user had typed on, and since 0.7.2 that means "nothing
+  touched": three fresh launches, three first words decided 2.7 s late and left alone. `Engine.Start`
+  now warms them on a below-normal background thread (`dict: loaded en,uk,ru in 2154 ms`), and the
+  loader is a `Lazy` so the warm-up and an early first word share one load. After: first word
+  converted, three of three. This was found chasing a single 6 s `ui: … not responded` on the first
+  chip after a fresh launch on a loaded machine; that stall did not recur in nine further launches,
+  six before the warm-up and three after, so whether the load caused it is a guess, not a finding.
 - **Windows — 0.7.2 live on the Store** (December 2026). The fix for a Store review
   and the email behind it: after boot the app sat in the tray not responding, or with no icon, until
   ended in Task Manager (Windows 11 26H2). `Win32Tray` added its icon once, never checked the result,
