@@ -400,7 +400,7 @@ permission state. `rslog(...)` is the logger; auto-convert decisions log as `aut
   was written, and it was only ever exercised in plain text boxes. `TextRewriter.ReadBack` now reads a
   no-break space as a space. Reproduced on the Store 0.7.2 and fixed on the packaged 0.7.3 with a local
   `contenteditable` page in Edge and with a real Roundcube (both its plain-text and HTML editors, run
-  from Docker with a dummy mail server); Gmail and Teams themselves not yet tried. **A browser test of
+  from Docker with a dummy mail server); then confirmed by hand in Gmail on the test build; Teams not yet tried. **A browser test of
   the rewrite needs a rich-text box as well as a plain one — they do not store the same characters.**
   The other 20 mismatches in that log were Roundcube, and were something else: the focused element was
   the whole document (`type=50030`) and the read-back returned the compose form's header labels, the
