@@ -400,7 +400,7 @@ permission state. `rslog(...)` is the logger; auto-convert decisions log as `aut
   was written, and it was only ever exercised in plain text boxes. `TextRewriter.ReadBack` now reads a
   no-break space as a space. Reproduced on the Store 0.7.2 and fixed on the packaged 0.7.3 with a local
   `contenteditable` page in Edge and with a real Roundcube (both its plain-text and HTML editors, run
-  from Docker with a dummy mail server); then confirmed by hand in Gmail on the test build; Teams not yet tried. **A browser test of
+  from Docker with a dummy mail server); then confirmed by hand in Gmail on the test build; Teams confirmed after the layout fix below. **A browser test of
   the rewrite needs a rich-text box as well as a plain one — they do not store the same characters.**
   The other 20 mismatches in that log were Roundcube, and were something else: the focused element was
   the whole document (`type=50030`) and the read-back returned the compose form's header labels, the
@@ -409,6 +409,19 @@ permission state. `rslog(...)` is the logger; auto-convert decisions log as `aut
   parked in a page's static text. `Verify` now answers `Unverified` instead of `Mismatch` when the
   photograph never showed the typed word and the rewrite changed nothing the reader can see: a reader
   that is not looking at the caret is not evidence the rewrite failed.
+  **And Teams, which was neither.** The new Teams keeps its top-level window in `ms-teams.exe` and its
+  message box in a WebView2 process, each thread with its own keyboard layout. A layout request posted
+  to the top-level window does change the layout the user types in — on the WebView2 thread; the
+  top-level thread never moves (measured: uk requested, top thread stayed 0x04090409, focus thread went
+  to 0xF0A80422). The app read the top-level thread, so a switch that had worked was logged `via None`
+  and every later word was judged against a layout the user was no longer typing in: `ghbdsn` read as
+  `привіт`, "already a word", left alone. `LayoutSwitcher.InputThreadOf` now resolves the thread that
+  holds keyboard focus; the current-layout read, the switch confirmation, the tray badge and the
+  per-app memory all use it. Confirmed by hand in Teams: en→uk, en→ru and uk→en all `via Primary : Ok`.
+  **The layout that matters is the focus window's thread, not the foreground window's.** A `via None`
+  beside an `Ok` rewrite is the tell.
+  Seen once and not chased: 6 s of `ui: … not responded` on the first chip after a fresh launch, on a
+  loaded machine (Docker running, package just installed); two other launches that day logged none.
 - **Windows — 0.7.2 live on the Store** (December 2026). The fix for a Store review
   and the email behind it: after boot the app sat in the tray not responding, or with no icon, until
   ended in Task Manager (Windows 11 26H2). `Win32Tray` added its icon once, never checked the result,
