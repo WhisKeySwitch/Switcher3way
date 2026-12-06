@@ -328,7 +328,17 @@ permission state. `rslog(...)` is the logger; auto-convert decisions log as `aut
 
 ## Current state
 
-- **macOS — 1.7.5, measured, not yet released** (December 2026,
+- **macOS — 1.7.6, not yet released** (December 2026): 1.7.5 below, plus a dictionary warm-up, from
+  checking the four Windows 0.7.3 fixes against the Mac. Three cannot occur here: the Mac never reads
+  the text back after a rewrite, so there is no verification to be fooled by a no-break space or by a
+  reader looking at the wrong element; and macOS has one current layout, read through TIS, not one per
+  thread. The fourth does, in miniature: the first lookup after the spelling service starts (as after
+  a login) took 217 ms in English against about 1 ms later, and a decision that late meets a user who
+  has typed on. `NWay.warmUpDictionaries()` asks one word per installed language when monitoring
+  starts, through the raw dictionary so a slow first answer cannot start a quarantine
+  (`dict: warmed en,ru,uk in N ms`). **1.7.5 exists only as a test build** (the hold, on the work
+  Mac); the release is 1.7.6 so that two different binaries never share a version.
+- **macOS — 1.7.5, a test build only** (December 2026,
   `openspec/changes/hold-keys-during-rewrite`): keys typed during a rewrite are held, not left to
   land inside it. The retype could only *notice* a key (listen-only tap) and abort, by which time the
   key was in the document: 1 in 184 rewrites in a two-week log. Now a second, **active** tap

@@ -550,6 +550,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, @preconcurrency UNUser
             }
         }
         rslog("Monitoring started successfully")
+        // After this turn of the run loop, so launch is not held up by it.
+        DispatchQueue.main.async { NWay.warmUpDictionaries() }
 
         if SettingsManager.shared.perAppLayout {
             startPerAppLayout()

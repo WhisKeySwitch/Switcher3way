@@ -1,11 +1,11 @@
 {
-  "version": "1.7.5",
-  "build": "56",
+  "version": "1.7.6",
+  "build": "57",
   "dev": "",
-  "sha256": "4a2c88bd462f221256d9ae39236a67a527e1fb06627ed220b07e1bd19ed80ac6",
+  "sha256": "",
   "notes": {
-    "en": "Typing while a word is being corrected no longer scrambles it.\n\nIf you kept typing at the moment Switcher3way was replacing a word, your next letter could land inside that word. Keys you type during a correction now wait for it to finish, and then arrive in order, after the word and in the right layout.\n\nNothing else has changed.",
-    "uk": "Набір під час виправлення слова більше його не псує.\n\nЯкщо ви продовжували друкувати саме тоді, коли Switcher3way замінював слово, ваша наступна літера могла опинитися всередині цього слова. Тепер клавіші, натиснуті під час виправлення, чекають, доки воно завершиться, і потім з'являються по черзі, після слова і в правильній розкладці.\n\nБільше нічого не змінилося.",
-    "ru": "Набор во время исправления слова больше его не портит.\n\nЕсли вы продолжали печатать в тот момент, когда Switcher3way заменял слово, ваша следующая буква могла оказаться внутри этого слова. Теперь клавиши, нажатые во время исправления, ждут, пока оно закончится, и затем появляются по порядку, после слова и в правильной раскладке.\n\nБольше ничего не изменилось."
+    "en": "Typing while a word is being corrected no longer scrambles it.\n\nIf you kept typing at the moment Switcher3way was replacing a word, your next letter could land inside that word. Keys you type during a correction now wait for it to finish, and then arrive in order, after the word and in the right layout.\n\nThe first word you type after logging in is also checked without a delay now, so it is no longer the one most likely to be left uncorrected.",
+    "uk": "Набір під час виправлення слова більше його не псує.\n\nЯкщо ви продовжували друкувати саме тоді, коли Switcher3way замінював слово, ваша наступна літера могла опинитися всередині цього слова. Тепер клавіші, натиснуті під час виправлення, чекають, доки воно завершиться, і потім з'являються по черзі, після слова і в правильній розкладці.\n\nПерше слово, яке ви набираєте після входу в систему, тепер теж перевіряється без затримки, тож воно більше не лишається невиправленим частіше за інші.",
+    "ru": "Набор во время исправления слова больше его не портит.\n\nЕсли вы продолжали печатать в тот момент, когда Switcher3way заменял слово, ваша следующая буква могла оказаться внутри этого слова. Теперь клавиши, нажатые во время исправления, ждут, пока оно закончится, и затем появляются по порядку, после слова и в правильной раскладке.\n\nПервое слово, которое вы набираете после входа в систему, теперь тоже проверяется без задержки, так что оно больше не остаётся неисправленным чаще других."
   }
 }
