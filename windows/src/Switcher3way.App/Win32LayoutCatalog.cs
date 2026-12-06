@@ -25,9 +25,7 @@ public sealed class Win32LayoutCatalog : ILayoutCatalog
 
     public string CurrentLayoutId()
     {
-        var hwnd = Native.GetForegroundWindow();
-        uint tid = Native.GetWindowThreadProcessId(hwnd, out _);
-        return HklToId(Native.GetKeyboardLayout(tid));
+        return HklToId(Native.GetKeyboardLayout(LayoutSwitcher.InputThread()));
     }
 
     public string? Render(IReadOnlyList<TypedKey> keys, Layout layout)

@@ -99,7 +99,7 @@ internal static class TextRewriter
         // as a success. The prefix is read rather than assumed, so a document that legitimately repeats
         // the same word is not mistaken for a failed removal.
         string? before = original is null ? null
-                       : Selection.TextBeforeCaret(original.Length + PrefixContext);
+                       : ReadBack(original.Length + PrefixContext);
         // And how far the caret is from the start, which is what tells "replaced it" from "inserted in
         // front of it" when there is no preceding text to compare — the case that let a failed removal
         // report success.
@@ -298,6 +298,18 @@ internal static class TextRewriter
     }
 
     /// <summary>
+    /// The text before the caret, with a no-break space read as the space it was typed as.
+    ///
+    /// A web editor stores a space at the end of a line as U+00A0, because HTML would otherwise collapse
+    /// it — Gmail's compose box and the Teams message box both do. Every rewrite ends in the boundary the
+    /// user typed, usually that space, so an exact comparison called a rewrite that had landed perfectly a
+    /// mismatch and put the wrong-layout text back: 51 of 72 mismatches in one two-day field log, each
+    /// followed by trigger taps that failed the same way. Nothing the app types is a no-break space, so
+    /// folding it can only pass a comparison whose single difference is how the target stores a space.
+    /// </summary>
+    private static string? ReadBack(int length) => Selection.TextBeforeCaret(length)?.Replace(' ', ' ');
+
+    /// <summary>
     /// Read back what actually landed and compare it with what was asked for.
     ///
     /// Every event being accepted is not evidence that the text arrived: measurement showed a 46-character
@@ -321,7 +333,7 @@ internal static class TextRewriter
         for (int attempt = 0; attempt < 2; attempt++)
         {
             if (attempt > 0) Thread.Sleep(60);          // give the target a moment to catch up
-            var landed = Selection.TextBeforeCaret((wanted ?? replacement).Length);
+            var landed = ReadBack((wanted ?? replacement).Length);
             if (landed is null)
             {
                 // Retry rather than give up: Chromium builds its accessibility tree only once a client
@@ -352,6 +364,23 @@ internal static class TextRewriter
 
             if (textOk && (!countUsable || countAfter == expected) && tailOk) return Result.Ok;
             if (attempt == 0) continue;
+
+            // A reader that is not looking at the caret is not evidence of anything. Seen in a field log
+            // from a webmail compose page: the focused element was the whole document, and the "text
+            // before the caret" was the form's header labels — the same string before every rewrite and
+            // after it, whatever had been typed. All 20 rewrites there were called mismatches and
+            // "repaired". If the photograph never showed the word the user had just typed, and erasing it
+            // and typing another changed nothing the reader can see, this target cannot be read back.
+            if (wanted is null && before is not null && original is not null && original.Length > 0
+                && (!countUsable || countAfter == countBefore))
+            {
+                int n = Math.Min(before.Length, landed.Length);
+                if (n > 0 && string.CompareOrdinal(before, before.Length - n, landed, landed.Length - n, n) == 0)
+                {
+                    Diagnostics.LogAlways($"  rewrite: unverified — the read-back shows \"{landed.Replace("\r", "").Replace("\n", "\\n")}\" before and after, not what was typed");
+                    return Result.Unverified;
+                }
+            }
 
             // Distinguish the two failures, because they need opposite repairs. If the old text is still
             // sitting immediately before the new text, the insert worked and the removal did not: undoing
