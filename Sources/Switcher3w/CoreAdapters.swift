@@ -141,6 +141,28 @@ enum NWay {
                                        dict: dictionary,
                                        exceptions: SettingsExceptionList())
 
+    /// Asks the system dictionary one word in each installed language, so that the first word the
+    /// user types is not the one that pays for the dictionaries being loaded.
+    ///
+    /// The cost belongs to the spelling service, not to this process: measured on macOS 27, a first
+    /// English lookup took 217 ms just after the service had started (as it has after a login) and
+    /// about 1 ms otherwise; later lookups take well under a millisecond. A decision that arrives
+    /// 200 ms late meets a user who has typed on, and the rewrite is then abandoned or not started
+    /// at all. Windows had the same defect at 2 to 3 seconds (0.7.3).
+    ///
+    /// The raw dictionary, not the sentinel: a slow or odd first answer must not start a
+    /// quarantine, and what is being bought here is the load, not a verdict.
+    static func warmUpDictionaries() {
+        let raw = SystemDictionary()
+        let langs = Set(SystemLayoutCatalog().installedLayouts().map(\.lang)).sorted()
+        let start = DispatchTime.now().uptimeNanoseconds
+        for lang in langs where raw.isAvailable(lang) {
+            _ = raw.isValidWord(LanguageProfile.all[lang]?.canary.word ?? "a", lang: lang)
+        }
+        let ms = (DispatchTime.now().uptimeNanoseconds - start) / 1_000_000
+        rslog("dict: warmed \(langs.joined(separator: ",")) in \(ms) ms")
+    }
+
     /// Wires the core's log sinks. Call once at startup, before anything evaluates. Alerts (the
     /// sentinel's quarantine/recovery lines) go to `logAlways`: a suspended dictionary is the app
     /// silently "not working", which the debug-log gate must never hide.
