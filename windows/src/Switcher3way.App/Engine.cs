@@ -354,7 +354,27 @@ internal sealed class Engine
                         ? new PhraseTracker.WordKind.Locked(keptLang)
                         : keep.Reason == KeepReason.NotAWordAnywhere
                             ? new PhraseTracker.WordKind.Unrecognised(keptLang)
-                            : new PhraseTracker.WordKind.Neutral();
+                            // Kept as a typo, but it reads as a word of another language. If the phrase
+                            // settles there, the correction goes back for it.
+                            : keep.WouldBe is Winner wouldBe
+                                ? new PhraseTracker.WordKind.KeptAsTypo(wouldBe.Lang, keep.SameText)
+                                : new PhraseTracker.WordKind.Neutral();
+                // A second word kept as a typo that reads as the same other language as an earlier
+                // one. Each alone is a likely fumble; together they are the wrong layout. Convert
+                // this one, and the correction goes back for the first.
+                if (keep.WouldBe is Winner agreed && !hardBoundary && _phrase.AgreesWithAKeptTypo(agreed.Lang, keep.SameText)
+                    && !_settings.IsNeverConvert(kept, agreed.Converted))
+                {
+                    Diagnostics.Log($"  auto: a second word reads as {agreed.Lang} — not two typos, the wrong layout");
+                    var agreedDecision = new Decision(agreed.LayoutId, kept, agreed.Converted);
+                    var agreedCorr = _phrase.BuildCorrection(agreed.Lang, agreed.LayoutId);
+                    if (agreedCorr is not null
+                        && agreedCorr.OldSegment.Length + kept.Length + 1 <= PhraseTracker.MaxCorrectionLength)
+                        ApplyCorrection(word, agreedDecision, agreedCorr, boundary, agreed.Lang, gen);
+                    else
+                        ConvertSingle(word, agreedDecision, boundary, new PhraseTracker.WordKind.Locked(agreed.Lang), gen);
+                    break;
+                }
                 // Two capitals at the start of a word in the right layout ("ВІтаю"). Optional, off by
                 // default. Asked only here, where the resolver has just said what the word is.
                 if (_settings.FixTwoCapitals && CorrectCapitals(word, kept, keep.ValidInCurrent, caps,

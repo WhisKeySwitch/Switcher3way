@@ -396,6 +396,11 @@ internal sealed class KeyboardMonitor
         }
         // Fire outside the lock (handlers may re-enter the monitor's public surface).
         if (extraSpace) { ExtraSpace?.Invoke(); return; }
+        // Enter or Tab straight after a space: there is no word to report, but the phrase is over all
+        // the same. Without this the phrase memory carried across the line break: its language went
+        // on deciding short words on the next line, and a phrase correction would have counted back
+        // over a newline as if it were a space.
+        if (finished is null && !focusMoved && boundaryVk != 0x20) { PhraseReset?.Invoke(); return; }
         if (focusMoved || finished is null) return;
         char boundary = boundaryVk switch { 0x0D => '\n', 0x09 => '\t', _ => ' ' };
         WordCompleted?.Invoke(finished, boundary);
