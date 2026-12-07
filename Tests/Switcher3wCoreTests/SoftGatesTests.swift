@@ -60,6 +60,49 @@ final class SoftGatesTests: XCTestCase {
         XCTAssertFalse(SoftGates.passes("PascalCase", capsLock: false))
     }
 
+    // MARK: - A Shift held one letter too long
+
+    func testTwoLeadingCapitalsAreATypingSlipNotCamelCase() {
+        // One user in a field log wrote every greeting as `ВІтаю`; in the wrong layout it was
+        // vetoed as a code identifier five times out of five.
+        XCTAssertTrue(SoftGates.passes("ВІтаю", capsLock: false))
+        XCTAssertTrue(SoftGates.passes("THanks", capsLock: false))
+        XCTAssertTrue(SoftGates.passes("ЗДоров'я", capsLock: false))
+    }
+
+    func testShortWordsWithTwoCapitalsStayVetoed() {
+        // Plurals of abbreviations and units have this shape, and `IDs` on a Russian layout is
+        // `ШВы`, a real word.
+        for word in ["IDs", "PCs", "URLs", "МВт", "ШВы", "APIs"] {
+            XCTAssertFalse(SoftGates.passes(word, capsLock: false), word)
+        }
+    }
+
+    func testACapitalAfterTheSecondLetterIsStillCode() {
+        XCTAssertFalse(SoftGates.passes("HTTPs", capsLock: false))
+        XCTAssertFalse(SoftGates.passes("MYvarName", capsLock: false))
+        XCTAssertFalse(SoftGates.passes("ВІтАю", capsLock: false))
+    }
+
+    func testTheSlipIsRepairedInTheConvertedText() {
+        XCTAssertEqual(SoftGates.repairingShiftSlip("ВІтаю!", typed: "ВЫтаю!", capsLock: false), "Вітаю!")
+        XCTAssertEqual(SoftGates.repairingShiftSlip("(ВІтаю", typed: "9DSnf.", capsLock: false), "(Вітаю")
+        // Nothing to repair.
+        XCTAssertEqual(SoftGates.repairingShiftSlip("Вітаю", typed: "Dsnf.", capsLock: false), "Вітаю")
+        XCTAssertEqual(SoftGates.repairingShiftSlip("ШВы", typed: "IDs", capsLock: false), "ШВы")
+    }
+
+    func testALayoutOnlyChangeIsNotTurnedIntoARewrite() {
+        // A Ukrainian word typed on the Russian layout whose keys give the same letters on both:
+        // the screen already shows `ЗНову`. Converting it moves the layout and
+        // no text; repairing the capital would make it a rewrite, which is a different feature.
+        XCTAssertEqual(SoftGates.repairingShiftSlip("ЗНову", typed: "ЗНову", capsLock: false), "ЗНову")
+    }
+
+    func testNothingIsRepairedUnderCapsLock() {
+        XCTAssertEqual(SoftGates.repairingShiftSlip("ВІтаю", typed: "DSnf.", capsLock: true), "ВІтаю")
+    }
+
     func testAcceptsCamelCaseShapeUnderCapsLock() {
         XCTAssertTrue(SoftGates.passes("camelCase", capsLock: true))
     }

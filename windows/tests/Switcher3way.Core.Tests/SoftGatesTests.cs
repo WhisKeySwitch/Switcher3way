@@ -19,6 +19,31 @@ public class SoftGatesTests
     public void PassesSoftGates_capsOff(string typed, bool expected) =>
         Assert.Equal(expected, SoftGates.PassesSoftGates(typed, capsLock: false));
 
+    // A Shift held one letter too long. One user in a field log wrote every greeting as "ВІтаю";
+    // in the wrong layout it was vetoed as a code identifier five times out of five.
+    [Theory]
+    [InlineData("ВІтаю", true)]
+    [InlineData("THanks", true)]
+    [InlineData("ЗДоров'я", true)]
+    [InlineData("IDs", false)]      // plurals of abbreviations and units keep the veto:
+    [InlineData("ШВы", false)]      // "IDs" on a Russian layout is this real word
+    [InlineData("URLs", false)]
+    [InlineData("МВт", false)]
+    [InlineData("HTTPs", false)]    // a capital after the second letter is still code
+    [InlineData("ВІтАю", false)]
+    public void TwoLeadingCapitals_areASlipOnlyInALongEnoughWord(string typed, bool expected) =>
+        Assert.Equal(expected, SoftGates.PassesSoftGates(typed, capsLock: false));
+
+    [Theory]
+    [InlineData("ВІтаю!", "ВЫтаю!", false, "Вітаю!")]
+    [InlineData("(ВІтаю", "9DSnf.", false, "(Вітаю")]
+    [InlineData("Вітаю", "Dsnf.", false, "Вітаю")]      // nothing to repair
+    [InlineData("ШВы", "IDs", false, "ШВы")]
+    [InlineData("ЗНову", "ЗНову", false, "ЗНову")]      // layout-only: must not become a rewrite
+    [InlineData("ВІтаю", "DSnf.", true, "ВІтаю")]       // Caps Lock: capitals mean nothing
+    public void RepairingShiftSlip_lowersTheSecondCapital(string converted, string typed, bool caps, string expected) =>
+        Assert.Equal(expected, SoftGates.RepairingShiftSlip(converted, typed, caps));
+
     [Fact]
     public void MixedLatinCyrillic_isRejected() =>
         Assert.False(SoftGates.PassesSoftGates("pривет", capsLock: false)); // Latin p + Cyrillic

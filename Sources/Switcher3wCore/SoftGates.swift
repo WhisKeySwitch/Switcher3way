@@ -25,7 +25,8 @@ public enum SoftGates {
         // an internal capital" can tell us anything — that is the whole reason for this exemption.
         if !capsLock {
             if isAllCaps(typed) { return false }                      // acronyms
-            if hasInternalCapital(typed) { return false }             // camelCase / PascalCase
+            // camelCase / PascalCase, except a Shift held one letter too long (`ВІтаю`)
+            if hasInternalCapital(typed) && !isShiftSlip(typed) { return false }
         }
         return true
     }
@@ -45,6 +46,37 @@ public enum SoftGates {
     static func hasInternalCapital(_ s: String) -> Bool {
         for (i, c) in s.enumerated() where i > 0 && c.isUppercase { return true }
         return false
+    }
+
+    /// Shortest word whose two leading capitals are read as a slip. Below it the shape belongs to
+    /// plurals of abbreviations and to units: `IDs`, `PCs`, `URLs`, `МВт`. `IDs` on a Russian
+    /// layout is `ШВы`, a real word.
+    static let shiftSlipFloor = 5
+
+    /// A word begun with Shift held one letter too long: two capitals, then lowercase only.
+    /// `ВІтаю`, `THanks`. This is a typing slip, not camelCase. A field log had one user write
+    /// every greeting this way, 16 of 16, and the five typed in the wrong layout were all refused
+    /// as code identifiers (December 2026).
+    public static func isShiftSlip(_ core: String) -> Bool {
+        let c = Array(core)
+        guard c.count >= shiftSlipFloor, c[0].isUppercase, c[1].isUppercase else { return false }
+        return !c[2...].contains { $0.isUppercase }
+    }
+
+    /// `converted` with the slip's second capital lowered: `ВІтаю!` becomes `Вітаю!`. Only for
+    /// text that is being rewritten anyway. When the conversion changes no letter (`ЗНову`, a
+    /// Ukrainian word typed on the Russian layout: every one of its keys gives the same letter on
+    /// both) the text comes back untouched, so that a change of layout alone does not turn into a
+    /// rewrite. Nothing is repaired under Caps Lock, where capitals mean nothing.
+    public static func repairingShiftSlip(_ converted: String, typed: String, capsLock: Bool) -> String {
+        guard !capsLock, converted.lowercased() != typed.lowercased() else { return converted }
+        var chars = Array(converted)
+        let range = coreRange(count: chars.count) { !chars[$0].isLetter }
+        guard isShiftSlip(String(chars[range])) else { return converted }
+        let lowered = Array(chars[range.lowerBound + 1].lowercased())
+        guard lowered.count == 1 else { return converted }
+        chars[range.lowerBound + 1] = lowered[0]
+        return String(chars)
     }
 
     /// Latin and Cyrillic letters in the same token → code, not a word. Independent of letter case,

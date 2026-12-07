@@ -45,6 +45,18 @@ final class EvaluateTests: XCTestCase {
         XCTAssertEqual(d.targetLayoutID, Fixture.uk)
     }
 
+    func testConvertsAWordBegunWithTwoCapitalsAndRepairsTheSecond() {
+        // Shift held one letter too long: `VScnj` on US is `МІсто`. It used to be vetoed as
+        // camelCase and reported as "not a word in any installed language".
+        let latin = latinFor("місто", lang: "uk")
+        let slip = latin.prefix(2).uppercased() + latin.dropFirst(2)
+        guard case .convert(let d) = outcome(slip) else {
+            return XCTFail("expected a conversion, got \(outcome(slip))")
+        }
+        XCTAssertEqual(d.lang, "uk")
+        XCTAssertEqual(d.converted, "Місто")
+    }
+
     func testReportsAmbiguityWhenTwoLanguagesValidate() {
         // "добре" is in both the uk and ru word sets — the resolver must not pick for itself.
         let latin = latinFor("добре", lang: "uk")

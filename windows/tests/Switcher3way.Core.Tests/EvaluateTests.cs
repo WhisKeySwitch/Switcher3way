@@ -22,6 +22,20 @@ public class EvaluateTests
     }
 
     [Fact]
+    public void Evaluate_aWordBegunWithTwoCapitals_convertsAndRepairsTheSecond()
+    {
+        // From the field log: "ВЫтаю!" on the Russian layout, kept as "not a word in any installed
+        // language" because the Ukrainian reading was vetoed as camelCase.
+        var r = Build(
+            renders: new() { ["en"] = "DSnf.!", ["ru"] = "ВЫтаю!", ["uk"] = "ВІтаю!" },
+            validWords: new() { ["uk"] = new() { "вітаю" } },
+            current: "ru");
+        var c = Assert.IsType<Outcome.Convert>(r.Evaluate(Keys, capsLock: false));
+        Assert.Equal("uk", c.Decision.TargetLayoutId);
+        Assert.Equal("Вітаю!", c.Decision.Converted);
+    }
+
+    [Fact]
     public void Evaluate_singleWinner_isConvert()
     {
         var r = Build(
