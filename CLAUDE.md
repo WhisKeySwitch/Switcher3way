@@ -333,7 +333,7 @@ permission state. `rslog(...)` is the logger; auto-convert decisions log as `aut
   1.7.6 entries below), the two-capitals fix and its optional setting, the four- and five-letter
   rule against the phrase, and the uk/ru sibling-letter rule. 1.7.5 to 1.7.8 were test builds or an
   unpublished candidate and were never released; their numbers are not reused.
-- **Unreleased, Windows only: a word kept as a typo is revisited** (December 2026,
+- **Windows 0.8.0, not on macOS: a word kept as a typo is revisited** (December 2026,
   `openspec/changes/revisit-words-kept-as-typos`). `привіт` typed on the Russian layout lands as
   `привыт` and is kept, because Russian has `привык` one ordinary letter away; the next word moved
   the layout and the greeting stayed. Now such a word remembers the one language it reads as
@@ -506,7 +506,7 @@ permission state. `rslog(...)` is the logger; auto-convert decisions log as `aut
   releases (`switcher3way-releases`), modernized UI (toolbar-tab
   Settings, onboarding checklist, status-first menu with Pause), stable signing, abort-safe
   retype with phrase-aware ambiguity resolution.
-- **Windows — 0.8.0 ready to submit** (December 2026; the Store is on 0.7.3). The first Windows
+- **Windows — 0.8.0 in certification** (submitted 7 December 2026; the Store is on 0.7.3). The first Windows
   build of the three "unreleased, both ports" entries above: the two-capitals conversion and its
   optional correction (`FixTwoCapitals`, off by default, the reason for the minor version), four- and
   five-letter words against the phrase, and the uk/ru sibling-letter rule. It also carries the
