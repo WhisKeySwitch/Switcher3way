@@ -36,6 +36,40 @@ public sealed class PhraseTracker
         /// correction, but one that already spans it converts it too — otherwise the words on both sides
         /// were converted and it was stranded between them in the old layout's letters.</summary>
         public sealed record Unrecognised(string Lang) : WordKind;
+        /// <summary>Left alone as a typo of the language it was typed in, although it reads as a real
+        /// word of <paramref name="WouldBe"/> ("привыт" on the Russian layout: Russian holds "привык"
+        /// one letter away, and it is also the keys of Ukrainian "привіт"). One word cannot tell those
+        /// apart; the phrase can. A correction toward <paramref name="WouldBe"/> converts it, and may
+        /// start at it. A correction toward any other language reproduces it verbatim.
+        /// <paramref name="SameText"/> marks the weaker case, a word spelled the same in both
+        /// languages' layouts and valid only in the other ("дякую" on the Russian layout).</summary>
+        public sealed record KeptAsTypo(string WouldBe, bool SameText = false) : WordKind;
+    }
+
+    /// <summary>
+    /// Whether a word kept as a typo is revisited when the phrase settles in the language it would
+    /// have converted to. A switch so the measurement can print both columns
+    /// (<c>KeptTypoRevisitTests</c>); rerun it before changing this.
+    /// </summary>
+    public static bool RevisitsKeptTypos { get; set; } = true;
+
+    /// <summary>
+    /// A second word is about to be kept although it reads as <paramref name="lang"/>. True when an
+    /// earlier word of this phrase was kept the same way and reads as the same language, and nothing
+    /// has locked the phrase elsewhere. One such word is a fumble more often than not. Two in one
+    /// phrase agreeing on the same other language is the wrong layout; the measured odds of two by
+    /// chance are printed by <c>A_word_kept_as_a_typo_is_revisited_when_the_phrase_settles</c>. The
+    /// same reasoning as the run of short held words.
+    ///
+    /// At least one of the two must differ on screen from its other reading. Two same-text words
+    /// are not accepted: a Ukrainian typo is a real Russian word about once in a hundred, and that
+    /// pair was not measured.
+    /// </summary>
+    public bool AgreesWithAKeptTypo(string lang, bool sameText)
+    {
+        if (!RevisitsKeptTypos) return false;
+        if (LockedLang is string locked && locked != lang) return false;
+        return _words.Any(w => w.Kind is WordKind.KeptAsTypo k && k.WouldBe == lang && !(k.SameText && sameText));
     }
 
     public sealed class PhraseWord
@@ -89,8 +123,9 @@ public sealed class PhraseTracker
     /// <summary>
     /// Builds the correction toward <paramref name="lang"/> (rendered through <paramref name="layoutId"/>):
     /// the segment from the first word defaulted to a *different* language through the last recorded
-    /// word. Defaulted words, and unrecognised words inside the segment, re-render their keystrokes;
-    /// neutral/locked words are reproduced verbatim.
+    /// word, or from the first word kept as a typo that reads as <paramref name="lang"/>. Defaulted
+    /// words, those kept-as-typo words, and unrecognised words inside the segment, re-render their
+    /// keystrokes; neutral/locked words are reproduced verbatim.
     /// Null when nothing is defaulted to another language, the phrase is locked to a conflicting
     /// language, a re-render fails, or the segment exceeds the length cap.
     /// </summary>
@@ -100,7 +135,8 @@ public sealed class PhraseTracker
 
         var first = -1;
         for (var i = 0; i < _words.Count; i++)
-            if (_words[i].Kind is WordKind.Defaulted d && d.Lang != lang) { first = i; break; }
+            if (_words[i].Kind is WordKind.Defaulted d && d.Lang != lang
+                || RevisitsKeptTypos && _words[i].Kind is WordKind.KeptAsTypo k && k.WouldBe == lang) { first = i; break; }
         if (first < 0) return null;
 
         var old = ""; var neo = "";
@@ -114,7 +150,8 @@ public sealed class PhraseTracker
             var shown = w.ShownText;
             var kind = w.Kind;
             if (w.Kind is WordKind.Defaulted dd && dd.Lang != lang
-                || w.Kind is WordKind.Unrecognised u && u.Lang != lang)
+                || w.Kind is WordKind.Unrecognised u && u.Lang != lang
+                || RevisitsKeptTypos && w.Kind is WordKind.KeptAsTypo kt && kt.WouldBe == lang)
             {
                 var rerendered = _render(w.Keys, layoutId);
                 if (rerendered is null) return null;

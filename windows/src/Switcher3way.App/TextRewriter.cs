@@ -144,6 +144,7 @@ internal static class TextRewriter
                                       Key(0, c, Native.KEYEVENTF_UNICODE | Native.KEYEVENTF_KEYUP));
             typed++;
             if (p.CharMs > 0) Thread.Sleep(p.CharMs);
+            if (c == ' ' && typed < replacement.Length) Thread.Sleep(AfterSpaceMs);
         }
 
         if (injected == 0) return Result.Protected;      // fully refused — UIPI against an elevated target
@@ -158,6 +159,18 @@ internal static class TextRewriter
     /// is both slow and the thing that arrives mangled.
     /// </summary>
     private const int PasteAbove = 24;
+
+    /// <summary>
+    /// Extra pause after a space that has more text behind it. A space ends a word, and the target
+    /// does work at a word boundary that it does not do per letter (Windows 11 Notepad checks the
+    /// spelling and applies its autocorrect there). The character typed straight after was sometimes
+    /// lost or replaced by the one behind it: "привіт це зустріч" landed as "привіт ее зустріч" or
+    /// "привіт це устріч". No single-word rewrite has an interior space, which is why this went
+    /// unseen until phrase corrections of three words became common; a two-word one failed 1 in 4.
+    /// Measured in Notepad, December 2026; the counts are in
+    /// openspec/changes/revisit-words-kept-as-typos.
+    /// </summary>
+    private const int AfterSpaceMs = 30;
 
     /// <summary>Default strategy and batch size. Both are measured results — see the change's design.</summary>
     private const EraseMode DefaultEraseMode = EraseMode.PerKey;
@@ -395,8 +408,16 @@ internal static class TextRewriter
                                   (countUsable ? $" [caret {countBefore} -> {countAfter}, expected {expected}]" : "") +
                                   (tailUsable ? $" [trailing {tailBefore} -> {tailAfter}]" : "") +
                                   (oldTextSurvived ? " (the old text was never removed)" : ""));
-            if (oldTextSurvived) EraseTyped(typed);
-            else Repair(original, typed);
+            // Erase what is there, not what was sent. When the caret shows the replacement landed short
+            // (a character the target dropped), erasing the full count takes a character that was never
+            // ours: seen in Notepad, where it removed the line break above and joined two lines.
+            int present = countUsable && countAfter < expected
+                ? Math.Clamp(typed - (expected - countAfter), 0, typed)
+                : typed;
+            if (present != typed)
+                Diagnostics.LogAlways($"  rewrite: {typed - present} of the {typed} characters never landed; erasing {present}");
+            if (oldTextSurvived) EraseTyped(present);
+            else Repair(original, present);
             return Result.Mismatch;
         }
         return Result.Ok;
@@ -460,6 +481,7 @@ internal static class TextRewriter
                 SendPair(Key(0, c, Native.KEYEVENTF_UNICODE),
                          Key(0, c, Native.KEYEVENTF_UNICODE | Native.KEYEVENTF_KEYUP));
                 Thread.Sleep(p.CharMs);
+                if (c == ' ') Thread.Sleep(AfterSpaceMs);
             }
         }
         Diagnostics.LogAlways($"  rewrite: repaired back to \"{original}\"");

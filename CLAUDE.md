@@ -333,6 +333,28 @@ permission state. `rslog(...)` is the logger; auto-convert decisions log as `aut
   1.7.6 entries below), the two-capitals fix and its optional setting, the four- and five-letter
   rule against the phrase, and the uk/ru sibling-letter rule. 1.7.5 to 1.7.8 were test builds or an
   unpublished candidate and were never released; their numbers are not reused.
+- **Unreleased, Windows only: a word kept as a typo is revisited** (December 2026,
+  `openspec/changes/revisit-words-kept-as-typos`). `привіт` typed on the Russian layout lands as
+  `привыт` and is kept, because Russian has `привык` one ordinary letter away; the next word moved
+  the layout and the greeting stayed. Now such a word remembers the one language it reads as
+  (`Outcome.Keep.WouldBe`, `WordKind.KeptAsTypo`): a phrase correction toward that language goes
+  back for it, and a second kept word reading as the same language converts both (a same-text word
+  such as `дякую` counts as one of the two, two same-text words alone do not). Measured by
+  `TypingSimulationTests.A_word_kept_as_a_typo_is_revisited_when_the_phrase_settles`, switch
+  `PhraseTracker.RevisitsKeptTypos`: six-word phrases begun on the wrong layout come out exact 269
+  of 341 instead of 247 (uk on ru) and 276 of 387 instead of 230 (ru on uk); fumble-first phrases
+  changed 0 of 8,516 before and after; the 22 existing corpus lines identical. Not fixed:
+  `привіт це нова версія`, because `нова` is a real Russian word and locks the phrase first.
+  **Three older defects came out of testing it in Notepad, all fixed in the same change.** A
+  multi-word rewrite sometimes lost or replaced the letter typed straight after a space (8 of 21
+  phrase corrections; the read-back caught each one), fixed by a 30 ms pause after an interior
+  space (0 of 26 since). The repair after such a mismatch erased the full count when the text had
+  landed short, and twice ate the line break above. And Enter or Tab straight after a space did
+  not end the phrase, so its language and words carried onto the next line. **A scripted test that
+  types one case per line was being helped by the previous line's phrase without showing it**; the
+  first `привыт це нова версія` run in this file's history passed its last three words that way.
+  Windows 11 Notepad autocorrects typed words itself (`програмаа` became `програма` with the app
+  logging "kept"), so a Notepad result that differs from the log is not always the app.
 - **Unreleased, both ports: the typo guard and the uk/ru sibling letters** (December 2026,
   `openspec/changes/guard-sibling-layout-typos`). Ukrainian typed on the Russian layout differs from
   what was meant only at the keys the two layouts type differently (і/ы, є/э, ї/ъ), and a word

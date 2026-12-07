@@ -35,6 +35,40 @@ public class PhraseTrackerTests
     }
 
     [Fact]
+    public void BuildCorrection_goesBackForAWordKeptAsATypo()
+    {
+        // "привіт" typed on the Russian layout is "привыт", kept as a typo of Russian "привык". The
+        // next word settles the phrase as Ukrainian: the correction starts at the kept word.
+        var t = Make(new() { [(1, "uk-layout")] = "привіт" });
+        t.Record(W(1), "привыт", 1, new Kind.KeptAsTypo("uk"));
+        var c = t.BuildCorrection("uk", "uk-layout");
+        Assert.NotNull(c);
+        Assert.Equal(0, c!.FirstIndex);
+        Assert.Equal("привыт ", c.OldSegment);
+        Assert.Equal("привіт ", c.NewSegment);
+    }
+
+    [Fact]
+    public void BuildCorrection_leavesAKeptTypoAlone_towardAnotherLanguage()
+    {
+        // It read as Ukrainian. A phrase that settles as English says nothing about it.
+        var t = Make(new() { [(1, "en-layout")] = "ghbdsn" });
+        t.Record(W(1), "привыт", 1, new Kind.KeptAsTypo("uk"));
+        Assert.Null(t.BuildCorrection("en", "en-layout"));
+    }
+
+    [Fact]
+    public void BuildCorrection_leavesAKeptTypoAlone_whenTheLayoutsOwnLanguageLockedThePhrase()
+    {
+        // A real Russian word before or after it means the writer is typing Russian, and the kept
+        // word was a typo after all.
+        var t = Make(new() { [(2, "uk-layout")] = "привіт" });
+        t.Record(W(1), "сегодня", 1, new Kind.Locked("ru"));
+        t.Record(W(2), "привыт", 1, new Kind.KeptAsTypo("uk"));
+        Assert.Null(t.BuildCorrection("uk", "uk-layout"));
+    }
+
+    [Fact]
     public void BuildCorrection_reConvertsEarlierDefaultedWord()
     {
         // Word defaulted to uk; a later ru-only word disambiguates → re-render the uk word into ru.

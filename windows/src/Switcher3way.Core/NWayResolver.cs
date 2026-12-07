@@ -333,10 +333,11 @@ public sealed class NWayResolver
         // Same-text words switch only with the phrase's word for it (see the Swift twin's comment):
         // most of the corpus typos that are real Russian words are four and five letters, where no
         // guard discriminates, so this is decided before the length band and without it.
-        if (weighEvidence && sameText && !phraseCorroborates) return new Outcome.Keep(KeepReason.SameTextUncorroborated);
+        if (weighEvidence && sameText && !phraseCorroborates)
+            return new Outcome.Keep(KeepReason.SameTextUncorroborated) { WouldBe = winners.Count == 1 ? winners[0] : null };
         if (weighEvidence && coreLength >= NearMissTrustedFrom && !phraseCorroborates &&
             TypoGuard.NearMiss(currentCore, currentLang, _dict, SiblingLayoutPositions(currentCore, winners)))
-            return new Outcome.Keep(KeepReason.LooksLikeATypo);
+            return new Outcome.Keep(KeepReason.LooksLikeATypo) { WouldBe = winners.Count == 1 ? winners[0] : null };
 
         // About to act on a dictionary verdict. Confirm the dictionary is still answering
         // correctly: an episode that began after the last periodic check would otherwise convert a
