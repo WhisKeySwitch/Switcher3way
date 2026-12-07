@@ -521,6 +521,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, @preconcurrency UNUser
         // Synchronous abort signal for the retype engine: any real keydown/click while an
         // injection is in flight stops it before it can erase the user's fresh characters.
         keyboardMonitor.onRealUserEvent = { [textConverter] in textConverter.noteRealUserEvent() }
+        textConverter.keyHoldProvider = { [keyboardMonitor] in keyboardMonitor.keyHold }
         // Phrase memory (phrase-aware-ambiguity): resets with the word buffer, tracks multi-space
         // runs. Async main hop like onWordBoundary — order among these dispatches follows event
         // order; races against retype completions are caught by the tracker's generation guard.
@@ -565,6 +566,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, @preconcurrency UNUser
             }
         }
         rslog("Monitoring started successfully")
+        // After this turn of the run loop, so launch is not held up by it.
+        DispatchQueue.main.async { NWay.warmUpDictionaries() }
 
         if SettingsManager.shared.perAppLayout {
             startPerAppLayout()

@@ -347,6 +347,36 @@ permission state. `rslog(...)` is the logger; auto-convert decisions log as `aut
   also stop that word being converted from the wrong layout. **Neither app has been built or run
   with this**: the Windows XAML is uncompiled, and Word/Outlook (which fix capitals themselves and
   may trip the Windows read-back) are untested.
+- **macOS — 1.7.6, not yet released** (December 2026): 1.7.5 below, plus a dictionary warm-up, from
+  checking the four Windows 0.7.3 fixes against the Mac. Three cannot occur here: the Mac never reads
+  the text back after a rewrite, so there is no verification to be fooled by a no-break space or by a
+  reader looking at the wrong element; and macOS has one current layout, read through TIS, not one per
+  thread. The fourth does, in miniature: the first lookup after the spelling service starts (as after
+  a login) took 217 ms in English against about 1 ms later, and a decision that late meets a user who
+  has typed on. `NWay.warmUpDictionaries()` asks one word per installed language when monitoring
+  starts, through the raw dictionary so a slow first answer cannot start a quarantine
+  (`dict: warmed en,ru,uk in N ms`). **1.7.5 exists only as a test build** (the hold, on the work
+  Mac); the release is 1.7.6 so that two different binaries never share a version.
+- **macOS — 1.7.5, a test build only** (December 2026,
+  `openspec/changes/hold-keys-during-rewrite`): keys typed during a rewrite are held, not left to
+  land inside it. The retype could only *notice* a key (listen-only tap) and abort, by which time the
+  key was in the document: 1 in 184 rewrites in a two-week log. Now a second, **active** tap
+  (`KeyHold.swift`), at the head of the stream on its own thread, is enabled only while a rewrite runs
+  (4 s cap) and swallows the user's keys; they are re-posted after the layout switch with
+  `kSwitcher3wReplayMarker`, which the main tap treats as real typing. Rules in the core
+  (`HeldKeys`, 10 tests): nothing is delivered while a rewrite runs, a rewrite started by a replayed
+  space pauses the drain, the hold ends only when the queue is found empty. Each replayed key press
+  waits for a main-thread acknowledgement queued behind the word-boundary handler, so a burst cannot
+  run into the next word's rewrite. A key that got past the tap before the hold means no rewrite at
+  all. `KeyHold.enabled = false` restores abort-and-restore. Tap ordering verified with
+  `scripts/hold-tap-spike.swift`. Measured with `scripts/type-during-rewrite.swift` in TextEdit, nine
+  gaps between the space and the next letter: **1.7.4 damaged 7 of 9 lines** (at 0–60 ms the first
+  backspace erased the letter just typed), **1.7.5 damaged none** — 80–250 ms converted with the
+  letter after the word, 0–60 ms left as typed, because the letter was in the document before the
+  rewrite was scheduled, about 90 ms after the space (password check + dictionary lookups). That
+  decision window, not the 50 ms rewrite, is the larger exposure on the Mac. Holding from the word
+  boundary would convert those too, at the cost of an active tap at every space: not done. Open:
+  a day of normal typing (task 3.2) before release.
 - **macOS — 1.7.4** (December 2026): no main-thread stalls on a slow app. Found while checking the
   Windows 0.7.2 hang on the Mac: the password guard, caret chip and deaf-typing check ask the frontmost
   app about its focused element on the main thread (where the event tap lives), and the 0.05 s/0.25 s
@@ -355,8 +385,7 @@ permission state. `rslog(...)` is the logger; auto-convert decisions log as `aut
   default). `main.swift` now sets 0.5 s on the system-wide element, which bounds every element
   (0.50 s in the same test) while explicit per-element timeouts still win (0.06 s). Tap disables
   (`tapDisabledByTimeout`) are now logged with `logAlways`; they were re-enabled silently, so a stall
-  left no trace. Not addressed here: keys typed during a rewrite land in the gap (1 in 184 rewrites
-  in a two-week log) — needs an active tap to hold them, proposed separately.
+  left no trace. Keys typed during a rewrite landing in the gap are 1.7.5's subject, above.
 - **macOS — 1.7.3** (November 2026, `openspec/changes/convert-words-left-behind`): words are no
   longer stranded inside a phrase correction. A field log showed `Це все, xbv z …`: Ukrainian typed on
   the English layout, the held words around `чим я` converted, `чим` and `я` left in Latin. 4 of 15
