@@ -214,8 +214,11 @@ public sealed partial class SettingsWindow : Window
         _loading = true;
         var current = _s.AmbiguousLang;
         AmbiguousCombo.Items.Clear();
-        foreach (var a in AmbLangs()) AmbiguousCombo.Items.Add(a);
-        AmbiguousCombo.SelectedItem = AmbLangs().FirstOrDefault(a => a.Value == current) ?? AmbLangs()[0];
+        // One list for both: the selection has to be one of the very objects in Items. A second
+        // AmbLangs() call builds equal records that WinUI does not match, and the box showed empty.
+        var langs = AmbLangs();
+        foreach (var a in langs) AmbiguousCombo.Items.Add(a);
+        AmbiguousCombo.SelectedItem = langs.FirstOrDefault(a => a.Value == current) ?? langs[0];
         _loading = wasLoading;
     }
 

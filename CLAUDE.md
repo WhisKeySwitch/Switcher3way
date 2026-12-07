@@ -375,9 +375,14 @@ permission state. `rslog(...)` is the logger; auto-convert decisions log as `aut
   only six dictionary words of five letters or more are really written this way (`ВКонтакте`,
   `XEmacs`…), kept in `TwoCapitalWords` and checked by `scripts/two-capital-sweep.py --check`.
   An undone correction is remembered for the session only, not added to never-convert, which would
-  also stop that word being converted from the wrong layout. **Neither app has been built or run
-  with this**: the Windows XAML is uncompiled, and Word/Outlook (which fix capitals themselves and
-  may trip the Windows read-back) are untested.
+  also stop that word being converted from the wrong layout. **Windows was built and
+  run with all three unreleased changes on 2026-12-07** (packaged test build, Notepad, scripted keys;
+  results in each change's `tasks.md`): the correction, its undo and its refusals behave as written,
+  `версыя` converts and `hello` after a Ukrainian word converts. Still untested: Word/Outlook (which
+  fix capitals themselves and may trip the Windows read-back), browsers, Viber and Telegram. The
+  macOS app has had one run in Word only. One gap that run showed: `привіт` typed first on the
+  Russian layout stays `привыт`, because Russian holds `привык` one ordinary letter away, and a word
+  kept as a typo is not revisited once the phrase settles.
 - **macOS — 1.7.6, not yet released** (December 2026): 1.7.5 below, plus a dictionary warm-up, from
   checking the four Windows 0.7.3 fixes against the Mac. Three cannot occur here: the Mac never reads
   the text back after a rewrite, so there is no verification to be fooled by a no-break space or by a
