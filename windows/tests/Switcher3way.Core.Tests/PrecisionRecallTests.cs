@@ -150,6 +150,55 @@ public class PrecisionRecallTests
         }
     }
 
+    /// <summary>
+    /// Four- and five-letter words when the phrase has settled in the language of the active
+    /// layout: the band where a wrong-layout word used to be refused outright ("too short to
+    /// decide, and the phrase reads as another language"). Recall is a word of the other language
+    /// typed there, as when a Ukrainian sentence continues in English without switching. Precision
+    /// is a fumbled word of the phrase's own language, which must not convert.
+    /// </summary>
+    [Fact]
+    public void Against_the_phrase_four_and_five_letters()
+    {
+        foreach (var (corpus, layout, want) in new[] { (EnCorpus, "uk", "en"), (UkCorpus, "en", "uk") })
+        {
+            var r = Resolver(layout);
+            int total = 0, fixedUp = 0;
+            var missed = new List<string>();
+            foreach (var w in Words(corpus).Distinct())
+            {
+                if (w.Length is < 4 or > 5) continue;
+                var keys = KeysFor(w);
+                if (keys is null) continue;
+                total++;
+                if (r.Evaluate(keys, false, phraseLang: layout) is Outcome.Convert c && c.Decision.TargetLayoutId == want) fixedUp++;
+                else if (missed.Count < 30) missed.Add(w);
+            }
+            _out.WriteLine($"AGAINST-PHRASE recall, {want} typed in a settled {layout} phrase, 4-5 letters: {fixedUp}/{total} fixed");
+            _out.WriteLine("   against-phrase missed: " + string.Join(" ", missed));
+        }
+        foreach (var (corpus, own) in new[] { (UkCorpus, "uk"), (EnCorpus, "en") })
+        {
+            var r = Resolver(own);
+            int total = 0, wrong = 0;
+            var examples = new List<string>();
+            foreach (var w in Words(corpus))
+                foreach (var (typo, _) in TyposOf(w))
+                {
+                    if (typo.Length is < 4 or > 5) continue;
+                    var keys = KeysFor(typo);
+                    if (keys is null) continue;
+                    total++;
+                    if (r.Evaluate(keys, false, phraseLang: own) is Outcome.Convert c)
+                    {
+                        wrong++;
+                        if (examples.Count < 20) examples.Add($"{typo}=>{c.Decision.Converted}");
+                    }
+                }
+            _out.WriteLine($"AGAINST-PHRASE precision, {own} typos in a settled {own} phrase, 4-5 letters: {wrong}/{total} converted — {string.Join(" ", examples)}");
+        }
+    }
+
     [Fact]
     public void Precision_and_recall_on_natural_text()
     {

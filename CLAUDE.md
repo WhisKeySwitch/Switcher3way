@@ -328,6 +328,17 @@ permission state. `rslog(...)` is the logger; auto-convert decisions log as `aut
 
 ## Current state
 
+- **Unreleased, both ports: four- and five-letter words against the phrase** (December 2026). A
+  word under six letters whose only reading is another language was refused outright once the
+  phrase had settled in the active layout's language, so `hello` typed after a Ukrainian word
+  stayed `руддщ`: 0 of 63 corpus words of that length were fixed. Lowering the band to under four
+  letters, the obvious change, fixed 50 of 63 and **failed the paragraph gate**: `рукую` became
+  `here.` mid-paragraph and took the layout, and 2 of 665 typos converted. What shipped instead:
+  such a word converts unless it reads as a fumble of the phrase's own language, meaning
+  word-shaped there **and** one edit from a real word (`looksLikeAFumbleOfThePhrase`). 35 of 63
+  fixed, 0 of 665 typos converted, every other number unchanged. Either half alone is worse: the
+  near miss alone fixes 31, the shape alone 15. Measured by
+  `PrecisionRecallTests.Against_the_phrase_four_and_five_letters`; rerun it before touching this.
 - **Unreleased on `main`, both ports: two capitals at the start of a word** (December 2026). A
   Windows 0.7.3 field log had one user type every greeting with Shift held a letter too long
   (`ВІтаю`, 16 of 16). The five in the wrong layout were vetoed as camelCase and reported as "not a

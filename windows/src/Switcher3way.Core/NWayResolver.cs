@@ -122,6 +122,21 @@ public sealed class NWayResolver
     /// </summary>
     public bool RepairsLayoutOnlySlips { get; set; }
 
+    /// <summary>
+    /// What was typed is word-shaped in the language being typed AND one edit from a real word of
+    /// it: a slipped key in the user's own language, not another language on the wrong layout.
+    /// Both halves are needed. The near miss alone fires on a third of real wrong-layout words at
+    /// this length; the shape alone keeps anything pronounceable. English typed on a Cyrillic
+    /// layout is mostly letter mash and fails the shape. A language whose shape is unknown (no
+    /// vowel set) is treated as a fumble: the old, cautious answer.
+    /// </summary>
+    private bool LooksLikeAFumbleOfThePhrase(string core, string lang)
+    {
+        var vowels = _dict.Vowels(lang);
+        if (vowels.Length == 0) return true;
+        return WordShape.IsPlausible(core, vowels, lang) && TypoGuard.NearMiss(core, lang, _dict);
+    }
+
     private sealed record Candidate(string LayoutId, string Lang, string Text, bool IsValid);
 
     private static string Two(string lang) => lang.Length <= 2 ? lang : lang.Substring(0, 2);
@@ -260,7 +275,16 @@ public sealed class NWayResolver
                 return _dict.VerifyTrust(byPhrase.Lang)
                     ? new Outcome.Convert(new Decision(byPhrase.LayoutId, current.Text, byPhrase.Converted))
                     : new Outcome.Keep(KeepReason.DictionaryUntrusted);
-            if (phraseLang is not null) return new Outcome.Keep(KeepReason.PhraseDisagrees);
+            // The phrase has settled in another language than the winner's. Under four letters
+            // that settles it. At four and five the word used to be refused outright as well, which
+            // left every such word unconverted when a sentence carried on in another language
+            // ("hello" after a Ukrainian word, December 2026: 0 of 63 corpus words fixed). Simply
+            // letting them through converted two typos in 665 and switched the layout in the middle
+            // of a Ukrainian paragraph ("рукую" → "here."). So the word converts unless it reads as
+            // a fumble of the phrase's own language: 35 of 63 fixed, 0 of 665 typos converted.
+            if (phraseLang is not null
+                && (coreLength < UndecidableBelow || LooksLikeAFumbleOfThePhrase(currentCore, currentLang)))
+                return new Outcome.Keep(KeepReason.PhraseDisagrees);
 
             // Nothing has settled the phrase yet. Under four characters there is no honest way to tell
             // a short Ukrainian word from a short English one, so hold the word — unconverted, but

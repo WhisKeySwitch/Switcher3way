@@ -139,6 +139,42 @@ final class TypoGuardTests: XCTestCase {
         XCTAssertEqual(reason, .phraseDisagrees)
     }
 
+    // MARK: - Four and five letters against the phrase
+
+    /// `hello` typed on the Ukrainian layout after a Ukrainian word is `руддщ`. It used to be
+    /// refused outright as too short to go against the phrase. It is letter mash in Ukrainian, not
+    /// a fumbled Ukrainian word, so it converts.
+    func testAWordAgainstThePhraseConvertsWhenItIsNotWordShapedHere() {
+        dict.vowelSets = ["uk": "аеєиіїоуюя", "en": "aeiouy", "ru": "аеёиоуыэюя"]
+        guard case .convert(let d) = resolver.evaluate(keys: Fixture.keys("hello"), capsLock: false,
+                                                       phraseLang: "uk") else {
+            return XCTFail("hello after a Ukrainian word was not converted")
+        }
+        XCTAssertEqual(d.converted, "hello")
+        XCTAssertEqual(d.lang, "en")
+    }
+
+    /// …and a fumbled word of the phrase's own language still stays: word-shaped Ukrainian, one
+    /// transposition from `адже`.
+    func testAFumbleOfThePhrasesLanguageIsStillKeptWithShapesKnown() {
+        dict.vowelSets = ["uk": "аеєиіїоуюя", "en": "aeiouy", "ru": "аеёиоуыэюя"]
+        guard case .keep(let reason) = resolver.evaluate(keys: typing("даже"), capsLock: false,
+                                                         phraseLang: "uk") else {
+            return XCTFail("a Ukrainian typo was converted into Russian")
+        }
+        XCTAssertEqual(reason, .phraseDisagrees)
+    }
+
+    /// Under four letters nothing changed: the phrase decides.
+    func testUnderFourLettersThePhraseStillDecides() {
+        dict.vowelSets = ["uk": "аеєиіїоуюя", "en": "aeiouy", "ru": "аеёиоуыэюя"]
+        guard case .keep(let reason) = resolver.evaluate(keys: Fixture.keys("we"), capsLock: false,
+                                                         phraseLang: "uk") else {
+            return XCTFail("a two-letter word overturned the phrase")
+        }
+        XCTAssertEqual(reason, .phraseDisagrees)
+    }
+
     func testAWordAlreadyValidHereReportsThatItSettlesThePhrase() {
         guard case .keep(let reason) = resolver.evaluate(keys: typing("текст"), capsLock: false) else {
             return XCTFail("a correctly typed word was not kept")
