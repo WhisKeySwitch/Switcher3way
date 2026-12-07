@@ -509,10 +509,12 @@ permission state. `rslog(...)` is the logger; auto-convert decisions log as `aut
 - **Windows — 0.8.0 ready to submit** (December 2026; the Store is on 0.7.3). The first Windows
   build of the three "unreleased, both ports" entries above: the two-capitals conversion and its
   optional correction (`FixTwoCapitals`, off by default, the reason for the minor version), four- and
-  five-letter words against the phrase, and the uk/ru sibling-letter rule. Plus one fix found while
+  five-letter words against the phrase, and the uk/ru sibling-letter rule. It also carries the
+  Windows-only entry above, a word kept as a typo being revisited, with its three rewrite and phrase
+  fixes. Plus one fix found while
   checking the new switch: the "Language for ambiguous words" box had always shown empty, because its
   items came from one `AmbLangs()` list and its selection from another and WinUI does not match equal
-  records. Built 2026-12-07 (318 tests; store and sideload packages read back as 0.8.0.0). Fifteen
+  records. Built 2026-12-07 (325 tests; store and sideload packages read back as 0.8.0.0). Fifteen
   scripted Notepad cases on the sideload package, fourteen as wanted; the fifteenth is the `привыт`
   gap described above. By hand on a test build: Word, Telegram, Gmail compose. Not run: Outlook,
   Viber, and nothing has shown that a capital correction leaves `ConversionCount` alone, since the
