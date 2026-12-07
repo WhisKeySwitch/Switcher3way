@@ -46,6 +46,13 @@ the Russian layout on, a word such as `версыя` is the proof that the layou
 has `версия` one letter away. A different letter at exactly one of those keys is therefore not
 counted as a typo; a missed, doubled or swapped letter anywhere in the word still is.
 
+**On Windows, a word kept as a typo gets a second look.** One word cannot always tell a typo from a
+wrong layout: `привіт` typed with the Russian layout on lands as `привыт`, and Russian has `привык`
+one letter away, so on its own it is left alone. The words after it can tell. If a later word in the
+same phrase turns out to be Ukrainian, the app goes back and fixes the first one together with it,
+and two such words in one phrase are treated as a wrong layout, not as two typos. A word that stands
+alone, or is followed by words of the language you were typing in, stays exactly as you typed it.
+
 **Very short words must be words people type.** Spell checkers accept a lot of two- and three-letter
 junk as English: `wt`, `ye`, `pf`. That mattered, because `це` typed on a Latin layout lands as `wt`,
 and the app used to see a valid English word and leave your Ukrainian alone. Below four letters the

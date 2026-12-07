@@ -39,14 +39,17 @@ public class TypingSimulationTests
         return m;
     }
     private static readonly Dictionary<char, char> UkToKey = Reverse(Uk);
+    private static readonly Dictionary<char, char> RuToKey = Reverse(Ru);
 
-    private static List<TypedKey>? KeysFor(string word)
+    private static List<TypedKey>? KeysFor(string word) => KeysFor(word, UkToKey);
+
+    private static List<TypedKey>? KeysFor(string word, Dictionary<char, char> map)
     {
         var keys = new List<TypedKey>();
         foreach (var ch in word)
         {
             char k;
-            if (UkToKey.TryGetValue(ch, out var mapped)) k = mapped;
+            if (map.TryGetValue(ch, out var mapped)) k = mapped;
             else if (Keys.Contains(ch)) k = ch;
             else return null;
             keys.Add(new TypedKey(k, Shift: false, Caps: false));
@@ -102,8 +105,12 @@ public class TypingSimulationTests
         /// <summary>Words a later word came back and converted — the bet paying off.</summary>
         public int RetroFixed;
 
-        public Session(string startLayout, string[] installed, string preferred = "uk")
+        private readonly Dictionary<char, char> _map;
+
+        public Session(string startLayout, string[] installed, string preferred = "uk",
+                       Dictionary<char, char>? map = null)
         {
+            _map = map ?? UkToKey;
             _cat = new MovingCatalog(startLayout, installed);
             _r = new NWayResolver(_cat, Real, new NoAlways());
             _phrase = new PhraseTracker((keys, layoutId) => _r.Render(keys, layoutId));
@@ -144,7 +151,7 @@ public class TypingSimulationTests
 
         public void Type(string word)
         {
-            var keys = KeysFor(word);
+            var keys = KeysFor(word, _map);
             if (keys is null) { Screen.Add(word); return; }
             int gen = _phrase.Generation;
             var shown = _r.RenderCurrent(keys) ?? word;
@@ -154,11 +161,20 @@ public class TypingSimulationTests
             {
                 case Outcome.Keep k:
                     _heldLang = null; _heldRun = 0; _settledLang = null;
-                    Keep(keys, shown, k.ValidInCurrent
+                    if (k.WouldBe is Winner agreed && _phrase.AgreesWithAKeptTypo(agreed.Lang, k.SameText))
+                    {
+                        Retro(agreed.Lang, agreed.LayoutId);
+                        Apply(keys, agreed.Converted, agreed.LayoutId,
+                              new PhraseTracker.WordKind.Locked(agreed.Lang), gen);
+                        break;
+                    }
+                    Keep(keys, shown, k.ValidInCurrent && NWayResolver.SettlesPhrase(shown)
                             ? new PhraseTracker.WordKind.Locked(currentLang)
                             : k.Reason == KeepReason.NotAWordAnywhere
                                 ? new PhraseTracker.WordKind.Unrecognised(currentLang)
-                                : new PhraseTracker.WordKind.Neutral(), gen);
+                                : k.WouldBe is Winner wouldBe
+                                    ? new PhraseTracker.WordKind.KeptAsTypo(wouldBe.Lang, k.SameText)
+                                    : new PhraseTracker.WordKind.Neutral(), gen);
                     break;
 
                 case Outcome.Defer defer:
@@ -330,6 +346,46 @@ public class TypingSimulationTests
     }
 
     /// <summary>
+    /// The December 2026 report: "привіт це нова версія" typed with the Russian layout active. The
+    /// greeting lands as "привыт", and Russian holds "привык" one ordinary letter away, so on its own
+    /// it is kept as a typo. "це" then settles the phrase as Ukrainian and moves the layout, and the
+    /// greeting used to stay as it was. Now the correction goes back for it. ("привіт це нова
+    /// версія", the sentence as first typed, is still not fixed: "нова" is a real Russian word of
+    /// four letters and locks the phrase as Russian before "версія" arrives.)
+    /// </summary>
+    [Fact]
+    public void A_greeting_kept_as_a_typo_is_fixed_when_the_next_word_settles_the_phrase()
+    {
+        var s = new Session("ru", new[] { "en", "uk", "ru" });
+        foreach (var w in new[] { "привіт", "це", "версія" }) s.Type(w);
+        Assert.Equal(new[] { "привіт", "це", "версія" }, s.Screen);
+    }
+
+    /// <summary>
+    /// Two words in a row kept as typos, both reading as Ukrainian: "привыт" (beside "привык") and
+    /// "выдправив" (beside "выправив"). Neither converts alone. Together they are not two fumbles.
+    /// </summary>
+    [Fact]
+    public void Two_words_kept_as_typos_that_read_as_the_same_language_convert_together()
+    {
+        var s = new Session("ru", new[] { "en", "uk", "ru" });
+        foreach (var w in new[] { "привіт", "я", "вже", "відправив" }) s.Type(w);
+        Assert.Equal("привіт", s.Screen[0]);
+        Assert.Equal("відправив", s.Screen[3]);
+    }
+
+    /// <summary>The same keys from a Russian writer: a real Russian word next, and nothing moves.</summary>
+    [Fact]
+    public void A_real_typo_stays_when_the_phrase_carries_on_in_its_own_language()
+    {
+        // "привыт" typed by a Russian writer who meant "привык", then Russian words.
+        var s = new Session("ru", new[] { "en", "uk", "ru" }, map: RuToKey);
+        foreach (var w in new[] { "привыт", "работать", "каждый", "день" }) s.Type(w);
+        Assert.Equal(new[] { "привыт", "работать", "каждый", "день" }, s.Screen);
+        Assert.Equal(0, s.LayoutSwitches);
+    }
+
+    /// <summary>
     /// The reported failure, as a paragraph rather than as a word: type Ukrainian in the Ukrainian
     /// layout, fumble one word in eight, and count what the app breaks. Every mangled word is one the
     /// user has to go back and repair by hand, and every layout switch is the rest of the sentence
@@ -380,5 +436,120 @@ public class TypingSimulationTests
                        $"en-in-uk left {leftCyrillic.Count}/{en.Length} Cyrillic");
         Assert.Empty(leftLatin);
         Assert.Empty(leftCyrillic);
+    }
+
+    // ------------------------------------------------------------------ kept typos, revisited
+
+    private static IEnumerable<string> FumblesOf(string w)
+    {
+        for (int i = 0; i < w.Length; i++) yield return w.Remove(i, 1);
+        for (int i = 0; i < w.Length; i++) yield return w.Insert(i, w[i].ToString());
+        for (int i = 0; i + 1 < w.Length; i++) if (w[i] != w[i + 1]) yield return Transpose(w, i);
+    }
+
+    /// <summary>
+    /// A word kept as a typo, revisited once the phrase settles in the language it reads as
+    /// (openspec/changes/revisit-words-kept-as-typos). Printed with the rule off and on.
+    ///
+    ///   RECOVERY: a phrase begun in the wrong layout, from every position in the corpus, six words
+    ///             long. How many phrases end up exactly as meant, and how many words are left wrong.
+    ///   DAMAGE:   a phrase in the writer's own language on its own layout that opens with a fumbled
+    ///             word, followed by the five words that follow it in the corpus. Every fumble of
+    ///             every word of six letters or more. Anything on screen that differs from what was
+    ///             typed, and any layout switch, is damage.
+    ///   EXPOSED:  of those fumbles, how many are kept as a typo while reading as a word of another
+    ///             language. These are the only words the rule can ever touch.
+    /// </summary>
+    [Fact]
+    public void A_word_kept_as_a_typo_is_revisited_when_the_phrase_settles()
+    {
+        const int Window = 6;
+        var installed = new[] { "en", "uk", "ru" };
+        var texts = new[]
+        {
+            (Lang: "uk", Words: WordsOf(PrecisionRecallCorpus.Uk), Map: UkToKey),
+            (Lang: "ru", Words: WordsOf(PrecisionRecallCorpus.Ru), Map: RuToKey),
+            (Lang: "en", Words: WordsOf(PrecisionRecallCorpus.En), Map: UkToKey),
+        };
+        var was = PhraseTracker.RevisitsKeptTypos;
+        try
+        {
+            foreach (var on in new[] { false, true })
+            {
+                PhraseTracker.RevisitsKeptTypos = on;
+                var label = on ? "on " : "off";
+
+                foreach (var t in texts)
+                    foreach (var wrong in installed.Where(l => l != t.Lang))
+                    {
+                        int phrases = 0, exact = 0, wrongWords = 0, words = 0;
+                        for (int i = 0; i + Window <= t.Words.Length; i++)
+                        {
+                            var meant = t.Words.Skip(i).Take(Window).ToArray();
+                            if (meant.Any(w => KeysFor(w, t.Map) is null)) continue;
+                            var s = new Session(wrong, installed, map: t.Map);
+                            foreach (var w in meant) s.Type(w);
+                            phrases++; words += Window;
+                            int bad = Enumerable.Range(0, Window).Count(j => s.Screen[j] != meant[j]);
+                            wrongWords += bad;
+                            if (bad == 0) exact++;
+                        }
+                        _out.WriteLine($"REVISIT {label} RECOVERY {t.Lang} typed on {wrong}: {exact}/{phrases} phrases exact, "
+                                       + $"{wrongWords}/{words} words wrong");
+                    }
+
+                foreach (var t in texts)
+                {
+                    int phrases = 0, damaged = 0, switches = 0, exposed = 0;
+                    var examples = new List<string>();
+                    for (int i = 0; i + Window <= t.Words.Length; i++)
+                    {
+                        if (t.Words[i].Length < 6) continue;
+                        var rest = t.Words.Skip(i + 1).Take(Window - 1).ToArray();
+                        foreach (var fumble in FumblesOf(t.Words[i]).Distinct())
+                        {
+                            if (fumble.Length < 6) continue;
+                            var typed = new[] { fumble }.Concat(rest).ToArray();
+                            if (typed.Any(w => KeysFor(w, t.Map) is null)) continue;
+                            var s = new Session(t.Lang, installed, map: t.Map);
+                            foreach (var w in typed) s.Type(w);
+                            phrases++;
+                            switches += s.LayoutSwitches;
+                            if (!s.Screen.SequenceEqual(typed))
+                            {
+                                damaged++;
+                                if (examples.Count < 12) examples.Add($"[{string.Join(" ", typed)}] => [{string.Join(" ", s.Screen)}]");
+                            }
+                        }
+                    }
+                    _out.WriteLine($"REVISIT {label} DAMAGE {t.Lang} on {t.Lang}, fumble first: {damaged}/{phrases} phrases changed, "
+                                   + $"{switches} layout switches: {string.Join(" | ", examples)}");
+                }
+            }
+
+            // What the rules can touch at all: fumbles of the writer's own words, on the writer's own
+            // layout, that are kept while reading as a word of another language. Two such words in one
+            // phrase, reading as the same language, are what the agreement rule would convert wrongly.
+            foreach (var t in texts)
+            {
+                var r = new NWayResolver(new MovingCatalog(t.Lang, installed), Real, new NoAlways());
+                int total = 0;
+                var typo = new List<string>(); var same = new List<string>();
+                foreach (var w in t.Words.Distinct().Where(w => w.Length >= 4))
+                    foreach (var fumble in FumblesOf(w).Distinct())
+                    {
+                        var keys = KeysFor(fumble, t.Map);
+                        if (keys is null) continue;
+                        total++;
+                        if (r.Evaluate(keys, false, null) is Outcome.Keep { WouldBe: Winner wb } k)
+                            (k.SameText ? same : typo).Add($"{fumble}~{wb.Converted}[{wb.Lang}]");
+                    }
+                double p1 = (double)typo.Count / total, p2 = (double)same.Count / total;
+                _out.WriteLine($"REVISIT EXPOSED {t.Lang} on {t.Lang}: of {total} fumbles, {typo.Count} kept as a typo and {same.Count} kept as same-text "
+                               + $"while reading as another language; two agreeing by chance about 1 in {1 / Math.Max(p1 * p1 + 2 * p1 * p2, 1e-12):N0} pairs: "
+                               + $"{string.Join(" ", typo.Take(8))} / {string.Join(" ", same.Take(8))}");
+            }
+        }
+        finally { PhraseTracker.RevisitsKeptTypos = was; }
     }
 }

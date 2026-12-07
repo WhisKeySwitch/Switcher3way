@@ -47,6 +47,19 @@ public abstract record Outcome
     {
         /// <summary>The word is a real word of the language it was typed in.</summary>
         public bool ValidInCurrent => Reason == KeepReason.ValidInCurrent;
+
+        /// <summary>
+        /// Set on a <see cref="KeepReason.LooksLikeATypo"/> or
+        /// <see cref="KeepReason.SameTextUncorroborated"/> keep with exactly one winner: the word this
+        /// would have become had the resolver trusted the hit. It judges the word alone, and alone
+        /// a fumble is the likelier story. If the phrase then settles in this winner's language, the
+        /// wrong layout was the right story after all, and the caller can go back for the word
+        /// (<see cref="PhraseTracker.WordKind.KeptAsTypo"/>).
+        /// </summary>
+        public Winner? WouldBe { get; init; }
+
+        /// <summary>The winner is spelled with the very letters on screen: only the layout would move.</summary>
+        public bool SameText => Reason == KeepReason.SameTextUncorroborated;
     }
 
     /// <summary>Exactly one target language: switch and rewrite.</summary>
