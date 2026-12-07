@@ -170,6 +170,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, @preconcurrency UNUser
     /// Last auto-conversion: word (as typed) + time. If the user
     /// immediately undoes it with the manual trigger — we offer to add the word to the exceptions.
     private var lastAutoConverted: (word: String, at: Date)?
+    /// Last capital correction (`ВІтаю` → `Вітаю`): the word as typed + time. Undone with the
+    /// trigger straight away, the word joins `capitalsLeftAlone`.
+    private var lastCapitalCorrection: (word: String, at: Date)?
+    /// Words whose capital correction the user undid, exactly as typed. Not corrected again this
+    /// session. Deliberately not the never-convert list: an entry there would also stop the word
+    /// being converted from the wrong layout, which is not what undoing a capital says.
+    private var capitalsLeftAlone: Set<String> = []
+
+    private func rememberUndoneCapitalCorrection() {
+        guard let last = lastCapitalCorrection, Date().timeIntervalSince(last.at) < 8 else { return }
+        lastCapitalCorrection = nil
+        capitalsLeftAlone.insert(last.word)
+        rslog("caps: undone — not correcting that word again this session")
+    }
+
     /// Anti-nag: we ask about a given word once per session.
     private var offeredExceptionWords: Set<String> = []
 
@@ -472,6 +487,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, @preconcurrency UNUser
                     LayoutSwitcher.switchTo(layoutID: layoutID)
                     self.updateStatusIcon()
                     if restored {
+                        self.rememberUndoneCapitalCorrection()
                         self.offerExceptionAfterUndo()   // no chip: this step UNDOES a conversion
                     } else if let step = self.textConverter.currentCycleText {
                         self.caretIndicator?.conversionApplied(original: step.home,
@@ -484,7 +500,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, @preconcurrency UNUser
                     self.keyboardMonitor.markConverted()
                     LayoutSwitcher.switchTo(layoutID: step.layoutID)
                     self.updateStatusIcon()
-                    if step.restored { self.offerExceptionAfterUndo() }
+                    if step.restored { self.rememberUndoneCapitalCorrection(); self.offerExceptionAfterUndo() }
                 }
             }
         ) {
@@ -699,6 +715,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, @preconcurrency UNUser
         // settles what language this phrase is — nothing else the app sees is stronger — and filing
         // it as neutral, as this used to, threw that away and left short words undecidable.
         var keepKind = PhraseTracker.WordKind.neutral
+        // A capital correction: a decision whose target is the layout already active. It takes the
+        // ordinary rewrite below, with every protection that has, and moves no layout.
+        var capitalOnly = false
         // The phrase's language goes in, because words too short to decide alone are decided by it.
         switch NWay.resolver.evaluate(keys: keys, capsLock: capsLock,
                                       phraseLang: phraseTracker.lockedLang ?? settledLang) {
@@ -713,6 +732,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate, @preconcurrency UNUser
             if reason == .validInCurrent, let lang = currentLanguageCode(),
                let shown = NWay.resolver.renderCurrent(keys: keys), NWayResolver.settlesPhrase(shown) {
                 keepKind = .locked(lang: lang)
+            }
+            // Two capitals at the start of a word in the right layout (`ВІтаю`). Optional, off by
+            // default (openspec/changes/correct-two-initial-capitals). Asked only where the resolver
+            // has just said "a real word of this language": that is the evidence the rule needs.
+            if SettingsManager.shared.fixTwoCapitals, !deferToRemote,
+               let shown = NWay.resolver.renderCurrent(keys: keys), let lang = currentLanguageCode() {
+                switch CapitalCorrection.decide(typed: shown, isWordOfCurrentLanguage: reason == .validInCurrent,
+                                                capsLock: capsLock) {
+                case .notApplicable:
+                    break
+                case .keep(let why):
+                    rslog("caps: kept — \(Self.explain(why))")
+                case .correct(let repaired):
+                    if capitalsLeftAlone.contains(shown) {
+                        rslog("caps: kept — the user undid this correction earlier")
+                    } else {
+                        decision = NWayResolver.Decision(targetLayoutID: LayoutSwitcher.currentLayoutID(),
+                                                         lang: lang, original: shown, converted: repaired)
+                        wordKind = keepKind
+                        capitalOnly = true
+                    }
+                }
             }
             // Not a word where it was typed (single letters land here too): left alone now, but a
             // phrase correction that spans it converts it with its neighbours instead of stranding it.
@@ -793,7 +834,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, @preconcurrency UNUser
         // earlier ambiguity-defaulted words of OTHER languages together with itself — one
         // replacement, one layout switch, one ⌥-undo for the whole segment.
         var correction: PhraseTracker.Correction?
-        if case .locked(let lang) = wordKind {
+        // A capital correction is not news about the phrase's language: a kept word never starts
+        // a phrase correction, and neither does this one.
+        if !capitalOnly, case .locked(let lang) = wordKind {
             correction = phraseTracker.correction(toLang: lang, layoutID: decision.targetLayoutID)
         }
 
@@ -827,7 +870,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, @preconcurrency UNUser
         } else {
             home = decision.original + spaces
             insert = decision.converted + spaces
-            rslog("auto: convert \(keys.count) keys (+\(bc) sp) → \(decision.targetLayoutID)")
+            // A count, never the word: this log must not be able to reconstruct what was typed.
+            rslog(capitalOnly ? "caps: correcting the second capital (\(keys.count) keys, +\(bc) sp)"
+                              : "auto: convert \(keys.count) keys (+\(bc) sp) → \(decision.targetLayoutID)")
         }
 
         // The cycle continues through the REMAINING layouts, not just back to the original.
@@ -837,7 +882,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, @preconcurrency UNUser
         // step — its `home` is a whole segment, and the other layouts' renderings of that segment
         // are not what these candidates describe.
         var steps = [(text: insert, layoutID: decision.targetLayoutID)]
-        if correction == nil,
+        // A capital correction has one step: the trigger puts the word back as typed. Offering
+        // the other layouts' renderings of a word that is in the right layout would be noise.
+        if correction == nil, !capitalOnly,
            let plan = NWay.resolver.manualPlan(keys: keys, capsLock: capsLock,
                                                ambiguousLang: SettingsManager.shared.ambiguousLang) {
             steps += plan.candidates
@@ -861,7 +908,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, @preconcurrency UNUser
             self.keyboardMonitor.markConverted()
             LayoutSwitcher.switchTo(layoutID: decision.targetLayoutID)
             self.updateStatusIcon()
-            self.lastAutoConverted = (decision.original, Date())
+            if capitalOnly {
+                self.lastCapitalCorrection = (decision.original, Date())
+                self.lastAutoConverted = nil   // an undo now is about this word, not an earlier conversion
+                rslog("caps: corrected")
+            } else {
+                self.lastAutoConverted = (decision.original, Date())
+                self.lastCapitalCorrection = nil
+            }
             // Show what changed. Without this a successful fix is invisible: the text simply
             // becomes different under the user, with no hint that the app did it or how to undo.
             self.caretIndicator?.conversionApplied(original: decision.original,
@@ -869,6 +923,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, @preconcurrency UNUser
             if let correction { self.phraseTracker.confirm(correction, ifGeneration: gen) }
             self.phraseTracker.record(keys: keys, shownText: decision.converted,
                                       spacesAfter: bc, kind: kind, ifGeneration: gen)
+        }
+    }
+
+    private static func explain(_ reason: CapitalCorrection.KeepReason) -> String {
+        switch reason {
+        case .tooShort:       return "shorter than \(SoftGates.shiftSlipFloor) letters, an abbreviation's shape"
+        case .capsLock:       return "Caps Lock is on"
+        case .notAWord:       return "not a word of this layout's language"
+        case .writtenThisWay: return "a word correctly written with two capitals"
         }
     }
 

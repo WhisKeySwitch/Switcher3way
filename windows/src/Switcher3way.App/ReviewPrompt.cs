@@ -67,6 +67,8 @@ internal sealed class ReviewPrompt
         try
         {
             if (info.Source == ConversionSource.ManualCycleStep) return;
+            // A capital correction is not a layout conversion, and the thresholds were set on those.
+            if (info.Source == ConversionSource.Capitals) return;
 
             _settings.ConversionCount++;
             var today = DateTime.UtcNow.Date;

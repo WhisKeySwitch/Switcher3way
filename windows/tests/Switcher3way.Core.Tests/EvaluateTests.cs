@@ -35,6 +35,24 @@ public class EvaluateTests
         Assert.Equal("Вітаю!", c.Decision.Converted);
     }
 
+    // "ЗНову": Ukrainian typed on the Russian layout, every key the same letter on both. Only the
+    // layout is wrong. With the capital-correction setting on, the second capital is lowered in the
+    // same action; with it off the text is left exactly as typed.
+    [Theory]
+    [InlineData(false, "ЗНову")]
+    [InlineData(true, "Знову")]
+    public void Evaluate_sameLettersOnBothLayouts_repairsTheCapitalOnlyWithTheSetting(bool setting, string expected)
+    {
+        var r = Build(
+            renders: new() { ["en"] = "PYjde", ["ru"] = "ЗНову", ["uk"] = "ЗНову" },
+            validWords: new() { ["uk"] = new() { "знову" } },
+            current: "ru");
+        r.RepairsLayoutOnlySlips = setting;
+        var c = Assert.IsType<Outcome.Convert>(r.Evaluate(Keys, capsLock: false, phraseLang: "uk"));
+        Assert.Equal("uk", c.Decision.TargetLayoutId);
+        Assert.Equal(expected, c.Decision.Converted);
+    }
+
     [Fact]
     public void Evaluate_singleWinner_isConvert()
     {

@@ -114,6 +114,14 @@ public sealed class NWayResolver
         return null;
     }
 
+    /// <summary>
+    /// The capital-correction setting (openspec/changes/correct-two-initial-capitals), off by
+    /// default. With it on, a word that only needs its layout changed ("ЗНову", Ukrainian typed on
+    /// the Russian layout) also has a mistaken second capital lowered, which makes that conversion a
+    /// rewrite. The app sets this from the user's setting.
+    /// </summary>
+    public bool RepairsLayoutOnlySlips { get; set; }
+
     private sealed record Candidate(string LayoutId, string Lang, string Text, bool IsValid);
 
     private static string Two(string lang) => lang.Length <= 2 ? lang : lang.Substring(0, 2);
@@ -218,7 +226,8 @@ public sealed class NWayResolver
             if (!cand.IsValid) continue;
             // The text that will be typed, so a Shift slip is repaired here: "ВЫтаю" → "Вітаю".
             winners.Add(new Winner(cand.Lang, cand.LayoutId,
-                                   SoftGates.RepairingShiftSlip(cand.Text, current.Text, capsLock)));
+                                   SoftGates.RepairingShiftSlip(cand.Text, current.Text, capsLock,
+                                                                RepairsLayoutOnlySlips)));
         }
 
         // 0 — not wrong-layout; 1 — convert; >1 — ambiguous (uk↔ru): caller applies the policy.
@@ -336,7 +345,8 @@ public sealed class NWayResolver
             var candCore = SoftGates.LetterCore(cand.Text).ToLowerInvariant();
             if (!WordShape.IsPlausible(candCore, candVowels, cand.Lang)) continue;
             plausible.Add(new Winner(cand.Lang, cand.LayoutId,
-                                     SoftGates.RepairingShiftSlip(cand.Text, current.Text, capsLock)));
+                                     SoftGates.RepairingShiftSlip(cand.Text, current.Text, capsLock,
+                                                                RepairsLayoutOnlySlips)));
         }
 
         switch (plausible.Count)

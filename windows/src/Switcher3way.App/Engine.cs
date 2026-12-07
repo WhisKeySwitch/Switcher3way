@@ -25,6 +25,11 @@ internal enum ConversionSource
     Manual,
     /// <summary>A further tap cycling to another candidate. Feedback only; the same fix, restated.</summary>
     ManualCycleStep,
+    /// <summary>
+    /// A capital correction ("ВІтаю" → "Вітаю"), no layout involved. Shown like a conversion, but not
+    /// counted toward the Store review thresholds: those were calibrated on layout conversions.
+    /// </summary>
+    Capitals,
 }
 
 /// <summary>A successful conversion, for the on-screen feedback (caret chip / toast).</summary>
@@ -295,6 +300,9 @@ internal sealed class Engine
         { Diagnostics.Log("  auto: suppressed — password field"); ResetPhrase(); return; }
 
         bool caps = word.Any(k => k.Caps);
+        // The capital-correction setting, read live: with it on, a word that only needs its layout
+        // moved ("ЗНову") has its second capital lowered too.
+        _resolver.RepairsLayoutOnlySlips = _settings.FixTwoCapitals;
         // The phrase's language goes in, because words too short to decide alone are decided by it.
         var outcome = _resolver.Evaluate(word, caps, _phrase.LockedLang ?? _settledLang);
         int gen = _phrase.Generation;
@@ -341,12 +349,18 @@ internal sealed class Engine
                 // A word that is no word where it was typed is left alone, but a correction that spans
                 // it converts it with its neighbours instead of stranding it (convert-words-left-behind).
                 var keptLang = LangOf(_catalog.CurrentLayoutId() ?? "");
-                _phrase.Record(word, kept, 1,
-                               keep.ValidInCurrent && NWayResolver.SettlesPhrase(kept)
-                                   ? new PhraseTracker.WordKind.Locked(keptLang)
-                                   : keep.Reason == KeepReason.NotAWordAnywhere
-                                       ? new PhraseTracker.WordKind.Unrecognised(keptLang)
-                                       : new PhraseTracker.WordKind.Neutral(), gen);
+                PhraseTracker.WordKind keptKind =
+                    keep.ValidInCurrent && NWayResolver.SettlesPhrase(kept)
+                        ? new PhraseTracker.WordKind.Locked(keptLang)
+                        : keep.Reason == KeepReason.NotAWordAnywhere
+                            ? new PhraseTracker.WordKind.Unrecognised(keptLang)
+                            : new PhraseTracker.WordKind.Neutral();
+                // Two capitals at the start of a word in the right layout ("ВІтаю"). Optional, off by
+                // default. Asked only here, where the resolver has just said what the word is.
+                if (_settings.FixTwoCapitals && CorrectCapitals(word, kept, keep.ValidInCurrent, caps,
+                                                                boundary, hardBoundary, keptKind, gen))
+                    break;
+                _phrase.Record(word, kept, 1, keptKind, gen);
                 break;
             }
 
@@ -494,6 +508,73 @@ internal sealed class Engine
             NotifyFailure(res);
         }
     }
+
+    /// <summary>Words whose capital correction the user undid, exactly as typed. Not corrected again
+    /// this session. Deliberately not the never-convert list: an entry there would also stop the
+    /// word being converted from the wrong layout, which is not what undoing a capital says.</summary>
+    private readonly HashSet<string> _capitalsLeftAlone = new();
+    /// <summary>The last capital correction, as typed, until the next decision replaces it.</summary>
+    private string? _lastCapitalCorrection;
+
+    /// <summary>
+    /// The capital correction (openspec/changes/correct-two-initial-capitals): rewrite a correctly
+    /// laid-out word whose second letter is a capital by mistake. The same rewrite as a conversion,
+    /// with everything that protects one, and no layout switch. True when the word was rewritten
+    /// and recorded; false when it was left alone, and the caller records it as kept.
+    /// Every decision on a word of this shape is logged, the refusals with their reason.
+    /// </summary>
+    private bool CorrectCapitals(IReadOnlyList<TypedKey> word, string kept, bool validInCurrent, bool caps,
+                                 char boundary, bool hardBoundary, PhraseTracker.WordKind kind, int gen)
+    {
+        var verdict = CapitalCorrection.Decide(kept, validInCurrent, caps);
+        if (!verdict.IsApplicable) return false;
+        if (verdict.Kept is CapitalCorrection.KeepReason why)
+        {
+            Diagnostics.Log($"  caps: \"{kept}\" kept — {ExplainCaps(why)}");
+            return false;
+        }
+        var repaired = verdict.Corrected!;
+        if (hardBoundary)
+        {
+            Diagnostics.Log($"  caps: \"{kept}\" kept — the word ends with Enter or Tab, which cannot be re-typed");
+            return false;
+        }
+        if (_capitalsLeftAlone.Contains(kept))
+        {
+            Diagnostics.Log($"  caps: \"{kept}\" kept — the user undid this correction earlier");
+            return false;
+        }
+        if (_settings.IsNeverConvert(kept, repaired))
+        {
+            Diagnostics.Log($"  caps: \"{kept}\" kept — on the exception list");
+            return false;
+        }
+
+        var res = ArmedRewrite(word.Count + 1, repaired + boundary, kept + boundary);
+        Diagnostics.Log($"  caps: \"{kept}\" -> \"{repaired}\" : {res}");
+        if (res is TextRewriter.Result.Ok or TextRewriter.Result.Unverified)
+        {
+            var layout = _catalog.CurrentLayoutId() ?? "";
+            _phrase.Record(word, repaired, 1, kind, gen);
+            RaiseConverted(kept, repaired, layout, ConversionSource.Capitals);
+            SeedCancelCycle(kept, repaired, boundary, layout, layout);   // the trigger puts it back as typed
+            _lastCapitalCorrection = kept;
+            return true;
+        }
+        // The screen is no longer what the phrase tracker thinks it is: the same reasoning as a
+        // failed conversion. No error toast: the user asked for nothing, and the word is still theirs.
+        ResetPhrase();
+        return true;
+    }
+
+    private static string ExplainCaps(CapitalCorrection.KeepReason reason) => reason switch
+    {
+        CapitalCorrection.KeepReason.TooShort => "shorter than 5 letters, an abbreviation's shape",
+        CapitalCorrection.KeepReason.CapsLock => "Caps Lock is on",
+        CapitalCorrection.KeepReason.NotAWord => "not a word of this layout's language",
+        CapitalCorrection.KeepReason.WrittenThisWay => "a word correctly written with two capitals",
+        _ => reason.ToString(),
+    };
 
     /// <summary>Plain-language reason for a word being left alone, for the debug log.</summary>
     private static string Explain(KeepReason reason) => reason switch
@@ -833,6 +914,15 @@ internal sealed class Engine
                            cyc.Step == 0 ? ConversionSource.Manual : ConversionSource.ManualCycleStep);
         // The restore step is the user rejecting a conversion — the moment to offer to remember it.
         // The first candidate is what had been on screen, so that is the word to suppress.
+        // An undone capital correction is remembered here and goes no further: the offer that
+        // follows an undone conversion adds the word to the never-convert list, and that would also
+        // stop it being converted from the wrong layout.
+        else if (_lastCapitalCorrection is string typed && typed == cyc.Plan.Original.TrimEnd())
+        {
+            _capitalsLeftAlone.Add(typed);
+            _lastCapitalCorrection = null;
+            Diagnostics.Log($"  caps: \"{typed}\" undone — not correcting that word again this session");
+        }
         else if (cyc.Plan.Candidates.Count > 0)
             Undone?.Invoke(cyc.Plan.Original.TrimEnd(), cyc.Plan.Candidates[0].Converted.TrimEnd());
 

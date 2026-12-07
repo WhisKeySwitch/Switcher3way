@@ -30,6 +30,7 @@ final class SettingsManager: @unchecked Sendable {
         static let keySound = "com.switcher3w.keySound"
         static let caretFlag = "com.switcher3w.caretFlag"
         static let conversionChip = "com.switcher3w.conversionChip"
+        static let fixTwoCapitals = "com.switcher3w.fixTwoCapitals"
         static let deniedAppsAdded = "com.switcher3w.deniedAppsAdded"
         static let deniedAppsRemoved = "com.switcher3w.deniedAppsRemoved"
         static let deniedWords = "com.switcher3w.deniedWords"
@@ -228,6 +229,16 @@ final class SettingsManager: @unchecked Sendable {
             return defaults.bool(forKey: Keys.conversionChip)
         }
         set { defaults.set(newValue, forKey: Keys.conversionChip) }
+    }
+
+    /// Correct a word typed with two capitals at its start (`ВІтаю` → `Вітаю`), in the right layout
+    /// too (openspec/changes/correct-two-initial-capitals). Optional and OFF by default: it is the
+    /// one thing the app does to text that is not in the wrong layout, so the user asks for it.
+    /// The resolver carries the same switch for the word that only needs its layout moved; the
+    /// Settings window keeps the two in step.
+    var fixTwoCapitals: Bool {
+        get { defaults.bool(forKey: Keys.fixTwoCapitals) }
+        set { defaults.set(newValue, forKey: Keys.fixTwoCapitals) }
     }
 
     var caretFlag: Bool {

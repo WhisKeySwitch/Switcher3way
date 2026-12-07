@@ -328,6 +328,25 @@ permission state. `rslog(...)` is the logger; auto-convert decisions log as `aut
 
 ## Current state
 
+- **Unreleased on `main`, both ports: two capitals at the start of a word** (December 2026). A
+  Windows 0.7.3 field log had one user type every greeting with Shift held a letter too long
+  (`ВІтаю`, 16 of 16). The five in the wrong layout were vetoed as camelCase and reported as "not a
+  word in any installed language". Now (#134) a word of five letters or more that starts with two
+  capitals and has no further capital passes the soft gates (`SoftGates.isShiftSlip`), and a
+  conversion lowers the second capital (`ВЫтаю!` → `Вітаю!`); `IDs`, `URLs`, `МВт` stay vetoed,
+  because `IDs` on a Russian layout is `ШВы`. The other ten were in the right layout:
+  `openspec/changes/correct-two-initial-capitals` adds an **optional setting, off by default**
+  (`fixTwoCapitals` / `FixTwoCapitals`, Auto-fix tab) that corrects those too, through
+  `CapitalCorrection` in each core. The apps ask it only where the resolver has just said
+  "a real word of this language", and the rewrite is the ordinary one with no layout switch.
+  Two things measured: **the macOS spelling service accepts `ВІтаю` and `ПРивет` as typed** (Hunspell
+  rejects them), so the rule asks the dictionary about the lowercase word and never about case; and
+  only six dictionary words of five letters or more are really written this way (`ВКонтакте`,
+  `XEmacs`…), kept in `TwoCapitalWords` and checked by `scripts/two-capital-sweep.py --check`.
+  An undone correction is remembered for the session only, not added to never-convert, which would
+  also stop that word being converted from the wrong layout. **Neither app has been built or run
+  with this**: the Windows XAML is uncompiled, and Word/Outlook (which fix capitals themselves and
+  may trip the Windows read-back) are untested.
 - **macOS — 1.7.4** (December 2026): no main-thread stalls on a slow app. Found while checking the
   Windows 0.7.2 hang on the Mac: the password guard, caret chip and deaf-typing check ask the frontmost
   app about its focused element on the main thread (where the event tap lives), and the 0.05 s/0.25 s

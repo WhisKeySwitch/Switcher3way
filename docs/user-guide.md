@@ -223,6 +223,15 @@ word shape. `fgrf` becomes `апка` (using the same *language for ambiguous wo
 `Kyiv`. Words that look plausible in the layout you typed them in — names, acronyms, code —
 are never touched, and a rescued word undoes with one trigger tap like any conversion.
 
+**Two capitals at the start of a word (optional).** If you hold Shift a moment too long you get
+`THanks` or `ВІтаю`. A word like that typed in the *wrong* layout is converted and its second
+capital lowered in the same step. To have it corrected in the *right* layout too, turn on
+**Fix two capitals at the start of a word** in Settings → Auto-fix; it is off unless you turn it
+on. It only touches dictionary words of five letters or more, so `IDs`, `PCs`, `МВт` and code
+such as `HTTPs` stay as typed, and so do the few real words written this way (`ВКонтакте`). The
+layout does not change, the correction shows like any other, and a trigger tap puts the word back
+as you typed it — after which that word is left alone until you restart the app.
+
 ## Exceptions
 
 **Settings → Auto-fix → Exceptions** manages all three lists in one place. Use the segmented
@@ -256,7 +265,8 @@ Open with **⌘,** from the menu. Four tabs:
 
 The automatic-conversion master switch, the **Language for ambiguous words** popup
 (Ukrainian / Russian / Do not convert, plus Bulgarian when a Bulgarian layout is enabled — see
-*Auto-fix* above), and the exception lists.
+*Auto-fix* above), the optional **Fix two capitals at the start of a word** switch (off by
+default), and the exception lists.
 
 ### Advanced
 

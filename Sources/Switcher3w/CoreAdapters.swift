@@ -137,9 +137,12 @@ enum NWay {
         wrapping: SystemDictionary(),
         canaries: LanguageProfile.all.mapValues { .init(word: $0.canary.word, mash: $0.canary.mash) })
 
-    static let resolver = NWayResolver(catalog: SystemLayoutCatalog(),
-                                       dict: dictionary,
-                                       exceptions: SettingsExceptionList())
+    static let resolver: NWayResolver = {
+        let r = NWayResolver(catalog: SystemLayoutCatalog(), dict: dictionary,
+                             exceptions: SettingsExceptionList())
+        r.repairsLayoutOnlySlips = SettingsManager.shared.fixTwoCapitals
+        return r
+    }()
 
     /// Wires the core's log sinks. Call once at startup, before anything evaluates. Alerts (the
     /// sentinel's quarantine/recovery lines) go to `logAlways`: a suspended dictionary is the app

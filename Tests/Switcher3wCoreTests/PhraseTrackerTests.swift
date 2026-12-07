@@ -42,6 +42,16 @@ final class PhraseTrackerTests: XCTestCase {
         XCTAssertEqual(c.firstIndex, 0)
     }
 
+    func testARepairedCapitalSurvivesAPhraseCorrection() {
+        // The word was converted and repaired to `Вітаю`; its keys still carry the Shift, so the
+        // renderer gives two capitals again. The correction must not bring them back.
+        let t = tracker { _, layoutID in layoutID == "ru" ? "ВЫтаю" : nil }
+        t.record(keys: keys(5), shownText: "Вітаю", spacesAfter: 1, kind: .defaulted(lang: "uk"))
+        guard let c = t.correction(toLang: "ru", layoutID: "ru") else { return XCTFail("expected a correction") }
+        XCTAssertEqual(c.oldSegment, "Вітаю ")
+        XCTAssertEqual(c.newSegment, "Вытаю ")
+    }
+
     func testNeutralWordsAreReproducedVerbatim() {
         // A word that was correct as typed keeps its text; only the defaulted ones re-render.
         let t = tracker { _, _ in "RU" }

@@ -15,6 +15,12 @@ public final class NWayResolver {
     private let dict: DictionaryValidating
     private let exceptions: WordExceptionList
 
+    /// The capital-correction setting (openspec/changes/correct-two-initial-capitals), off by
+    /// default. With it on, a word that only needs its layout changed (`ЗНову`, Ukrainian typed on
+    /// the Russian layout) also has a mistaken second capital lowered, which makes that conversion
+    /// a rewrite. The app sets this from the user's setting.
+    public var repairsLayoutOnlySlips = false
+
     public init(catalog: LayoutCatalog, dict: DictionaryValidating, exceptions: WordExceptionList) {
         self.catalog = catalog
         self.dict = dict
@@ -342,7 +348,8 @@ public final class NWayResolver {
             // The text that will be typed, so a Shift slip is repaired here: `ВЫтаю` → `Вітаю`.
             winners.append(Winner(lang: cand.lang, layoutID: cand.layoutID,
                                   converted: SoftGates.repairingShiftSlip(cand.string, typed: current.string,
-                                                                          capsLock: capsLock)))
+                                                                          capsLock: capsLock,
+                                                                          evenIfLayoutOnly: repairsLayoutOnlySlips)))
         }
         // 0 — not wrong-layout. >1 — ambiguous (uk↔ru): reported as such so the caller can
         // apply the preferred-language / phrase-lock policy (phrase-aware-ambiguity).
@@ -532,7 +539,8 @@ public final class NWayResolver {
                   WordShape.isPlausible(candCore, vowels: candVowels, lang: cand.lang) else { continue }
             plausible.append(Winner(lang: cand.lang, layoutID: cand.layoutID,
                                     converted: SoftGates.repairingShiftSlip(cand.string, typed: current.string,
-                                                                            capsLock: capsLock)))
+                                                                            capsLock: capsLock,
+                                                                          evenIfLayoutOnly: repairsLayoutOnlySlips)))
         }
 
         switch plausible.count {

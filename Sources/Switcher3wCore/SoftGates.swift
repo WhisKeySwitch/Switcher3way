@@ -51,7 +51,7 @@ public enum SoftGates {
     /// Shortest word whose two leading capitals are read as a slip. Below it the shape belongs to
     /// plurals of abbreviations and to units: `IDs`, `PCs`, `URLs`, `МВт`. `IDs` on a Russian
     /// layout is `ШВы`, a real word.
-    static let shiftSlipFloor = 5
+    public static let shiftSlipFloor = 5
 
     /// A word begun with Shift held one letter too long: two capitals, then lowercase only.
     /// `ВІтаю`, `THanks`. This is a typing slip, not camelCase. A field log had one user write
@@ -67,16 +67,37 @@ public enum SoftGates {
     /// text that is being rewritten anyway. When the conversion changes no letter (`ЗНову`, a
     /// Ukrainian word typed on the Russian layout: every one of its keys gives the same letter on
     /// both) the text comes back untouched, so that a change of layout alone does not turn into a
-    /// rewrite. Nothing is repaired under Caps Lock, where capitals mean nothing.
-    public static func repairingShiftSlip(_ converted: String, typed: String, capsLock: Bool) -> String {
-        guard !capsLock, converted.lowercased() != typed.lowercased() else { return converted }
-        var chars = Array(converted)
+    /// rewrite, unless `evenIfLayoutOnly`: that is the capital-correction setting, under which the
+    /// user has asked for exactly that rewrite. Nothing is repaired under Caps Lock, where capitals
+    /// mean nothing.
+    public static func repairingShiftSlip(_ converted: String, typed: String, capsLock: Bool,
+                                          evenIfLayoutOnly: Bool = false) -> String {
+        guard !capsLock else { return converted }
+        guard evenIfLayoutOnly || converted.lowercased() != typed.lowercased() else { return converted }
+        guard isShiftSlip(letterCore(converted)) else { return converted }
+        return loweringSecondCapital(converted)
+    }
+
+    /// `token` with the second letter of its letter core in lowercase. No questions asked: the
+    /// caller has decided that the capital is a slip.
+    public static func loweringSecondCapital(_ token: String) -> String {
+        var chars = Array(token)
         let range = coreRange(count: chars.count) { !chars[$0].isLetter }
-        guard isShiftSlip(String(chars[range])) else { return converted }
+        guard range.count >= 2 else { return token }
         let lowered = Array(chars[range.lowerBound + 1].lowercased())
-        guard lowered.count == 1 else { return converted }
+        guard lowered.count == 1 else { return token }
         chars[range.lowerBound + 1] = lowered[0]
         return String(chars)
+    }
+
+    /// A word that was repaired when it was first shown stays repaired when a phrase correction
+    /// renders it again from its keys, which still carry the Shift: `ВІтаю` must not come back.
+    /// `shown` is what is on screen now.
+    public static func keepingRepair(_ rerendered: String, shown: String) -> String {
+        let old = Array(letterCore(shown))
+        guard old.count >= 2, old[0].isUppercase, !old[1].isUppercase,
+              isShiftSlip(letterCore(rerendered)) else { return rerendered }
+        return loweringSecondCapital(rerendered)
     }
 
     /// Latin and Cyrillic letters in the same token → code, not a word. Independent of letter case,

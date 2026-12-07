@@ -113,7 +113,7 @@ public final class PhraseTracker {
                     CoreLog.write("phrase: re-render failed — no correction")
                     return nil
                 }
-                word.shownText = rerendered
+                word.shownText = SoftGates.keepingRepair(rerendered, shown: word.shownText)
                 word.kind = .defaulted(lang: lang)
             }
             new += word.shownText + spaces

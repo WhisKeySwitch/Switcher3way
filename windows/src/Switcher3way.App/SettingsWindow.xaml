@@ -158,6 +158,17 @@
                         </Border>
                         <Border Style="{StaticResource Card}">
                             <Grid ColumnDefinitions="*,Auto" VerticalAlignment="Center">
+                                <StackPanel Spacing="2">
+                                    <TextBlock x:Name="T_TwoCapitals" Text="{app:Loc Key=settings.autofix.twoCapitals}" />
+                                    <TextBlock x:Name="D_TwoCapitals"
+                                               FontSize="12" TextWrapping="Wrap"
+                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                </StackPanel>
+                                <ToggleSwitch x:Name="TwoCapitalsToggle" Grid.Column="1" Toggled="TwoCapitalsToggle_Toggled" />
+                            </Grid>
+                        </Border>
+                        <Border Style="{StaticResource Card}">
+                            <Grid ColumnDefinitions="*,Auto" VerticalAlignment="Center">
                                 <StackPanel Spacing="2" MaxWidth="330">
                                     <TextBlock x:Name="T_Amb" Text="{app:Loc Key=settings.autofix.ambiguousLang}" />
                                     <TextBlock FontSize="12" TextWrapping="Wrap"

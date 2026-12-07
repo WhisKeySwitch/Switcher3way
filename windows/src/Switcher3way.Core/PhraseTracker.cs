@@ -118,7 +118,7 @@ public sealed class PhraseTracker
             {
                 var rerendered = _render(w.Keys, layoutId);
                 if (rerendered is null) return null;
-                shown = rerendered;
+                shown = SoftGates.KeepingRepair(rerendered, w.ShownText);
                 kind = new WordKind.Defaulted(lang);
             }
             neo += shown + spaces;
