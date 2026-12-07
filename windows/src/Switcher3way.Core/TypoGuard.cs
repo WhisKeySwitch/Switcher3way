@@ -31,7 +31,16 @@ public static class TypoGuard
     /// Returns false when the validator cannot name the language's letters, so a dictionary that does
     /// not expose an alphabet degrades to the old behaviour rather than silently vetoing everything.
     /// </summary>
-    public static bool NearMiss(string typed, string lang, IDictionaryValidator dict)
+    /// <param name="skipSubstitutionAt">
+    /// Positions where a substituted letter is not tried. The resolver names the positions typed on
+    /// a key where the current layout and a same-script winner disagree (і/ы, є/э, ї/ъ): the letter
+    /// there is explained by the wrong layout, so reading it as a slipped finger is the weaker story.
+    /// Without this the guard kept a third of the words that prove a uk/ru writer is on the wrong
+    /// layout, because the sibling language holds a cognate one substitution away at that very letter
+    /// ("версыя" beside "версия"). Dropped, doubled, swapped and inserted letters are never skipped.
+    /// </param>
+    public static bool NearMiss(string typed, string lang, IDictionaryValidator dict,
+                                Func<int, bool>? skipSubstitutionAt = null)
     {
         if (typed.Length < 2) return false;
 
@@ -58,7 +67,8 @@ public static class TypoGuard
             for (var i = 0; i <= typed.Length; i++)
                 if (dict.IsValidWord(typed.Insert(i, s), lang)) return true;
             for (var i = 0; i < typed.Length; i++)
-                if (typed[i] != c && dict.IsValidWord(typed.Remove(i, 1).Insert(i, s), lang)) return true;
+                if (typed[i] != c && skipSubstitutionAt?.Invoke(i) != true
+                    && dict.IsValidWord(typed.Remove(i, 1).Insert(i, s), lang)) return true;
         }
         return false;
     }

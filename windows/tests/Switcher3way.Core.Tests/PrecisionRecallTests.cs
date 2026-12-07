@@ -199,6 +199,125 @@ public class PrecisionRecallTests
         }
     }
 
+    private static readonly Dictionary<char, char> RuToKey = Reverse(Ru);
+
+    private static List<TypedKey>? KeysVia(Dictionary<char, char> map, string word)
+    {
+        var keys = new List<TypedKey>();
+        foreach (var ch in word)
+        {
+            if (!map.TryGetValue(ch, out var k)) return null;
+            keys.Add(new TypedKey(k, Shift: false, Caps: false));
+        }
+        return keys;
+    }
+
+    /// <summary>
+    /// The letters two sibling layouts type from the same key: і/ы, є/э, ї/ъ
+    /// (openspec/changes/guard-sibling-layout-typos). A word that carries one, typed on the other
+    /// layout, is the only evidence the app gets that a uk/ru writer is on the wrong layout, and
+    /// the typo guard used to discard a third of it: the sibling language holds a cognate one
+    /// substitution away, at that very letter ("версыя" beside "версия").
+    ///
+    /// Both directions, because the risk runs both ways. Recall: a word of six letters or more
+    /// with a distinguishing letter, typed on the sibling layout. Precision: a fumbled word of
+    /// one's own language on one's own layout, which must never be handed to the sibling.
+    /// </summary>
+    // The three words from the field log that prompted the rule (Windows 0.7.3, December 2026):
+    // Ukrainian typed with the Russian layout active, each kept as "a word one key away".
+    [Theory]
+    [InlineData("версія", "версыя")]
+    [InlineData("договір", "договыр")]
+    [InlineData("інтерфейсі", "ынтерфейсы")]
+    public void AUkrainianWordOnTheRussianLayout_isNotReadAsATypoOfItsCognate(string meant, string onScreen)
+    {
+        var r = Resolver("ru");
+        var keys = KeysVia(UkToKey, meant)!;
+        Assert.Equal(onScreen, r.RenderCurrent(keys));
+        var c = Assert.IsType<Outcome.Convert>(r.Evaluate(keys, false));
+        Assert.Equal("uk", c.Decision.TargetLayoutId);
+        Assert.Equal(meant, c.Decision.Converted);
+    }
+
+    [Fact]
+    public void TheTypoGuard_skipsOnlyASubstitutionAtANamedPosition()
+    {
+        // "версыя" is one substitution from "версия", at index 4.
+        Assert.True(TypoGuard.NearMiss("версыя", "ru", Real));
+        Assert.False(TypoGuard.NearMiss("версыя", "ru", Real, i => i == 4));
+        Assert.True(TypoGuard.NearMiss("версыя", "ru", Real, i => i == 0), "another position does not excuse it");
+        // A dropped letter is found whatever is skipped: "програма" is "программа" minus one.
+        Assert.True(TypoGuard.NearMiss("програма", "ru", Real, _ => true));
+        // So is a swap: "привте" for "привет".
+        Assert.True(TypoGuard.NearMiss("привте", "ru", Real, _ => true));
+    }
+
+    [Fact]
+    public void SiblingPositions_areNamedOnlyForOneWinnerOfTheSameScript()
+    {
+        var positions = NWayResolver.SiblingLayoutPositions("версыя", new[] { new Winner("uk", "uk", "версія") });
+        Assert.NotNull(positions);
+        Assert.Equal(new[] { 4 }, Enumerable.Range(0, 6).Where(positions!).ToArray());
+        // English against Cyrillic: the guard runs in full.
+        Assert.Null(NWayResolver.SiblingLayoutPositions("руддщ", new[] { new Winner("en", "en", "hello") }));
+        // Two winners is the uk/ru ambiguity, decided elsewhere.
+        Assert.Null(NWayResolver.SiblingLayoutPositions("версыя",
+            new[] { new Winner("uk", "uk", "версія"), new Winner("bg", "bg", "версия") }));
+        // Cores of different length cannot be compared position by position.
+        Assert.Null(NWayResolver.SiblingLayoutPositions("версыя", new[] { new Winner("uk", "uk", "версі") }));
+    }
+
+    [Fact]
+    public void Sibling_layout_letters()
+    {
+        foreach (var (corpus, map, letters, own, sibling) in new[]
+                 {
+                     (PrecisionRecallCorpus.Uk, UkToKey, "іїє", "uk", "ru"),
+                     (PrecisionRecallCorpus.Ru, RuToKey, "ыэъ", "ru", "uk"),
+                 })
+        {
+            foreach (var phrase in new string?[] { null, sibling })
+            {
+                var r = Resolver(sibling);
+                int total = 0, fixedUp = 0, typo = 0;
+                var kept = new List<string>();
+                foreach (var w in Words(corpus))
+                {
+                    if (w.Length < 6 || !w.Any(letters.Contains)) continue;
+                    var keys = KeysVia(map, w);
+                    if (keys is null) continue;
+                    total++;
+                    switch (r.Evaluate(keys, false, phraseLang: phrase))
+                    {
+                        case Outcome.Convert c when c.Decision.TargetLayoutId == own: fixedUp++; break;
+                        case Outcome.Keep { Reason: KeepReason.LooksLikeATypo }: typo++; kept.Add(w); break;
+                    }
+                }
+                _out.WriteLine($"SIBLING recall, {own} typed on {sibling}, 6+ letters with {letters}, phrase {phrase ?? "unsettled"}: "
+                               + $"{fixedUp}/{total} fixed, {typo} kept as a typo, {total - fixedUp - typo} other — kept: {string.Join(" ", kept)}");
+            }
+            foreach (var phrase in new string?[] { null, own })
+            {
+                var r = Resolver(own);
+                int total = 0;
+                var wrong = new List<string>();
+                foreach (var w in Words(corpus))
+                    foreach (var (t, _) in TyposOf(w))
+                    {
+                        if (t.Length < 6) continue;
+                        var keys = KeysVia(map, t);
+                        if (keys is null) continue;
+                        total++;
+                        if (r.Evaluate(keys, false, phraseLang: phrase) is Outcome.Convert c)
+                            wrong.Add($"{t}=>{c.Decision.Converted}[{c.Decision.TargetLayoutId}]");
+                    }
+                _out.WriteLine($"SIBLING precision, {own} typos 6+ on {own}, phrase {phrase ?? "unsettled"}: "
+                               + $"{wrong.Count}/{total} converted — {string.Join(" ", wrong.Take(20))}");
+                Assert.Empty(wrong);
+            }
+        }
+    }
+
     [Fact]
     public void Precision_and_recall_on_natural_text()
     {

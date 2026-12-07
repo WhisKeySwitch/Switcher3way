@@ -123,6 +123,24 @@ public sealed class NWayResolver
     public bool RepairsLayoutOnlySlips { get; set; }
 
     /// <summary>
+    /// The positions of <paramref name="currentCore"/> typed on a key where the current layout and
+    /// the winner's disagree, when the winner is a sibling layout of the same script (uk and ru; bg
+    /// with either). Null otherwise, and then the typo guard runs in full. Found by comparing the two
+    /// renderings of the same keys, so no table of letters is kept: і/ы, є/э and ї/ъ fall out of the
+    /// layouts themselves (openspec/changes/guard-sibling-layout-typos).
+    /// </summary>
+    public static Func<int, bool>? SiblingLayoutPositions(string currentCore, IReadOnlyList<Winner> winners)
+    {
+        if (winners.Count != 1 || currentCore.Length == 0) return null;
+        var winner = SoftGates.LetterCore(winners[0].Converted).ToLowerInvariant();
+        if (winner.Length != currentCore.Length) return null;
+        if (!IsCyrillic(currentCore[0]) || !IsCyrillic(winner[0])) return null;
+        return i => currentCore[i] != winner[i];
+    }
+
+    private static bool IsCyrillic(char c) => c >= 0x0400 && c <= 0x04FF;
+
+    /// <summary>
     /// What was typed is word-shaped in the language being typed AND one edit from a real word of
     /// it: a slipped key in the user's own language, not another language on the wrong layout.
     /// Both halves are needed. The near miss alone fires on a third of real wrong-layout words at
@@ -317,7 +335,7 @@ public sealed class NWayResolver
         // guard discriminates, so this is decided before the length band and without it.
         if (weighEvidence && sameText && !phraseCorroborates) return new Outcome.Keep(KeepReason.SameTextUncorroborated);
         if (weighEvidence && coreLength >= NearMissTrustedFrom && !phraseCorroborates &&
-            TypoGuard.NearMiss(currentCore, currentLang, _dict))
+            TypoGuard.NearMiss(currentCore, currentLang, _dict, SiblingLayoutPositions(currentCore, winners)))
             return new Outcome.Keep(KeepReason.LooksLikeATypo);
 
         // About to act on a dictionary verdict. Confirm the dictionary is still answering

@@ -328,6 +328,26 @@ permission state. `rslog(...)` is the logger; auto-convert decisions log as `aut
 
 ## Current state
 
+- **macOS — 1.7.9 is the next release** (December 2026): one build carrying everything since
+  1.7.4, namely the key hold, the dictionary warm-up and the redrawn installer window (the 1.7.5 and
+  1.7.6 entries below), the two-capitals fix and its optional setting, the four- and five-letter
+  rule against the phrase, and the uk/ru sibling-letter rule. 1.7.5 to 1.7.8 were test builds or an
+  unpublished candidate and were never released; their numbers are not reused.
+- **Unreleased, both ports: the typo guard and the uk/ru sibling letters** (December 2026,
+  `openspec/changes/guard-sibling-layout-typos`). Ukrainian typed on the Russian layout differs from
+  what was meant only at the keys the two layouts type differently (і/ы, є/э, ї/ъ), and a word
+  with one of those is the only evidence that the layout is wrong. The typo guard discarded it:
+  Russian holds a cognate one substitution away at that very letter (`версыя` beside `версия`), so a
+  user's whole Gmail sentence stayed on the Russian layout. Now, for a single same-script winner, a
+  substitution at a position where the two renderings differ is not counted
+  (`siblingLayoutPositions`); dropped, doubled, swapped and inserted letters still are. Measured
+  (`PrecisionRecallTests.Sibling_layout_letters`): Ukrainian on the Russian layout 33 → 43 of 53
+  fixed; typos converted 0 of 3,373 Ukrainian and 0 of 3,944 Russian, before and after.
+  **It does nothing for the other direction**: Russian on the Ukrainian layout stays at 11 of 31,
+  17 kept as typos, because there the Ukrainian neighbour differs at an ordinary letter
+  (`клавиатурі` beside `клавіатурі`: и for і, the same key on both layouts), which is spelling, not
+  layout. That is open. A Russian corpus (`PrecisionRecallCorpus.Ru`) now exists; before this
+  change nothing in the suite measured a Russian writer.
 - **Unreleased, both ports: four- and five-letter words against the phrase** (December 2026). A
   word under six letters whose only reading is another language was refused outright once the
   phrase had settled in the active layout's language, so `hello` typed after a Ukrainian word

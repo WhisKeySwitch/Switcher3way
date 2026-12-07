@@ -27,6 +27,24 @@ public final class NWayResolver {
         self.exceptions = exceptions
     }
 
+    /// The positions of `currentCore` typed on a key where the current layout and the winner's
+    /// disagree, when the winner is a sibling layout of the same script (uk and ru; bg with either).
+    /// nil otherwise, and then the typo guard runs in full. Found by comparing the two renderings
+    /// of the same keys, so no table of letters is kept: і/ы, є/э and ї/ъ fall out of the layouts
+    /// themselves (openspec/changes/guard-sibling-layout-typos).
+    static func siblingLayoutPositions(_ currentCore: String, winners: [Winner]) -> ((Int) -> Bool)? {
+        guard winners.count == 1 else { return nil }
+        let typed = Array(currentCore)
+        let winner = Array(SoftGates.letterCore(Array(winners[0].converted)).lowercased())
+        guard !typed.isEmpty, typed.count == winner.count,
+              isCyrillic(typed[0]), isCyrillic(winner[0]) else { return nil }
+        return { typed[$0] != winner[$0] }
+    }
+
+    private static func isCyrillic(_ c: Character) -> Bool {
+        c.unicodeScalars.first.map { (0x0400...0x04FF).contains($0.value) } ?? false
+    }
+
     /// What was typed is word-shaped in the language being typed AND one edit from a real word of
     /// it: a slipped key in the user's own language, not another language on the wrong layout.
     /// Both halves are needed. The near miss alone fires on a third of real wrong-layout words at
@@ -477,10 +495,16 @@ public final class NWayResolver {
         // two explanations stop being far apart at four letters, not six. Measured on Bulgarian
         // Phonetic: 12 of 3,340 Bulgarian typos converted into English with the usual band.
         let guardFrom = currentLayout.transliterates ? Self.undecidableBelow : Self.nearMissTrustedFrom
-        if weighEvidence, coreLength >= guardFrom, !phraseCorroborates,
-           TypoGuard.nearMiss(currentCore, lang: currentLang, dict: dict) {
-            CoreLog.write("nway: nil — near miss of a \(currentLang) word, reading it as a typo [\(dump)]")
-            return .keep(.looksLikeATypo)
+        if weighEvidence, coreLength >= guardFrom, !phraseCorroborates {
+            let miss = TypoGuard.nearMiss(currentCore, lang: currentLang, dict: dict,
+                                          skipSubstitutionAt: Self.siblingLayoutPositions(currentCore, winners: winners))
+            if miss.found {
+                CoreLog.write("nway: nil — near miss of a \(currentLang) word, reading it as a typo [\(dump)]")
+                return .keep(.looksLikeATypo)
+            }
+            if miss.onlyAtSkipped {
+                CoreLog.write("nway: near miss only at a sibling-layout letter — not a typo [\(dump)]")
+            }
         }
 
         // About to act on a dictionary verdict. Confirm the dictionary is still answering
