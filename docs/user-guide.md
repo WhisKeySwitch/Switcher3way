@@ -40,6 +40,12 @@ English and drags the layout with it. The check is only consulted on words of si
 below that nearly every string has some real word one key away, so it would refuse everything.
 Four- and five-letter words go by the dictionary and the phrase instead.
 
+One exception, for Ukrainian and Russian. The two keyboards share every key but a few: the same
+key types `і` on one and `ы` on the other, `є` and `э`, `ї` and `ъ`. If you write Ukrainian with
+the Russian layout on, a word such as `версыя` is the proof that the layout is wrong, yet Russian
+has `версия` one letter away. A different letter at exactly one of those keys is therefore not
+counted as a typo; a missed, doubled or swapped letter anywhere in the word still is.
+
 **Very short words must be words people type.** Spell checkers accept a lot of two- and three-letter
 junk as English: `wt`, `ye`, `pf`. That mattered, because `це` typed on a Latin layout lands as `wt`,
 and the app used to see a valid English word and leave your Ukrainian alone. Below four letters the
