@@ -30,7 +30,7 @@ Windows terms (Win32/WinUI constraints, what the user sees), not by what macOS d
 pwsh windows/build-msi.ps1 -Version 0.4.0           # direct-download installer (WiX)
 pwsh windows/build-msix.ps1 -Version 0.4.0          # Store package → windows/dist/
 pwsh windows/build-msix.ps1 -Sideload -Sign         # a package you can actually install locally
-dotnet test windows/tests/Switcher3way.Core.Tests   # 247 tests, no app or permissions needed
+dotnet test windows/tests/Switcher3way.Core.Tests   # 318 tests, no app or permissions needed
 python windows/tools/verify-typo-guard.py           # drives the installed app, reads its own log
 ```
 
@@ -506,6 +506,22 @@ permission state. `rslog(...)` is the logger; auto-convert decisions log as `aut
   releases (`switcher3way-releases`), modernized UI (toolbar-tab
   Settings, onboarding checklist, status-first menu with Pause), stable signing, abort-safe
   retype with phrase-aware ambiguity resolution.
+- **Windows — 0.8.0 ready to submit** (December 2026; the Store is on 0.7.3). The first Windows
+  build of the three "unreleased, both ports" entries above: the two-capitals conversion and its
+  optional correction (`FixTwoCapitals`, off by default, the reason for the minor version), four- and
+  five-letter words against the phrase, and the uk/ru sibling-letter rule. It also carries the
+  Windows-only entry above, a word kept as a typo being revisited, with its three rewrite and phrase
+  fixes. Plus one fix found while
+  checking the new switch: the "Language for ambiguous words" box had always shown empty, because its
+  items came from one `AmbLangs()` list and its selection from another and WinUI does not match equal
+  records. Built 2026-12-07 (325 tests; store and sideload packages read back as 0.8.0.0). Fifteen
+  scripted Notepad cases on the sideload package, fourteen as wanted; the fifteenth is the `привыт`
+  gap described above. By hand on a test build: Word, Telegram, Gmail compose. Not run: Outlook,
+  Viber, and nothing has shown that a capital correction leaves `ConversionCount` alone, since the
+  counter reaches `settings.json` once a day (the skip in `ReviewPrompt.NoteConverted` was read).
+  **Three capitals (`ВЫТаю`) are outside the rule and stay as typed**; a user test hit that and it
+  looked like a failure. A Ctrl or Alt chord mid-word drops the buffer, so that word gets no
+  decision and no log line beyond `buf: cleared (command chord)`.
 - **Windows — 0.7.3 live on the Store** (December 2026). Four fixes, the first from a two-day field
   log off a 0.7.2 machine: 72 `Mismatch` results against 59 `Ok`, and in 51 of them the text had landed
   exactly as wanted. A browser rich-text box (Gmail compose, the Teams message box — any
