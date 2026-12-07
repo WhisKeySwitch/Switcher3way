@@ -283,6 +283,13 @@ public class TypingSimulationTests
         // not enough to overturn that.
         Assert.Equal(KeepReason.PhraseDisagrees, Assert.IsType<Outcome.Keep>(Eval("цу", phrase: "uk")).Reason);
 
+        // Four and five letters against the phrase. "hello" typed on the Ukrainian layout after a
+        // Ukrainian word is "руддщ": letter mash, not a fumbled Ukrainian word, so it converts. It
+        // used to be refused outright. "рукую" in the same position is word-shaped Ukrainian and one
+        // edit from a real word, so there the phrase still wins.
+        Assert.Equal("hello", Assert.IsType<Outcome.Convert>(Eval("руддщ", phrase: "uk")).Decision.Converted);
+        Assert.Equal(KeepReason.PhraseDisagrees, Assert.IsType<Outcome.Keep>(Eval("рукую", phrase: "uk")).Reason);
+
         // The same word with nothing to go on is held, not kept — a different outcome entirely.
         Assert.IsType<Outcome.Defer>(Eval("цу"));
     }

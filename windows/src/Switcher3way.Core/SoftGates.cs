@@ -89,18 +89,43 @@ public static class SoftGates
     /// "Вітаю!". Only for text that is being rewritten anyway. When the conversion changes no letter
     /// ("ЗНову", a Ukrainian word typed on the Russian layout: every one of its keys gives the same
     /// letter on both) the text comes back untouched, so that a change of layout alone does not turn
-    /// into a rewrite. Nothing is repaired under Caps Lock, where capitals mean nothing.
+    /// into a rewrite, unless <paramref name="evenIfLayoutOnly"/>: that is the capital-correction
+    /// setting, under which the user has asked for exactly that rewrite. Nothing is repaired under
+    /// Caps Lock, where capitals mean nothing.
     /// </summary>
-    public static string RepairingShiftSlip(string converted, string typed, bool capsLock)
+    public static string RepairingShiftSlip(string converted, string typed, bool capsLock,
+                                            bool evenIfLayoutOnly = false)
     {
-        if (capsLock || converted.ToLowerInvariant() == typed.ToLowerInvariant()) return converted;
-        int lo = 0, hi = converted.Length;
-        while (lo < hi && !char.IsLetter(converted[lo])) lo++;
-        while (hi > lo && !char.IsLetter(converted[hi - 1])) hi--;
-        if (!IsShiftSlip(converted.Substring(lo, hi - lo))) return converted;
-        var chars = converted.ToCharArray();
+        if (capsLock) return converted;
+        if (!evenIfLayoutOnly && converted.ToLowerInvariant() == typed.ToLowerInvariant()) return converted;
+        return IsShiftSlip(LetterCore(converted)) ? LoweringSecondCapital(converted) : converted;
+    }
+
+    /// <summary>
+    /// <paramref name="token"/> with the second letter of its letter core in lowercase. No questions
+    /// asked: the caller has decided that the capital is a slip.
+    /// </summary>
+    public static string LoweringSecondCapital(string token)
+    {
+        int lo = 0, hi = token.Length;
+        while (lo < hi && !char.IsLetter(token[lo])) lo++;
+        while (hi > lo && !char.IsLetter(token[hi - 1])) hi--;
+        if (hi - lo < 2) return token;
+        var chars = token.ToCharArray();
         chars[lo + 1] = char.ToLowerInvariant(chars[lo + 1]);
         return new string(chars);
+    }
+
+    /// <summary>
+    /// A word that was repaired when it was first shown stays repaired when a phrase correction
+    /// renders it again from its keys, which still carry the Shift: "ВІтаю" must not come back.
+    /// <paramref name="shown"/> is what is on screen now.
+    /// </summary>
+    public static string KeepingRepair(string rerendered, string shown)
+    {
+        var old = LetterCore(shown);
+        if (old.Length < 2 || !char.IsUpper(old[0]) || char.IsUpper(old[1])) return rerendered;
+        return IsShiftSlip(LetterCore(rerendered)) ? LoweringSecondCapital(rerendered) : rerendered;
     }
 
     /// <summary>The word's letter core: the string with leading/trailing non-letters trimmed.</summary>

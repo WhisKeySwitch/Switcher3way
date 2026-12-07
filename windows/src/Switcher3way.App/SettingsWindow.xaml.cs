@@ -74,6 +74,8 @@ public sealed partial class SettingsWindow : Window
         RebuildLanguageCombo();
 
         AutoFixToggle.IsOn = _s.AutoFix;
+        TwoCapitalsToggle.IsOn = _s.FixTwoCapitals;
+        TwoCapitalsToggle.IsEnabled = _s.AutoFix;   // it rides on auto-fix, and does nothing without it
         RebuildAmbiguousCombo();
         UpdatesToggle.IsOn = _s.CheckForUpdates;
         DebugToggle.IsOn = _s.DebugLog;
@@ -151,6 +153,8 @@ public sealed partial class SettingsWindow : Window
         T_Trigger.Text = Loc.T("settings.trigger");
         T_Language.Text = Loc.T("settings.language");
         T_AutoFix.Text = Loc.T("settings.autofix.title");
+        T_TwoCapitals.Text = Loc.T("settings.autofix.twoCapitals");
+        D_TwoCapitals.Text = Loc.T("settings.autofix.twoCapitals.desc");
         T_Amb.Text = Loc.T("settings.autofix.ambiguousLang");
         T_AmbHint.Text = Loc.T("settings.autofix.ambiguousLang.hint");
         T_Exceptions.Text = Loc.T("settings.group.exceptions");
@@ -240,7 +244,14 @@ public sealed partial class SettingsWindow : Window
     private void Rate_Click(object s, RoutedEventArgs e) => _onRate?.Invoke();
 
     // ---- Auto-fix ---------------------------------------------------------------------------
-    private void AutoFixToggle_Toggled(object s, RoutedEventArgs e) { if (_loading) return; _s.AutoFix = AutoFixToggle.IsOn; Commit(); }
+    private void AutoFixToggle_Toggled(object s, RoutedEventArgs e)
+    {
+        if (_loading) return;
+        _s.AutoFix = AutoFixToggle.IsOn;
+        TwoCapitalsToggle.IsEnabled = _s.AutoFix;
+        Commit();
+    }
+    private void TwoCapitalsToggle_Toggled(object s, RoutedEventArgs e) { if (_loading) return; _s.FixTwoCapitals = TwoCapitalsToggle.IsOn; Commit(); }
 
     private void AmbiguousCombo_SelectionChanged(object s, SelectionChangedEventArgs e)
     {

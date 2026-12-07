@@ -23,6 +23,18 @@ public class PhraseTrackerTests
     }
 
     [Fact]
+    public void BuildCorrection_keepsARepairedCapital()
+    {
+        // The word was converted and repaired to "Вітаю"; its keys still carry the Shift, so the
+        // renderer gives two capitals again. The correction must not bring them back.
+        var t = Make(new() { [(1, "ru-layout")] = "ВЫтаю" });
+        t.Record(W(1), "Вітаю", 1, new Kind.Defaulted("uk"));
+        var c = t.BuildCorrection("ru", "ru-layout");
+        Assert.NotNull(c);
+        Assert.Equal("Вытаю ", c!.NewSegment);
+    }
+
+    [Fact]
     public void BuildCorrection_reConvertsEarlierDefaultedWord()
     {
         // Word defaulted to uk; a later ru-only word disambiguates → re-render the uk word into ru.

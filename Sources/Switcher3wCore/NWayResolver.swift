@@ -15,10 +15,29 @@ public final class NWayResolver {
     private let dict: DictionaryValidating
     private let exceptions: WordExceptionList
 
+    /// The capital-correction setting (openspec/changes/correct-two-initial-capitals), off by
+    /// default. With it on, a word that only needs its layout changed (`ЗНову`, Ukrainian typed on
+    /// the Russian layout) also has a mistaken second capital lowered, which makes that conversion
+    /// a rewrite. The app sets this from the user's setting.
+    public var repairsLayoutOnlySlips = false
+
     public init(catalog: LayoutCatalog, dict: DictionaryValidating, exceptions: WordExceptionList) {
         self.catalog = catalog
         self.dict = dict
         self.exceptions = exceptions
+    }
+
+    /// What was typed is word-shaped in the language being typed AND one edit from a real word of
+    /// it: a slipped key in the user's own language, not another language on the wrong layout.
+    /// Both halves are needed. The near miss alone fires on a third of real wrong-layout words at
+    /// this length; the shape alone keeps anything pronounceable. English typed on a Cyrillic
+    /// layout is mostly letter mash and fails the shape. A language whose shape is unknown (no
+    /// vowel set) is treated as a fumble: the old, cautious answer.
+    private func looksLikeAFumbleOfThePhrase(_ core: String, lang: String) -> Bool {
+        let vowels = dict.vowels(lang)
+        guard !vowels.isEmpty else { return true }
+        return WordShape.isPlausible(core, vowels: vowels, lang: lang)
+            && TypoGuard.nearMiss(core, lang: lang, dict: dict)
     }
 
     /// One candidate: layout + its language + how the input looks in it + whether the word is valid.
@@ -342,7 +361,8 @@ public final class NWayResolver {
             // The text that will be typed, so a Shift slip is repaired here: `ВЫтаю` → `Вітаю`.
             winners.append(Winner(lang: cand.lang, layoutID: cand.layoutID,
                                   converted: SoftGates.repairingShiftSlip(cand.string, typed: current.string,
-                                                                          capsLock: capsLock)))
+                                                                          capsLock: capsLock,
+                                                                          evenIfLayoutOnly: repairsLayoutOnlySlips)))
         }
         // 0 — not wrong-layout. >1 — ambiguous (uk↔ru): reported as such so the caller can
         // apply the preferred-language / phrase-lock policy (phrase-aware-ambiguity).
@@ -392,9 +412,25 @@ public final class NWayResolver {
                 return .convert(Decision(targetLayoutID: byPhrase.layoutID, lang: byPhrase.lang,
                                          original: current.string, converted: byPhrase.converted))
             }
+            // The phrase has settled in another language than the winner's. Under four letters
+            // that settles it. At four and five the word used to be refused outright as well, which
+            // left every such word unconverted when a sentence carried on in another language
+            // (`hello` after a Ukrainian word, December 2026: 0 of 63 corpus words fixed). Simply
+            // letting them through converted two typos in 665 and switched the layout in the middle
+            // of a Ukrainian paragraph (`рукую` → `here.`). So the word converts unless it reads as
+            // a fumble of the phrase's own language: 35 of 63 fixed, 0 of 665 typos converted
+            // (measured on the Windows corpus, `Against_the_phrase_four_and_five_letters`).
             if phraseLang != nil {
-                CoreLog.write("nway: nil — too short to decide, phrase reads as another language [\(dump)]")
-                return .keep(.phraseDisagrees)
+                if coreLength < Self.undecidableBelow {
+                    CoreLog.write("nway: nil — too short to decide, phrase reads as another language [\(dump)]")
+                    return .keep(.phraseDisagrees)
+                }
+                if looksLikeAFumbleOfThePhrase(currentCore, lang: currentLang) {
+                    CoreLog.write("nway: nil — phrase reads as another language, and this is one key from a"
+                                  + " \(currentLang) word [\(dump)]")
+                    return .keep(.phraseDisagrees)
+                }
+                CoreLog.write("nway: against the phrase, but not word-shaped in \(currentLang) [\(dump)]")
             }
             // Nothing has settled the phrase yet. Under four characters there is no honest way to
             // tell a short Ukrainian word from a short English one, so hold it — unconverted, but
@@ -532,7 +568,8 @@ public final class NWayResolver {
                   WordShape.isPlausible(candCore, vowels: candVowels, lang: cand.lang) else { continue }
             plausible.append(Winner(lang: cand.lang, layoutID: cand.layoutID,
                                     converted: SoftGates.repairingShiftSlip(cand.string, typed: current.string,
-                                                                            capsLock: capsLock)))
+                                                                            capsLock: capsLock,
+                                                                          evenIfLayoutOnly: repairsLayoutOnlySlips)))
         }
 
         switch plausible.count {

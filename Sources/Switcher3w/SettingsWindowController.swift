@@ -201,6 +201,14 @@ final class SettingsWindowController {
                                     titleBold: true,
                                     control: FormUI.makeSwitch(isOn: settings.autoConvert,
                                                                target: self, action: #selector(autoConvertChanged))))
+        // Optional and off by default: the one thing the app does to text in the right layout.
+        let capitals = FormUI.makeSwitch(isOn: settings.fixTwoCapitals,
+                                         target: self, action: #selector(fixTwoCapitalsChanged))
+        capitals.isEnabled = settings.autoConvert      // it rides on auto-fix, and does nothing without it
+        fixTwoCapitalsSwitch = capitals
+        masterBox.addRow(FormUI.row(title: L10n.settingsFixTwoCapitals,
+                                    subtitle: L10n.settingsFixTwoCapitalsHint,
+                                    control: capitals))
 
         // Language for uk/ru-ambiguous words (phrase-aware-ambiguity): Ukrainian (default) /
         // Russian / do not convert. Read live — no restart needed.
@@ -425,9 +433,17 @@ final class SettingsWindowController {
         onTriggerChanged?()
     }
 
+    private weak var fixTwoCapitalsSwitch: NSSwitch?
+
+    @objc private func fixTwoCapitalsChanged(_ sender: NSSwitch) {
+        SettingsManager.shared.fixTwoCapitals = sender.state == .on
+        NWay.resolver.repairsLayoutOnlySlips = sender.state == .on
+    }
+
     @objc private func autoConvertChanged(_ sender: NSSwitch) {
         let enabled = sender.state == .on
         SettingsManager.shared.autoConvert = enabled
+        fixTwoCapitalsSwitch?.isEnabled = enabled
         onAutoConvertChanged?(enabled)
     }
 

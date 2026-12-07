@@ -328,6 +328,66 @@ permission state. `rslog(...)` is the logger; auto-convert decisions log as `aut
 
 ## Current state
 
+- **Unreleased, both ports: four- and five-letter words against the phrase** (December 2026). A
+  word under six letters whose only reading is another language was refused outright once the
+  phrase had settled in the active layout's language, so `hello` typed after a Ukrainian word
+  stayed `руддщ`: 0 of 63 corpus words of that length were fixed. Lowering the band to under four
+  letters, the obvious change, fixed 50 of 63 and **failed the paragraph gate**: `рукую` became
+  `here.` mid-paragraph and took the layout, and 2 of 665 typos converted. What shipped instead:
+  such a word converts unless it reads as a fumble of the phrase's own language, meaning
+  word-shaped there **and** one edit from a real word (`looksLikeAFumbleOfThePhrase`). 35 of 63
+  fixed, 0 of 665 typos converted, every other number unchanged. Either half alone is worse: the
+  near miss alone fixes 31, the shape alone 15. Measured by
+  `PrecisionRecallTests.Against_the_phrase_four_and_five_letters`; rerun it before touching this.
+- **Unreleased on `main`, both ports: two capitals at the start of a word** (December 2026). A
+  Windows 0.7.3 field log had one user type every greeting with Shift held a letter too long
+  (`ВІтаю`, 16 of 16). The five in the wrong layout were vetoed as camelCase and reported as "not a
+  word in any installed language". Now (#134) a word of five letters or more that starts with two
+  capitals and has no further capital passes the soft gates (`SoftGates.isShiftSlip`), and a
+  conversion lowers the second capital (`ВЫтаю!` → `Вітаю!`); `IDs`, `URLs`, `МВт` stay vetoed,
+  because `IDs` on a Russian layout is `ШВы`. The other ten were in the right layout:
+  `openspec/changes/correct-two-initial-capitals` adds an **optional setting, off by default**
+  (`fixTwoCapitals` / `FixTwoCapitals`, Auto-fix tab) that corrects those too, through
+  `CapitalCorrection` in each core. The apps ask it only where the resolver has just said
+  "a real word of this language", and the rewrite is the ordinary one with no layout switch.
+  Two things measured: **the macOS spelling service accepts `ВІтаю` and `ПРивет` as typed** (Hunspell
+  rejects them), so the rule asks the dictionary about the lowercase word and never about case; and
+  only six dictionary words of five letters or more are really written this way (`ВКонтакте`,
+  `XEmacs`…), kept in `TwoCapitalWords` and checked by `scripts/two-capital-sweep.py --check`.
+  An undone correction is remembered for the session only, not added to never-convert, which would
+  also stop that word being converted from the wrong layout. **Neither app has been built or run
+  with this**: the Windows XAML is uncompiled, and Word/Outlook (which fix capitals themselves and
+  may trip the Windows read-back) are untested.
+- **macOS — 1.7.6, not yet released** (December 2026): 1.7.5 below, plus a dictionary warm-up, from
+  checking the four Windows 0.7.3 fixes against the Mac. Three cannot occur here: the Mac never reads
+  the text back after a rewrite, so there is no verification to be fooled by a no-break space or by a
+  reader looking at the wrong element; and macOS has one current layout, read through TIS, not one per
+  thread. The fourth does, in miniature: the first lookup after the spelling service starts (as after
+  a login) took 217 ms in English against about 1 ms later, and a decision that late meets a user who
+  has typed on. `NWay.warmUpDictionaries()` asks one word per installed language when monitoring
+  starts, through the raw dictionary so a slow first answer cannot start a quarantine
+  (`dict: warmed en,ru,uk in N ms`). **1.7.5 exists only as a test build** (the hold, on the work
+  Mac); the release is 1.7.6 so that two different binaries never share a version.
+- **macOS — 1.7.5, a test build only** (December 2026,
+  `openspec/changes/hold-keys-during-rewrite`): keys typed during a rewrite are held, not left to
+  land inside it. The retype could only *notice* a key (listen-only tap) and abort, by which time the
+  key was in the document: 1 in 184 rewrites in a two-week log. Now a second, **active** tap
+  (`KeyHold.swift`), at the head of the stream on its own thread, is enabled only while a rewrite runs
+  (4 s cap) and swallows the user's keys; they are re-posted after the layout switch with
+  `kSwitcher3wReplayMarker`, which the main tap treats as real typing. Rules in the core
+  (`HeldKeys`, 10 tests): nothing is delivered while a rewrite runs, a rewrite started by a replayed
+  space pauses the drain, the hold ends only when the queue is found empty. Each replayed key press
+  waits for a main-thread acknowledgement queued behind the word-boundary handler, so a burst cannot
+  run into the next word's rewrite. A key that got past the tap before the hold means no rewrite at
+  all. `KeyHold.enabled = false` restores abort-and-restore. Tap ordering verified with
+  `scripts/hold-tap-spike.swift`. Measured with `scripts/type-during-rewrite.swift` in TextEdit, nine
+  gaps between the space and the next letter: **1.7.4 damaged 7 of 9 lines** (at 0–60 ms the first
+  backspace erased the letter just typed), **1.7.5 damaged none** — 80–250 ms converted with the
+  letter after the word, 0–60 ms left as typed, because the letter was in the document before the
+  rewrite was scheduled, about 90 ms after the space (password check + dictionary lookups). That
+  decision window, not the 50 ms rewrite, is the larger exposure on the Mac. Holding from the word
+  boundary would convert those too, at the cost of an active tap at every space: not done. Open:
+  a day of normal typing (task 3.2) before release.
 - **macOS — 1.7.4** (December 2026): no main-thread stalls on a slow app. Found while checking the
   Windows 0.7.2 hang on the Mac: the password guard, caret chip and deaf-typing check ask the frontmost
   app about its focused element on the main thread (where the event tap lives), and the 0.05 s/0.25 s
@@ -336,8 +396,7 @@ permission state. `rslog(...)` is the logger; auto-convert decisions log as `aut
   default). `main.swift` now sets 0.5 s on the system-wide element, which bounds every element
   (0.50 s in the same test) while explicit per-element timeouts still win (0.06 s). Tap disables
   (`tapDisabledByTimeout`) are now logged with `logAlways`; they were re-enabled silently, so a stall
-  left no trace. Not addressed here: keys typed during a rewrite land in the gap (1 in 184 rewrites
-  in a two-week log) — needs an active tap to hold them, proposed separately.
+  left no trace. Keys typed during a rewrite landing in the gap are 1.7.5's subject, above.
 - **macOS — 1.7.3** (November 2026, `openspec/changes/convert-words-left-behind`): words are no
   longer stranded inside a phrase correction. A field log showed `Це все, xbv z …`: Ukrainian typed on
   the English layout, the held words around `чим я` converted, `чим` and `я` left in Latin. 4 of 15

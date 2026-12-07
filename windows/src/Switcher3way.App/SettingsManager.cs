@@ -12,6 +12,13 @@ public sealed class SettingsManager
 {
     public bool Enabled { get; set; } = true;
     public bool AutoFix { get; set; } = true;
+    /// <summary>
+    /// Correct a word typed with two capitals at its start ("ВІтаю" → "Вітаю"), in the right layout
+    /// too (openspec/changes/correct-two-initial-capitals). Optional and OFF by default: it is the one
+    /// thing the app does to text that is not in the wrong layout, so the user asks for it. An
+    /// existing settings.json has no such key and reads as off.
+    /// </summary>
+    public bool FixTwoCapitals { get; set; }
     /// <summary>Language for wrong-layout words valid in more than one language: "uk" (default),
     /// "ru", or "off" (leave ambiguous words unchanged). Mirrors the macOS ambiguous-language setting.</summary>
     public string AmbiguousLang { get; set; } = "uk";
