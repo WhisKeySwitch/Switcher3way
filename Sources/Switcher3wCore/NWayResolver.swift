@@ -339,7 +339,10 @@ public final class NWayResolver {
             // episodes, which produced logs whose dump said VALID while the outcome said no
             // winner ('Привіт!', 'відгуки', 2026-07..08).
             guard cand.isValid else { continue }
-            winners.append(Winner(lang: cand.lang, layoutID: cand.layoutID, converted: cand.string))
+            // The text that will be typed, so a Shift slip is repaired here: `ВЫтаю` → `Вітаю`.
+            winners.append(Winner(lang: cand.lang, layoutID: cand.layoutID,
+                                  converted: SoftGates.repairingShiftSlip(cand.string, typed: current.string,
+                                                                          capsLock: capsLock)))
         }
         // 0 — not wrong-layout. >1 — ambiguous (uk↔ru): reported as such so the caller can
         // apply the preferred-language / phrase-lock policy (phrase-aware-ambiguity).
@@ -527,7 +530,9 @@ public final class NWayResolver {
             let candVowels = dict.vowels(cand.lang)
             guard !candVowels.isEmpty,
                   WordShape.isPlausible(candCore, vowels: candVowels, lang: cand.lang) else { continue }
-            plausible.append(Winner(lang: cand.lang, layoutID: cand.layoutID, converted: cand.string))
+            plausible.append(Winner(lang: cand.lang, layoutID: cand.layoutID,
+                                    converted: SoftGates.repairingShiftSlip(cand.string, typed: current.string,
+                                                                            capsLock: capsLock)))
         }
 
         switch plausible.count {
@@ -640,10 +645,15 @@ public final class NWayResolver {
         // from the cycle: an ⌥ tap that changed nothing on screen, and a third language that
         // could not be reached at all. A field log caught it as `RussianWin→RussianWin`.
         if let promoted {
+            // The winner's text, not the rendering: they differ only when the winner had a Shift
+            // slip repaired (`ВЫтаю` → `Вітаю`), and one tap should give what auto-fix would.
             if let idx = candidates.firstIndex(where: { $0.targetLayoutID == promoted.layoutID }) {
-                candidates.insert(candidates.remove(at: idx), at: 0)
+                candidates.remove(at: idx)
+                candidates.insert(ManualCandidate(targetLayoutID: promoted.layoutID,
+                                                  converted: promoted.converted), at: 0)
             } else if let idx = candidates.firstIndex(where: {
-                          $0.converted == promoted.converted && lang(of: $0.targetLayoutID, in: layouts) == promoted.lang
+                          $0.converted.lowercased() == promoted.converted.lowercased()
+                              && lang(of: $0.targetLayoutID, in: layouts) == promoted.lang
                       }) {
                 // The winner's layout is absent because dedup collapsed it into a same-language
                 // twin — `evaluate` keeps one layout per language and need not pick the one

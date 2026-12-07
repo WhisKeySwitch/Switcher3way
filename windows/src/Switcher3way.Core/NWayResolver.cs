@@ -216,7 +216,9 @@ public sealed class NWayResolver
             // split a single evaluation against itself; Hunspell is deterministic, so on this
             // side it is parity and one query saved.
             if (!cand.IsValid) continue;
-            winners.Add(new Winner(cand.Lang, cand.LayoutId, cand.Text));
+            // The text that will be typed, so a Shift slip is repaired here: "ВЫтаю" → "Вітаю".
+            winners.Add(new Winner(cand.Lang, cand.LayoutId,
+                                   SoftGates.RepairingShiftSlip(cand.Text, current.Text, capsLock)));
         }
 
         // 0 — not wrong-layout; 1 — convert; >1 — ambiguous (uk↔ru): caller applies the policy.
@@ -333,7 +335,8 @@ public sealed class NWayResolver
             if (candVowels.Length == 0) continue;
             var candCore = SoftGates.LetterCore(cand.Text).ToLowerInvariant();
             if (!WordShape.IsPlausible(candCore, candVowels, cand.Lang)) continue;
-            plausible.Add(new Winner(cand.Lang, cand.LayoutId, cand.Text));
+            plausible.Add(new Winner(cand.Lang, cand.LayoutId,
+                                     SoftGates.RepairingShiftSlip(cand.Text, current.Text, capsLock)));
         }
 
         switch (plausible.Count)
@@ -422,10 +425,17 @@ public sealed class NWayResolver
         if (promoteLayoutId is not null)
         {
             var idx = candidates.FindIndex(c => c.TargetLayoutId == promoteLayoutId);
-            if (idx < 0) idx = candidates.FindIndex(c => c.Converted == promoteConverted);
+            var byLayout = idx >= 0;
+            if (idx < 0)
+                idx = candidates.FindIndex(c => string.Equals(c.Converted, promoteConverted,
+                                                              StringComparison.InvariantCultureIgnoreCase));
             if (idx >= 0)
             {
-                var w = candidates[idx];
+                // The winner's text, not the rendering: they differ only when the winner had a Shift
+                // slip repaired ("ВЫтаю" → "Вітаю"), and one tap should give what auto-fix would.
+                var w = byLayout && promoteConverted is not null
+                    ? candidates[idx] with { Converted = promoteConverted }
+                    : candidates[idx];
                 candidates.RemoveAt(idx);
                 candidates.Insert(0, w);
             }

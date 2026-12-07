@@ -48,8 +48,10 @@ public static class SoftGates
     /// </summary>
     private static bool LooksLikeCodeIdentifier(string s)
     {
-        for (int i = 1; i < s.Length; i++)
-            if (char.IsUpper(s[i])) return true;
+        // An internal capital, except a Shift held one letter too long ("ВІтаю").
+        if (!IsShiftSlip(s))
+            for (int i = 1; i < s.Length; i++)
+                if (char.IsUpper(s[i])) return true;
 
         bool hasLatin = false, hasCyrillic = false;
         foreach (var ch in s)
@@ -59,6 +61,46 @@ public static class SoftGates
             else if (u >= 0x0400 && u <= 0x04FF) hasCyrillic = true;
         }
         return hasLatin && hasCyrillic;
+    }
+
+    /// <summary>
+    /// Shortest word whose two leading capitals are read as a slip. Below it the shape belongs to
+    /// plurals of abbreviations and to units: "IDs", "PCs", "URLs", "МВт". "IDs" on a Russian layout
+    /// is "ШВы", a real word.
+    /// </summary>
+    internal const int ShiftSlipFloor = 5;
+
+    /// <summary>
+    /// A word begun with Shift held one letter too long: two capitals, then lowercase only.
+    /// "ВІтаю", "THanks". This is a typing slip, not camelCase. A field log had one user write every
+    /// greeting this way, 16 of 16, and the five typed in the wrong layout were all refused as code
+    /// identifiers (December 2026).
+    /// </summary>
+    public static bool IsShiftSlip(string core)
+    {
+        if (core.Length < ShiftSlipFloor || !char.IsUpper(core[0]) || !char.IsUpper(core[1])) return false;
+        for (int i = 2; i < core.Length; i++)
+            if (char.IsUpper(core[i])) return false;
+        return true;
+    }
+
+    /// <summary>
+    /// <paramref name="converted"/> with the slip's second capital lowered: "ВІтаю!" becomes
+    /// "Вітаю!". Only for text that is being rewritten anyway. When the conversion changes no letter
+    /// ("ЗНову", a Ukrainian word typed on the Russian layout: every one of its keys gives the same
+    /// letter on both) the text comes back untouched, so that a change of layout alone does not turn
+    /// into a rewrite. Nothing is repaired under Caps Lock, where capitals mean nothing.
+    /// </summary>
+    public static string RepairingShiftSlip(string converted, string typed, bool capsLock)
+    {
+        if (capsLock || converted.ToLowerInvariant() == typed.ToLowerInvariant()) return converted;
+        int lo = 0, hi = converted.Length;
+        while (lo < hi && !char.IsLetter(converted[lo])) lo++;
+        while (hi > lo && !char.IsLetter(converted[hi - 1])) hi--;
+        if (!IsShiftSlip(converted.Substring(lo, hi - lo))) return converted;
+        var chars = converted.ToCharArray();
+        chars[lo + 1] = char.ToLowerInvariant(chars[lo + 1]);
+        return new string(chars);
     }
 
     /// <summary>The word's letter core: the string with leading/trailing non-letters trimmed.</summary>

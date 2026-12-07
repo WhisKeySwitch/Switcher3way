@@ -36,6 +36,16 @@ final class ManualPlanTests: XCTestCase {
         XCTAssertEqual(p.originalLayoutID, Fixture.en)
     }
 
+    func testTheFirstTapRepairsAShiftSlipLikeAutoFixWould() {
+        let latin = latinFor("місто", lang: "uk")
+        let slip = latin.prefix(2).uppercased() + latin.dropFirst(2)
+        guard let p = plan(slip) else { return XCTFail("expected a plan") }
+        XCTAssertEqual(p.candidates.first?.targetLayoutID, Fixture.uk)
+        XCTAssertEqual(p.candidates.first?.converted, "Місто")
+        XCTAssertEqual(p.candidates.map(\.targetLayoutID).count, Set(p.candidates.map(\.targetLayoutID)).count,
+                       "each layout once")
+    }
+
     func testConvertsEvenWhenAutoWouldDecline() {
         // "hello" is a valid English word — auto keeps it, but an explicit trigger still cycles.
         guard let p = plan("hello") else {
