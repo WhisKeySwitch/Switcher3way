@@ -74,6 +74,11 @@ screen untouched and converted a moment later, together with the first word long
 question — or, in a message where every word is short, as soon as two of them agree. A word left alone
 because it was truly the only thing you typed is always fixable with one tap of the trigger.
 
+**On Windows, a short word with no vowel does not wait.** `щт` is what `on` looks like on the
+Ukrainian layout, and nothing in Ukrainian is written that way, so it is converted at once. Real
+abbreviations are the exception: `шт`, `кг`, `пн`, `см` and the like are left as typed and wait for
+the sentence, like any other short word.
+
 Words valid in **both Ukrainian and Russian** (`там`, `добре`) — or in Bulgarian and one of them —
 get special treatment: they are converted to the **language for ambiguous words** (Settings →
 Auto-fix; Ukrainian by default). If you write Bulgarian and also have the Ukrainian layout enabled,
@@ -256,7 +261,8 @@ filter to switch between them (counts shown live), the search field to find entr
   IDEs, password managers). Password managers are marked **🔒 always off** and cannot be
   removed. Entries ending in `*` match a vendor prefix (e.g. all JetBrains apps).
 - **Never convert** — words Auto-fix must never touch: nicknames, logins, brand names. The
-  undo-learning notification adds words here.
+  undo-learning notification adds words here. A word on this list is also left alone when the
+  short words around it are converted together.
 - **Always convert** — words to convert even though no dictionary contains them.
 
 The exception lists apply to **Auto-fix**; the manual trigger always obeys you.

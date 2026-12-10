@@ -23,7 +23,7 @@ final class VowelLessHeldWordTests: XCTestCase {
     /// here; whether it is switched on is the measurement's business.
     private func settlesAlone(_ outcome: NWayResolver.Outcome, typedLang: String) -> Bool {
         guard case .held(let original, let winners) = outcome else { return false }
-        return NWayResolver.heldWordSettlesAlone(original: original, winners: winners,
+        return NWayResolver.heldWordSettlesAlone(original: original, winners: winners, typedLang: typedLang,
                                                  typedVowels: dict.vowels(typedLang), enabled: true)
     }
 
@@ -33,7 +33,7 @@ final class VowelLessHeldWordTests: XCTestCase {
         XCTAssertFalse(NWayResolver.vowelLessHeldWordEnabled)
         let o = resolver.evaluate(keys: Fixture.keysForCyrillic("щт", lang: "uk"), capsLock: false)
         guard case .held(let original, let winners) = o else { return XCTFail("expected held") }
-        XCTAssertFalse(NWayResolver.heldWordSettlesAlone(original: original, winners: winners,
+        XCTAssertFalse(NWayResolver.heldWordSettlesAlone(original: original, winners: winners, typedLang: "uk",
                                                          typedVowels: dict.vowels("uk")))
     }
 
@@ -123,7 +123,7 @@ final class VowelLessHeldWordMeasurement: XCTestCase {
                 let keys = lang == "en" ? Fixture.keys(token) : Fixture.keysForCyrillic(token, lang: lang)
                 measured += 1
                 guard case .held(let original, let winners) = resolver.evaluate(keys: keys, capsLock: false),
-                      NWayResolver.heldWordSettlesAlone(original: original, winners: winners,
+                      NWayResolver.heldWordSettlesAlone(original: original, winners: winners, typedLang: lang,
                                                         typedVowels: dict.vowels(lang), enabled: true)
                 else { continue }
                 wouldConvert.append("\(lang):\(token)→\(winners[0].converted) [\(winners[0].lang)]")
@@ -133,10 +133,10 @@ final class VowelLessHeldWordMeasurement: XCTestCase {
         // Always printed, so the number is re-read on every run. History on this port:
         //   2026-09-08  8/76 — with the same-text exclusion; 18/76 without it
         //   2026-09-09  2/76 — after the short-word allow-list removed the junk winners
-        // What remains is `см` (centimetre) reading as `cv`, which is on the English list because
-        // people do type CV. The bar for switching the rule on is zero, and tuning the list to
-        // reach it would be tuning the evidence, so the rule stays off. The Windows port measures
-        // 0/76 against Hunspell; both must be clean before the constant moves.
+        //   2026-12     0/76 expected, not yet run on a Mac — the fixture's tokens became the
+        //               production table `VowelLessAbbreviations`, which the predicate consults
+        // Zero is now true by construction and is not a reason to switch the rule on: the fixture
+        // missed `шт`, which the Windows rule then converted in the field. See the constant.
         print("vowel-less rule: \(wouldConvert.count)/\(measured) legitimate abbreviations would convert: \(wouldConvert)")
         if NWayResolver.vowelLessHeldWordEnabled {
             XCTAssertEqual(wouldConvert.count, 0,

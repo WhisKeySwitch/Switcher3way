@@ -39,13 +39,15 @@ internal static class Launch
 #if PACKAGED
             var folder = Windows.Storage.StorageFolder.GetFolderFromPathAsync(path).GetAwaiter().GetResult();
             _ = Windows.System.Launcher.LaunchFolderAsync(folder);
+            Diagnostics.Log($"open folder: {path}");
 #else
             System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(path) { UseShellExecute = true });
 #endif
         }
         catch (Exception ex)
         {
-            Diagnostics.Log($"open folder failed ({path}): {ex.Message}");
+            // Ungated: a button that does nothing leaves the user nothing else to report.
+            Diagnostics.LogAlways($"open folder failed ({path}): {ex.Message}");
         }
     }
 }

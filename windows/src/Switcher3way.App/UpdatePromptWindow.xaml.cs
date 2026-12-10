@@ -56,6 +56,20 @@ public sealed partial class UpdatePromptWindow : Window
         w.Show(420, 190);
     }
 
+    /// <summary>A message with one action and a way to decline it ("Open Microsoft Store" / "Later").</summary>
+    public static void ShowChoice(string title, string body, string actionLabel, string declineLabel, Action onAction)
+    {
+        var w = new UpdatePromptWindow();
+        w.TitleText.Text = title;
+        w.SubtitleText.Text = body;
+        w.NotesCard.Visibility = Visibility.Collapsed;
+        w.InstallButton.Content = actionLabel;
+        w.LaterButton.Content = declineLabel;
+        w.SkipButton.Visibility = Visibility.Collapsed;
+        w._onInstall = onAction;
+        w.Show(440, 210);
+    }
+
     private void Show(int width, int height)
     {
         double scale = GetScale();

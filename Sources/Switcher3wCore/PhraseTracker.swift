@@ -16,8 +16,16 @@ public final class PhraseTracker {
     /// statically, so the tracker is assertable without layouts, dictionaries, or the app.
     private let render: (_ keys: [TypedKey], _ layoutID: String) -> String?
 
-    public init(render: @escaping (_ keys: [TypedKey], _ layoutID: String) -> String?) {
+    /// Is this text a word of the language? Injected like the renderer (the app backs it with
+    /// `NWayResolver.isWord`). Asked before a rescued word is re-rendered. Without it a rescued
+    /// word is never re-rendered: the tracker cannot know the result is a word, and must not make
+    /// a non-word.
+    private let isWord: ((_ text: String, _ lang: String) -> Bool)?
+
+    public init(render: @escaping (_ keys: [TypedKey], _ layoutID: String) -> String?,
+                isWord: ((_ text: String, _ lang: String) -> Bool)? = nil) {
         self.render = render
+        self.isWord = isWord
     }
 
     public enum WordKind: Equatable {
@@ -30,6 +38,13 @@ public final class PhraseTracker {
         /// the words on both sides converted and `чим я` stranded in Latin between them (field log,
         /// 2026-11-13; 4 of 15 corrections that fortnight).
         case unrecognised(lang: String)
+        /// Converted to `lang` by the gibberish rescue: no dictionary knows the word, only its shape
+        /// fits (`Ьшскщіщае` → `Microsoft`). Like `defaulted` it does not lock the phrase, and a
+        /// correction toward another language may take it back. Unlike it, only when the result is a
+        /// word of that language. A name is a word of no dictionary in either rendering, and
+        /// re-rendering it "back" produced the keyboard mash the rescue had just removed: on Windows
+        /// `Microsoft Store була` came out as `Ьшскщіщае Store була` (field log, 8 December 2026).
+        case rescued(lang: String)
     }
 
     public struct PhraseWord {
@@ -90,17 +105,45 @@ public final class PhraseTracker {
     /// Builds the correction toward `lang` (rendered through the layout `layoutID`): the
     /// segment from the first defaulted-to-another-language word through the last recorded
     /// word. Defaulted words, and unrecognised words inside the segment, re-render their keystrokes;
-    /// neutral/locked words are reproduced verbatim. nil — nothing defaulted to another language, the phrase is locked to a
+    /// neutral/locked words are reproduced verbatim. So is a rescued word whose re-rendering is not
+    /// a word of `lang`; the segment starts at the first word that really changes.
+    /// nil — nothing to re-render, the phrase is locked to a
     /// conflicting language, a re-render failed, or the segment exceeds the length cap.
     public func correction(toLang lang: String, layoutID: String) -> Correction? {
         if let locked = lockedLang, locked != lang {
             CoreLog.write("phrase: contradictory (locked \(locked), new \(lang)) — no correction")
             return nil
         }
-        guard let first = words.firstIndex(where: {
-            if case .defaulted(let l) = $0.kind { return l != lang }
-            return false
-        }) else { return nil }
+
+        // What each word becomes: its re-rendering, or nil to reproduce it as shown.
+        var plan = [String?](repeating: nil, count: words.count)
+        var first: Int?
+        for (index, word) in words.enumerated() {
+            let starts: Bool
+            var isRescue = false
+            switch word.kind {
+            case .defaulted(let l): starts = l != lang
+            case .rescued(let l):   starts = l != lang; isRescue = true
+            default:                starts = false
+            }
+            // An unrecognised word never starts a correction; one that already spans it converts it.
+            var joins = false
+            if first != nil, case .unrecognised(let l) = word.kind { joins = l != lang }
+            guard starts || joins else { continue }
+
+            guard let rerendered = render(word.keys, layoutID) else {
+                CoreLog.write("phrase: re-render failed — no correction")
+                return nil
+            }
+            let shown = SoftGates.keepingRepair(rerendered, shown: word.shownText)
+            if isRescue, !(isWord?(shown, lang) ?? false) {
+                CoreLog.write("phrase: a rescued word stays, its other rendering is no word of \(lang)")
+                continue
+            }
+            plan[index] = shown
+            if first == nil { first = index }
+        }
+        guard let first else { return nil }
 
         var old = "", new = ""
         var corrected: [PhraseWord] = []
@@ -108,12 +151,8 @@ public final class PhraseTracker {
             var word = words[index]
             let spaces = String(repeating: " ", count: word.spacesAfter)
             old += word.shownText + spaces
-            if Self.convertsInCorrection(word.kind, toLang: lang) {
-                guard let rerendered = render(word.keys, layoutID) else {
-                    CoreLog.write("phrase: re-render failed — no correction")
-                    return nil
-                }
-                word.shownText = SoftGates.keepingRepair(rerendered, shown: word.shownText)
+            if let shown = plan[index] {
+                word.shownText = shown
                 word.kind = .defaulted(lang: lang)
             }
             new += word.shownText + spaces
@@ -124,14 +163,6 @@ public final class PhraseTracker {
             return nil
         }
         return Correction(oldSegment: old, newSegment: new, firstIndex: first, correctedWords: corrected)
-    }
-
-    /// Does a word of this kind, inside a correction segment, take the target language's text?
-    static func convertsInCorrection(_ kind: WordKind, toLang lang: String) -> Bool {
-        switch kind {
-        case .defaulted(let l), .unrecognised(let l): return l != lang
-        case .locked, .neutral:                        return false
-        }
     }
 
     /// Commits a successful correction to the memory (call from the retype success completion,

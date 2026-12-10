@@ -64,9 +64,9 @@ internal sealed class UpdateChecker
     {
         if (PackageInfo.IsPackaged)
         {
-            // Manual check in a Store build: point at the Store rather than downloading an MSI.
-            if (interactive) UpdatePromptWindow.ShowMessage(Loc.T("update.upToDate.title"),
-                "Updates for this build are delivered through the Microsoft Store.");
+            // A Store build never updates itself and never checks anywhere: the Store does both.
+            // A manual check says so and offers the app's Store page, where the answer is.
+            if (interactive) PointToStore();
             return;
         }
         if (_busy) return;
@@ -117,6 +117,30 @@ internal sealed class UpdateChecker
                 Post(() => SetBusy(false));
             }
         });
+    }
+
+    // ---- the Store build ---------------------------------------------------------------------
+
+    /// <summary>The app's page in the Store app, where a waiting update is shown and installed.</summary>
+    private static string StorePageUri => $"ms-windows-store://pdp/?ProductId={AppIds.StoreProductId}";
+
+    /// <summary>
+    /// "Check for updates" on a Store build. It used to show a fixed sentence under the title
+    /// "You're up to date", which the app had no way of knowing: a user on 0.7.3 was told that
+    /// while the Store held 0.8.0. Now it says where updates come from and offers the Store page.
+    ///
+    /// It does not ask the Store itself. Asking is possible (<c>StoreContext</c>) and was built,
+    /// then taken out: the Store listing and the privacy policy say this build makes no network
+    /// connections at all, and a request made on the app's behalf would have turned that into
+    /// "almost none". Opening the Store app is not a connection made by this app.
+    /// </summary>
+    private static void PointToStore()
+    {
+        Diagnostics.Log("update: packaged build — pointing to the Store page");
+        UpdatePromptWindow.ShowChoice(Loc.T("update.store.title"),
+            Loc.Tf("update.store.text", CurrentVersion()),
+            Loc.T("update.store.open"), Loc.T("update.later"),
+            () => Launch.Open(StorePageUri));
     }
 
     // ---- offer & install -------------------------------------------------------------------

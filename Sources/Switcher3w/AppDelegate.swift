@@ -23,9 +23,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, @preconcurrency UNUser
     private var settledLang: String?
     private static let heldRunSettles = 2
 
-    private let phraseTracker = PhraseTracker { keys, layoutID in
-        NWay.resolver.render(keys: keys, layoutID: layoutID)
-    }
+    private let phraseTracker = PhraseTracker(
+        render: { keys, layoutID in NWay.resolver.render(keys: keys, layoutID: layoutID) },
+        isWord: { text, lang in NWay.resolver.isWord(text, lang: lang) })
 
     private func forgetHeldRun() { heldLang = nil; heldRun = 0; settledLang = nil }
 
@@ -777,10 +777,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, @preconcurrency UNUser
         case .rescued(let d):
             forgetHeldRun()
             // No dictionary vouches for this word — only its shape does. Convert, but file it as
-            // defaulted rather than locked: evidence this weak must not settle what language the
-            // phrase is in, and must stay retro-correctable if the phrase proves otherwise.
+            // rescued rather than locked: evidence this weak must not settle what language the
+            // phrase is in, and must stay retro-correctable if the phrase proves otherwise. Only
+            // toward a real word, though: filed as defaulted, a rescued name was turned back into
+            // keyboard mash by the next phrase correction.
             decision = d
-            wordKind = .defaulted(lang: d.lang)
+            wordKind = .rescued(lang: d.lang)
             rslog("auto: rescue → \(d.lang) — no dictionary knows it, but only \(d.lang) fits its shape")
         case .ambiguous(let original, let winners):
             forgetHeldRun()
@@ -994,6 +996,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, @preconcurrency UNUser
         // (хз, смс, msg, pwd…), and it did not reach zero false conversions — so the switch behind
         // `heldWordSettlesAlone` is off and this branch does not run. See the constant's comment.
         if NWayResolver.heldWordSettlesAlone(original: original, winners: winners,
+                                             typedLang: currentLang,
                                              typedVowels: SystemDictionary().vowels(currentLang)) {
             rslog("auto: held word has no vowel in \(currentLang), settling → \(only.lang)")
             settleHeldRun(toLang: only.lang, layoutID: only.layoutID, gen: gen)

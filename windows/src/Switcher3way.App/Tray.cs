@@ -227,6 +227,9 @@ internal sealed class Tray : IDisposable
     /// </summary>
     internal void DiagRequestStoreReview() => _review.RateNow();
 
+    /// <summary>Diagnostics only (`diagupdate`): the manual update check, as the menu row runs it.</summary>
+    internal void DiagCheckForUpdates() => _updater.CheckManually();
+
     /// <summary>
     /// Diagnostics only (`diagcaret`): focus the Settings search box as a WinUI caret target and return
     /// that window's handle, so the probe can query it directly instead of the foreground window.

@@ -202,7 +202,12 @@ internal sealed class Engine
         Diagnostics.Configure(settings);
         _monitor = new KeyboardMonitor(settings);
         _resolver = new NWayResolver(_catalog, _dict, new SettingsAlwaysConvert(settings));
-        _phrase = new PhraseTracker((keys, layoutId) => _resolver.Render(keys, layoutId));
+        _phrase = new PhraseTracker((keys, layoutId) => _resolver.Render(keys, layoutId),
+                                    isWord: (text, lang) => _resolver.IsWord(text, lang),
+                                    // The exception list holds for every word a correction would
+                                    // re-render, held words included. It used to be asked only when a
+                                    // word converted on its own.
+                                    neverConvert: (shown, rerendered) => _settings.IsNeverConvert(shown, rerendered));
         _monitor.WordCompleted += (word, boundary) =>
         {
             // Auto-fix gates on the master toggle, not-paused, AND the auto-fix setting.
@@ -405,12 +410,11 @@ internal sealed class Engine
                 else _heldRun++;
 
                 // A held word with no vowel at all in the language it landed in ("щт" for "on") is
-                // keyboard noise there, and that would let one-word messages settle without the second
-                // held word the run waits for. Measured first against legitimate vowel-less
-                // abbreviations (хз, смс, msg, pwd…) and it did not reach zero false conversions, so
-                // the switch behind HeldWordSettlesAlone is off and this branch does not run.
+                // keyboard noise there, and that lets one-word messages settle without the second
+                // held word the run waits for. A known vowel-less abbreviation (шт, кг, пн) is not
+                // noise and waits for the phrase: HeldWordSettlesAlone answers no for it.
                 if (only is not null && !hardBoundary &&
-                    NWayResolver.HeldWordSettlesAlone(shown, defer.Winners, _dict.Vowels(cur)))
+                    NWayResolver.HeldWordSettlesAlone(shown, defer.Winners, cur, _dict.Vowels(cur)))
                 {
                     Diagnostics.Log($"  auto: \"{shown}\" has no vowel in {cur}, settling -> [{only.Lang}]");
                     SettleHeldRun(only.Lang, only.LayoutId, gen);
@@ -451,11 +455,13 @@ internal sealed class Engine
                     break;
                 }
                 // No dictionary vouches for this word — only its shape does. Convert, but file it as
-                // defaulted rather than locked: evidence this weak must not settle what language the
-                // phrase is in, and must stay retro-correctable if the phrase proves otherwise.
+                // rescued rather than locked: evidence this weak must not settle what language the
+                // phrase is in, and must stay retro-correctable if the phrase proves otherwise. Only
+                // toward a real word, though. Filed as defaulted, "Microsoft" was turned back into
+                // "Ьшскщіщае" by the next phrase correction.
                 var rescueLang = LangOf(d.TargetLayoutId);
                 Diagnostics.Log($"  auto: rescue -> [{rescueLang}] — no dictionary knows \"{d.Original}\", but only {rescueLang} fits its shape");
-                ConvertSingle(word, d, boundary, new PhraseTracker.WordKind.Defaulted(rescueLang), gen);
+                ConvertSingle(word, d, boundary, new PhraseTracker.WordKind.Rescued(rescueLang), gen);
                 break;
             }
 
@@ -616,8 +622,14 @@ internal sealed class Engine
     /// </summary>
     private void SettleHeldRun(string lang, string layoutId, int gen)
     {
+        // Null also when every held word is on the exception list: nothing is rewritten and the
+        // layout stays where it is.
         var corr = _phrase.BuildCorrection(lang, layoutId);
-        if (corr is null) return;
+        if (corr is null)
+        {
+            Diagnostics.Log("  auto: held words agree, but there is nothing to convert — left alone");
+            return;
+        }
 
         var res = ArmedRewrite(corr.OldSegment.Length, corr.NewSegment, corr.OldSegment);
         if (res is TextRewriter.Result.Ok or TextRewriter.Result.Unverified)

@@ -179,4 +179,121 @@ public class PhraseTrackerTests
         t.NoteExtraSpace();
         Assert.Equal(2, t.Words[0].SpacesAfter);
     }
+
+    // ---- a rescued word (windows-field-fixes-after-0-8-0)
+
+    private static PhraseTracker MakeChecked(Dictionary<(int, string), string> renders,
+                                             string[]? words = null, string[]? never = null) =>
+        new((keys, layoutId) => renders.TryGetValue((keys[0].KeyCode, layoutId), out var s) ? s : null,
+            isWord: (text, lang) => (words ?? Array.Empty<string>()).Contains($"{lang}:{text}"),
+            neverConvert: (shown, rerendered) => (never ?? Array.Empty<string>()).Contains(shown)
+                                                 || (never ?? Array.Empty<string>()).Contains(rerendered));
+
+    [Fact]
+    public void BuildCorrection_doesNotTurnARescuedNameBackIntoKeyboardMash()
+    {
+        // Field log, 8 December 2026: "Microsoft Store була" typed on the Ukrainian layout.
+        // "Ьшскщіщае" was rescued to "Microsoft", and the correction that "була" started wrote
+        // "Ьшскщіщае" back. No dictionary knows either form; the one on screen is the one to keep.
+        var t = MakeChecked(new() { [(1, "uk")] = "Ьшскщіщае", [(3, "uk")] = "це" }, words: new[] { "uk:це" });
+        t.Record(W(1), "Microsoft", 1, new Kind.Rescued("en"));
+        t.Record(W(2), "Store", 1, new Kind.Neutral());
+        Assert.Null(t.BuildCorrection("uk", "uk"));          // nothing else to correct: no correction at all
+
+        t.Record(W(3), "wt", 1, new Kind.Defaulted("en"));   // a held word the correction does convert
+        var c = t.BuildCorrection("uk", "uk");
+        Assert.NotNull(c);
+        Assert.Equal(2, c!.FirstIndex);                      // starts after the name, which is not touched
+        Assert.Equal("wt ", c.OldSegment);
+        Assert.Equal("це ", c.NewSegment);
+    }
+
+    [Fact]
+    public void BuildCorrection_reproducesARescuedNameInsideTheSegment()
+    {
+        var t = MakeChecked(new() { [(1, "uk")] = "це", [(2, "uk")] = "Ьшскщіщае" }, words: new[] { "uk:це" });
+        t.Record(W(1), "wt", 1, new Kind.Defaulted("en"));
+        t.Record(W(2), "Microsoft", 1, new Kind.Rescued("en"));
+        var c = t.BuildCorrection("uk", "uk");
+        Assert.Equal("wt Microsoft ", c!.OldSegment);
+        Assert.Equal("це Microsoft ", c.NewSegment);
+        Assert.IsType<Kind.Rescued>(c.CorrectedWords[1].Kind);   // still a rescue, still weak evidence
+    }
+
+    [Fact]
+    public void BuildCorrection_overturnsARescueWhenTheResultIsAWord()
+    {
+        // The shape said English; the phrase says Russian, and the Russian rendering is a real word.
+        var t = MakeChecked(new() { [(1, "ru")] = "апка" }, words: new[] { "ru:апка" });
+        t.Record(W(1), "fgrf", 1, new Kind.Rescued("en"));
+        var c = t.BuildCorrection("ru", "ru");
+        Assert.NotNull(c);
+        Assert.Equal("апка ", c!.NewSegment);
+        Assert.Equal(new Kind.Defaulted("ru"), c.CorrectedWords[0].Kind);
+    }
+
+    [Fact]
+    public void BuildCorrection_withoutAWordCheck_leavesARescuedWordAlone()
+    {
+        var t = Make(new() { [(1, "ru")] = "апка" });
+        t.Record(W(1), "fgrf", 1, new Kind.Rescued("en"));
+        Assert.Null(t.BuildCorrection("ru", "ru"));
+    }
+
+    [Fact]
+    public void ARescuedWordDoesNotLockThePhrase()
+    {
+        var t = Make(new());
+        t.Record(W(1), "Microsoft", 1, new Kind.Rescued("en"));
+        Assert.Null(t.LockedLang);
+    }
+
+    // ---- the exception list on held words
+
+    [Fact]
+    public void BuildCorrection_skipsAWordOnTheExceptionList_andConvertsTheRest()
+    {
+        // "on шт my" typed on the Ukrainian layout, with "шт" on the never-convert list.
+        var renders = new Dictionary<(int, string), string> { [(1, "en")] = "on", [(2, "en")] = "in", [(3, "en")] = "my" };
+        var t = MakeChecked(renders, never: new[] { "шт" });
+        t.Record(W(1), "щт", 1, new Kind.Defaulted("uk"));
+        t.Record(W(2), "шт", 1, new Kind.Defaulted("uk"));
+        t.Record(W(3), "ьн", 1, new Kind.Defaulted("uk"));
+        var c = t.BuildCorrection("en", "en");
+        Assert.NotNull(c);
+        Assert.Equal("щт шт ьн ", c!.OldSegment);
+        Assert.Equal("on шт my ", c.NewSegment);
+        Assert.Equal(new Kind.Defaulted("uk"), c.CorrectedWords[1].Kind);   // as it was: still not English
+    }
+
+    [Fact]
+    public void BuildCorrection_startsAfterAListedWordAtTheFront()
+    {
+        var t = MakeChecked(new() { [(1, "en")] = "in", [(2, "en")] = "my" }, never: new[] { "шт" });
+        t.Record(W(1), "шт", 1, new Kind.Defaulted("uk"));
+        t.Record(W(2), "ьн", 1, new Kind.Defaulted("uk"));
+        var c = t.BuildCorrection("en", "en");
+        Assert.Equal(1, c!.FirstIndex);
+        Assert.Equal("ьн ", c.OldSegment);
+        Assert.Equal("my ", c.NewSegment);
+    }
+
+    [Fact]
+    public void BuildCorrection_ofARunMadeOnlyOfListedWords_isNull()
+    {
+        // Nothing to rewrite, so the engine rewrites nothing and leaves the layout where it is.
+        var t = MakeChecked(new() { [(1, "en")] = "in" }, never: new[] { "шт" });
+        t.Record(W(1), "шт", 1, new Kind.Defaulted("uk"));
+        t.Record(W(1), "шт", 1, new Kind.Defaulted("uk"));
+        Assert.Null(t.BuildCorrection("en", "en"));
+    }
+
+    [Fact]
+    public void BuildCorrection_theExceptionListAlsoMatchesTheConvertedForm()
+    {
+        // The list is asked both ways, as it is for a word converted on its own.
+        var t = MakeChecked(new() { [(1, "en")] = "in" }, never: new[] { "in" });
+        t.Record(W(1), "шт", 1, new Kind.Defaulted("uk"));
+        Assert.Null(t.BuildCorrection("en", "en"));
+    }
 }

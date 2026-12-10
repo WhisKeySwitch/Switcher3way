@@ -112,7 +112,11 @@ internal static class Selection
             var focused = _uia.GetFocusedElement();
             if (focused is null) return null;
             if (focused.GetCurrentPattern(UIA_TextPatternId)
-                is not Interop.UIAutomationClient.IUIAutomationTextPattern text) return null;
+                is not Interop.UIAutomationClient.IUIAutomationTextPattern text)
+            {
+                Diagnostics.Log($"  selection: focused element {Describe(focused)} has no text pattern — unknown");
+                return null;
+            }
             var ranges = text.GetSelection();
             if (ranges is null) return null;
             for (int i = 0; i < ranges.Length; i++)
@@ -120,6 +124,7 @@ internal static class Selection
                 // Two characters is all it takes to know the range is not just a collapsed caret.
                 if (!string.IsNullOrEmpty(ranges.GetElement(i).GetText(2))) return true;
             }
+            Diagnostics.Log($"  selection: focused element {Describe(focused)} reports {ranges.Length} range(s), none with text");
             return false;
         }
         catch (Exception ex)
@@ -129,6 +134,26 @@ internal static class Selection
             Diagnostics.LogAlways("selection: UI Automation unavailable, cannot detect selections: " + ex.Message);
             return null;
         }
+    }
+
+    /// <summary>The focused element's kind, for the log: control type, class and framework. No text.</summary>
+    private static string Describe(Interop.UIAutomationClient.IUIAutomationElement el)
+    {
+        try { return $"type={el.CurrentControlType} class='{el.CurrentClassName}' framework='{el.CurrentFrameworkId}'"; }
+        catch { return "(could not be described)"; }
+    }
+
+    /// <summary>The focused element's kind, for the rewrite's diagnostics.</summary>
+    public static string DescribeFocused()
+    {
+        if (_uiaBroken) return "(UI Automation unavailable)";
+        try
+        {
+            _uia ??= new Interop.UIAutomationClient.CUIAutomation();
+            var focused = _uia.GetFocusedElement();
+            return focused is null ? "(nothing focused)" : Describe(focused);
+        }
+        catch (Exception ex) { return "(" + ex.Message + ")"; }
     }
 
     /// <summary>
