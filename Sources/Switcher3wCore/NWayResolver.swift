@@ -213,20 +213,30 @@ public final class NWayResolver {
     /// both of them `см` (centimetre) reading as `cv`, which is on the English list because people
     /// do type CV. The bar for a rule that trades precision on the shortest words the app touches
     /// is zero, and tuning the list to reach it would be tuning the evidence — so it stays off. The
-    /// Windows port measures 0/76; both must be clean before the constant moves. The measurement
-    /// stays in the suite (`VowelLessHeldWordMeasurement` prints it) so the number is re-read
-    /// whenever the dictionaries change.
+    /// Windows port measured 0/76 and switched the rule on in 0.7.0. The measurement stays in the
+    /// suite (`VowelLessHeldWordMeasurement` prints it) so the number is re-read whenever the
+    /// dictionaries change.
+    ///
+    /// **That fixture was not enough, and switching this on needs more than it reading zero.** It
+    /// did not hold `шт`, and on Windows the rule turned a user's "2 шт" into "2 in" 22 times in two
+    /// days. The fixture's tokens are now the production table `VowelLessAbbreviations`, which the
+    /// predicate consults (so `см` no longer converts either). On Windows the evidence is an
+    /// enumeration of every string the rule can convert (`VowelLessEnumerationTests`); the same
+    /// enumeration has to be run against this port's dictionary before the constant moves.
     public static let vowelLessHeldWordEnabled = false
 
     /// The vowel-less held-word rule as a predicate: a held word reading as exactly one language,
     /// whose rendering differs from what was typed (a same-text sibling-language hit is not
-    /// evidence of noise), and which has no vowel of the typed language. `enabled` defaults to the
-    /// measured switch above; tests pass `true` to exercise the predicate itself.
-    public static func heldWordSettlesAlone(original: String, winners: [Winner], typedVowels: String,
+    /// evidence of noise), which has no vowel of the typed language, and which is not a known
+    /// vowel-less abbreviation of it (`VowelLessAbbreviations`: `шт`, `кг`, `пн`). `enabled`
+    /// defaults to the switch above; tests pass `true` to exercise the predicate itself.
+    public static func heldWordSettlesAlone(original: String, winners: [Winner], typedLang: String,
+                                            typedVowels: String,
                                             enabled: Bool = vowelLessHeldWordEnabled) -> Bool {
         guard enabled, winners.count == 1 else { return false }
         let core = SoftGates.letterCore(Array(original)).lowercased()
         guard SoftGates.letterCore(Array(winners[0].converted)).lowercased() != core else { return false }
+        guard !VowelLessAbbreviations.contains(core, lang: typedLang) else { return false }
         return !WordShape.hasVowel(core, vowels: typedVowels)
     }
 
@@ -625,6 +635,18 @@ public final class NWayResolver {
     /// when nothing was converted. Used by the phrase tracker's bookkeeping.
     public func renderCurrent(keys: [TypedKey]) -> String? {
         rendered(keys, in: catalog.currentLayoutID())
+    }
+
+    /// Is this text a word of the language, as far as this resolver believes its dictionary?
+    /// Punctuation around the word is ignored, and a hit under four letters counts only for a word
+    /// people type (`ShortWords`). Used by phrase corrections before they re-render a rescued word;
+    /// an unavailable or quarantined dictionary answers no.
+    public func isWord(_ text: String, lang: String) -> Bool {
+        let core = SoftGates.letterCore(Array(text))
+        return !core.isEmpty && dict.isAvailable(lang)
+            && ShortWords.admits(core, lang: lang)
+            && Contractions.admits(core, lang: lang)
+            && dict.isValidWord(core.lowercased(), lang: lang)
     }
 
     /// Render of the typed keys in the layout with the given ID — used by phrase corrections

@@ -54,6 +54,10 @@ public static class ShortWords
     public static bool Covers(string lang) =>
         Common.ContainsKey(lang.Length <= 2 ? lang : lang.Substring(0, 2));
 
+    /// <summary>The curated list of a language, empty when it has none. For tests that enumerate it.</summary>
+    public static IReadOnlyCollection<string> Listed(string lang) =>
+        Common.TryGetValue(lang.Length <= 2 ? lang : lang.Substring(0, 2), out var list) ? list : Array.Empty<string>();
+
     private static readonly Dictionary<string, HashSet<string>> Common = new()
     {
         ["en"] = new()

@@ -111,13 +111,57 @@ In `HasSelection`, answer `null` ("unknown") instead of `false` when the focused
 
 Resolve the directory once: on a packaged build prefer the package's redirected location when that is where the files are (`ApplicationData.Current` or the existence of the `LocalCache\Roaming` folder), else `%APPDATA%`. `Diagnostics.Dir`, the path shown in Settings and "Open log folder" all read that one value. An installation that upgraded from the MSI, where `%APPDATA%\Switcher3way` already existed and is not redirected, must keep working: test both.
 
+## What applying it found
+
+Written on 10 December 2026, after the reproductions. Three of the decisions above did not survive them. The decisions are left as written, so the reasoning can be followed; this section is what was built.
+
+### Decision 2: the exception list, in the tracker
+
+Built in `PhraseTracker.BuildCorrection`, not in `SettleHeldRun`. The tracker takes a never-convert check the way it takes its renderer. A correction started by a later long word also re-renders held words, and the engine-level fix would have missed that path.
+
+### Decision 4: the reader is late, not offset
+
+The hypothesis (the caret and the slice disagree by the line break) is wrong. On a plain page every multi-line case verifies. The user's lines reproduce on a page that does work on every keystroke: the browser's accessibility tree then runs 200 to 500 ms behind the field, and the reader shows a moment of the past. `" ⏎Cnf"` is the word half typed, not the word shifted. The page's own record showed the conversion in the field while the reader showed the old text, and the repair typed the wrong-layout text back over it. The table is in `tasks.md`, 4.1.
+
+The fix follows from that. A reading is judged only when it can be believed. Three readings mean the reader has not caught up, and each is waited on for up to 1.2 s:
+
+- the same text as the photograph (nothing has moved yet);
+- a state the rewrite itself passed through (the old text partly erased, the new text partly typed);
+- anything, when the photograph did not show the word just typed (the reader was behind before the rewrite began).
+
+When the time runs out, the first and third are `Unverified`. The second is still `Mismatch`, but it is not repaired: a late reader and a rewrite that stopped half way look identical and need opposite repairs. The old code erased as many characters as it had typed, which, when they had never landed, came out of the text before the word. That is the one place where this change makes a real failure end differently: the user is told, the layout is not switched, and the text is left as the reader shows it.
+
+All of it applies only where the caret count is unusable, which is every real web page (the probe saturated at its cap in every browser run). Where the count is usable the judgment is unchanged.
+
+The fallback in Decision 4 ("answer `Unverified` when the photograph did not end in the typed word") is part of this, as the third reading. On its own it would not have been enough: in Edge the photograph was current and the reader then stood still.
+
+### Decision 5: not made
+
+In Edge, on the current Roundcube image, the selection is found in both editors. The HTML editor's focused element is the editor body (`type=50026`), not the document. The user's failure is not reproduced, and Chrome was not tested.
+
+The rule as written here is also unsafe. Windows 11 Notepad's text area is a Document (`type=50030`), so "unknown unless it is an edit control" would send the copy probe into Notepad and Word on every empty trigger press, which is the case `HasSelection` exists to prevent.
+
+What ships is the evidence for a rule: when the app decides nothing is selected, the log names the focused element and how many ranges it reported.
+
+### Decision 6: point to the Store, do not ask it
+
+The Store query was built and worked. It was then removed by the maintainer's decision. The Store listing, in eight places and four languages, and the privacy page say that the Store build makes no network connections at all. A request made on the app's behalf, even by Windows and only on a click, would have turned that into "almost none" for a small convenience.
+
+"Check for updates" on a packaged build now says that updates come from the Microsoft Store and offers to open the app's Store page. It no longer says "You're up to date", which it never knew. Nothing is queried, so there is nothing to time out and no new reference for the App Certification Kit to object to.
+
+### Decision 7: as designed
+
+The folder is created the way the app always has, and then looked for under the package's `LocalCache\Roaming`. Both layouts were observed. One consequence the proposal did not list: on a clean machine the Store build and a sideloaded test build do not share settings or a log.
+
 ## Risks / Trade-offs
 
 - **The abbreviation table is a list, so it is never finished** → the enumeration test makes every convertible string a deliberate entry; a new English short word that renders as a vowel-less Cyrillic string fails the suite until classified.
 - **`шт` held means `in` in wrong-layout English waits for the phrase** → that is what short words already do; measured by the existing paragraph simulation.
 - **Changing the verification can hide real failures** → item 4 is reproduce-first, with the "replacement landed beside the original" case re-run before and after.
 - **The Store query adds an outgoing call from a build that had none** → manual check only; say so in the privacy text if it changes what the app contacts.
-- **Hypotheses 4 and 5 may be wrong** → each task starts with a reproduction and says what to do if it does not reproduce.
+- **Hypotheses 4 and 5 may be wrong** → each task starts with a reproduction and says what to do if it does not reproduce. (Both were. See "What applying it found".)
+- **A page slower than the test page runs out the 1.2 s** → the conversion is left in place and logged `Unverified`; one of eight rewrites on the test page needed 1,122 ms. The user's keys are held for that time.
+- **A rewrite that really stops half way on a web page is reported and not repaired** → a word can be left partly typed. The old repair could take the text before it instead.
 
 ## Migration Plan
 

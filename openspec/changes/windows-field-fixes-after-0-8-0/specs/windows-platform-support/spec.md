@@ -1,46 +1,47 @@
 ## ADDED Requirements
 
-### Requirement: Verify a rewrite correctly after a line break
+### Requirement: A read-back that is behind the screen is not treated as a mismatch
 
-On Windows, the verification of a rewrite SHALL compare the text that is at the caret, in a multi-line text box as in a single-line one. A conversion that landed as intended SHALL NOT be reported as a mismatch, and SHALL NOT be put back, because the box holds a line break before the word.
+On Windows, the verification of a rewrite SHALL judge only a reading of the target's text that reflects the rewrite. Where the caret's position cannot be counted, a reading that shows the text as it was before the rewrite, or a moment of the rewrite in progress, or anything at all when the reading taken before the rewrite did not show the word just typed, SHALL be waited on for a bounded time and SHALL NOT cause the rewrite to be undone. A conversion that landed as intended SHALL NOT be put back because the target was slow to report its text.
 
-#### Scenario: A word on the second line of a web form
+#### Scenario: A form that re-renders as you type
 
-- **WHEN** the user types a wrong-layout word on a line after a line break in a multi-line text box in Chrome or Edge, and the app converts it
-- **THEN** the converted word stays, and the rewrite is logged `Ok` or `Unverified`, not `Mismatch`
+- **WHEN** the user types a wrong-layout word in a text box on a web page whose accessibility tree runs behind the field, and the app converts it
+- **THEN** the converted word stays, and the rewrite is logged `Ok` once the reader shows it, or `Unverified` if it never does
 
-#### Scenario: A real mismatch is still caught
+#### Scenario: A plain multi-line text box
 
-- **WHEN** the replacement text does not arrive, or arrives beside the original
-- **THEN** the rewrite is reported as a mismatch and the original is put back, as before
+- **WHEN** the user types a wrong-layout word on a line after a line break in a multi-line text box in Chrome or Edge
+- **THEN** the converted word stays and the rewrite is logged `Ok`
 
-### Requirement: Find a selection the focused element does not report
+#### Scenario: The replacement lands beside the original
 
-On Windows, when the manual trigger is pressed with nothing in the keystroke buffer, the system SHALL attempt to read the selection by copying unless an element that holds the caret says that nothing is selected. An answer from an element that is not an edit area SHALL be treated as unknown.
+- **WHEN** the old text is not removed and the replacement arrives next to it
+- **THEN** the rewrite is reported as a mismatch and the replacement is removed, leaving the original, as before
 
-#### Scenario: A word selected in a rich-text editor inside a page
+#### Scenario: The reader still shows the rewrite half done when the wait ends
 
-- **WHEN** the user selects a word in Roundcube's HTML editor and presses the trigger
-- **THEN** the selected word is converted
+- **WHEN** the reading taken before the rewrite was current, the caret cannot be counted, and after the bounded wait the reader still shows the old text partly erased or the new text partly typed
+- **THEN** the rewrite is reported as a mismatch and nothing further is typed or erased, because a late reader and a rewrite that stopped half way cannot be told apart and need opposite repairs
 
-#### Scenario: Nothing selected
+#### Scenario: A target whose caret can be counted
 
-- **WHEN** nothing is selected and the buffer is empty
-- **THEN** the system says there is nothing to convert, as before, and the clipboard is left as it was
+- **WHEN** the target reports the caret's position, as Notepad does
+- **THEN** the verification judges the second reading as it did before, and a replacement that landed short or wrong is repaired
 
-### Requirement: The Store build's update check asks the Store
+### Requirement: The Store build's update check points to the Store
 
-On a packaged build, "Check for updates" SHALL ask the Microsoft Store whether an update is available and SHALL tell the user the answer. The app SHALL NOT download or install an update itself.
+On a packaged build, "Check for updates" SHALL tell the user that updates are delivered by the Microsoft Store and SHALL offer to open the app's Store page. It SHALL NOT say that the app is up to date. The packaged build SHALL NOT query the Store or any network service for updates, and SHALL NOT download or install an update itself.
 
-#### Scenario: A newer version is on the Store
+#### Scenario: The user checks for updates on the Store build
 
-- **WHEN** the user chooses "Check for updates" on a packaged build older than the Store's
-- **THEN** the app says that an update is available and offers to open the Store page
+- **WHEN** the user chooses "Check for updates" on a packaged build
+- **THEN** a window says that updates come from the Microsoft Store, shows the installed version, and offers "Open Microsoft Store"
 
-#### Scenario: The Store cannot be asked
+#### Scenario: No connection is made
 
-- **WHEN** the Store query fails or times out
-- **THEN** the app says that it could not check and offers to open the Store page, and does not say the app is up to date
+- **WHEN** the user chooses "Check for updates" on a packaged build
+- **THEN** the app itself makes no network request, and the listing's statement that the Store build makes no network connections remains true
 
 ### Requirement: The log folder shown is the log folder used
 
@@ -50,3 +51,8 @@ On Windows, the log path shown in Settings and the folder opened by "Open log fo
 
 - **WHEN** the packaged build writes its log under the package's `LocalCache\Roaming` folder and the user presses "Open log folder"
 - **THEN** that folder opens, and the path shown in Settings is the same one
+
+#### Scenario: An install that had the direct-download build first
+
+- **WHEN** `%APPDATA%\Switcher3way` already existed before the packaged build first ran
+- **THEN** the log is written there, that path is shown, and that folder opens

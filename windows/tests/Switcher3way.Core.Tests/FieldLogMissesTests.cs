@@ -142,14 +142,15 @@ public class FieldLogMissesTests
     public void VowelLessHeldWord_predicate()
     {
         var on = new[] { new Winner("en", "en", "on") };
-        Assert.True(NWayResolver.HeldWordSettlesAlone("щт", on, "аеєиіїоуюя", enabled: true));
-        Assert.False(NWayResolver.HeldWordSettlesAlone("туц", new[] { new Winner("en", "en", "new") }, "аеєиіїоуюя", enabled: true), "has a vowel");
-        Assert.False(NWayResolver.HeldWordSettlesAlone("nfr", new[] { new Winner("uk", "uk", "так"), new Winner("ru", "ru", "так") }, "aeiouy", enabled: true), "ambiguous");
-        Assert.False(NWayResolver.HeldWordSettlesAlone("хз", new[] { new Winner("ru", "ru", "хз") }, "аеєиіїоуюя", enabled: true), "same text");
-        Assert.False(NWayResolver.HeldWordSettlesAlone("щт", on, "", enabled: true), "unknown vowels: cannot call it vowel-less");
-        // The default argument now says yes: the fixture measured 0/76 on Hunspell and the rule was
-        // admitted in 0.7.0. Windows only — macOS still reads 2/76 and keeps it off.
-        Assert.True(NWayResolver.HeldWordSettlesAlone("щт", on, "аеєиіїоуюя"), "admitted at 0/76");
+        Assert.True(NWayResolver.HeldWordSettlesAlone("щт", on, "uk", "аеєиіїоуюя", enabled: true));
+        Assert.False(NWayResolver.HeldWordSettlesAlone("туц", new[] { new Winner("en", "en", "new") }, "uk", "аеєиіїоуюя", enabled: true), "has a vowel");
+        Assert.False(NWayResolver.HeldWordSettlesAlone("nfr", new[] { new Winner("uk", "uk", "так"), new Winner("ru", "ru", "так") }, "en", "aeiouy", enabled: true), "ambiguous");
+        Assert.False(NWayResolver.HeldWordSettlesAlone("хз", new[] { new Winner("ru", "ru", "хз") }, "uk", "аеєиіїоуюя", enabled: true), "same text");
+        Assert.False(NWayResolver.HeldWordSettlesAlone("щт", on, "uk", "", enabled: true), "unknown vowels: cannot call it vowel-less");
+        // The default argument says yes: the rule has been on for Windows since 0.7.0. macOS keeps it off.
+        Assert.True(NWayResolver.HeldWordSettlesAlone("щт", on, "uk", "аеєиіїоуюя"), "on for Windows");
+        // A known abbreviation is not noise, whatever it reads as ("шт" is the keys of "in").
+        Assert.False(NWayResolver.HeldWordSettlesAlone("шт", new[] { new Winner("en", "en", "in") }, "uk", "аеєиіїоуюя", enabled: true), "an abbreviation");
         Assert.True(NWayResolver.VowelLessHeldWordEnabled);
     }
 }

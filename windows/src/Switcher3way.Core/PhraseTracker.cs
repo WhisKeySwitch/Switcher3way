@@ -19,8 +19,29 @@ public sealed class PhraseTracker
     /// <summary>Renders a word's keys through a layout id (backed by <c>NWayResolver.Render</c>).</summary>
     public delegate string? RenderFunc(IReadOnlyList<TypedKey> keys, string layoutId);
 
+    /// <summary>Is <paramref name="text"/> a word of <paramref name="lang"/>? Injected like the
+    /// renderer, so the tracker stays free of dictionaries (backed by <c>NWayResolver.IsWord</c>).</summary>
+    public delegate bool WordCheck(string text, string lang);
+
+    /// <summary>Has the user said never to convert between these two forms of a word? Backed by the
+    /// app's exception list.</summary>
+    public delegate bool NeverConvertCheck(string shown, string rerendered);
+
     private readonly RenderFunc _render;
-    public PhraseTracker(RenderFunc render) => _render = render;
+    private readonly WordCheck? _isWord;
+    private readonly NeverConvertCheck? _neverConvert;
+
+    /// <param name="isWord">Asked before a rescued word is re-rendered. Without it a rescued word is
+    /// never re-rendered: the tracker cannot know the result is a word, and must not make a
+    /// non-word.</param>
+    /// <param name="neverConvert">Asked before any word is re-rendered. Without it nothing is
+    /// exempt.</param>
+    public PhraseTracker(RenderFunc render, WordCheck? isWord = null, NeverConvertCheck? neverConvert = null)
+    {
+        _render = render;
+        _isWord = isWord;
+        _neverConvert = neverConvert;
+    }
 
     public abstract record WordKind
     {
@@ -44,6 +65,13 @@ public sealed class PhraseTracker
         /// <paramref name="SameText"/> marks the weaker case, a word spelled the same in both
         /// languages' layouts and valid only in the other ("дякую" on the Russian layout).</summary>
         public sealed record KeptAsTypo(string WouldBe, bool SameText = false) : WordKind;
+        /// <summary>Converted to <paramref name="Lang"/> by the gibberish rescue: no dictionary knows
+        /// the word, only its shape fits ("Ьшскщіщае" → "Microsoft"). Like <see cref="Defaulted"/>
+        /// it does not lock the phrase, and a correction toward another language may take it back.
+        /// Unlike it, only when the result is a word of that language. A name is a word of no
+        /// dictionary in either rendering, and re-rendering it "back" produced the keyboard mash the
+        /// rescue had just removed: "Microsoft Store була" came out as "Ьшскщіщае Store була".</summary>
+        public sealed record Rescued(string Lang) : WordKind;
     }
 
     /// <summary>
@@ -126,17 +154,44 @@ public sealed class PhraseTracker
     /// word, or from the first word kept as a typo that reads as <paramref name="lang"/>. Defaulted
     /// words, those kept-as-typo words, and unrecognised words inside the segment, re-render their
     /// keystrokes; neutral/locked words are reproduced verbatim.
-    /// Null when nothing is defaulted to another language, the phrase is locked to a conflicting
-    /// language, a re-render fails, or the segment exceeds the length cap.
+    ///
+    /// Two kinds of word are reproduced verbatim although they would otherwise be re-rendered: a
+    /// rescued word whose re-rendering is not a word of <paramref name="lang"/>, and a word the
+    /// user's exception list names. The segment starts at the first word that really changes, so a
+    /// phrase holding only such words has no correction.
+    ///
+    /// Null when nothing is to be re-rendered, the phrase is locked to a conflicting language, a
+    /// re-render fails, or the segment exceeds the length cap.
     /// </summary>
     public Correction? BuildCorrection(string lang, string layoutId)
     {
         if (LockedLang is string locked && locked != lang) return null;
 
+        // What each word becomes: its re-rendering, or null to reproduce it as shown.
+        var plan = new string?[_words.Count];
         var first = -1;
         for (var i = 0; i < _words.Count; i++)
-            if (_words[i].Kind is WordKind.Defaulted d && d.Lang != lang
-                || RevisitsKeptTypos && _words[i].Kind is WordKind.KeptAsTypo k && k.WouldBe == lang) { first = i; break; }
+        {
+            var w = _words[i];
+            var starts = w.Kind is WordKind.Defaulted d && d.Lang != lang
+                         || w.Kind is WordKind.Rescued r && r.Lang != lang
+                         || RevisitsKeptTypos && w.Kind is WordKind.KeptAsTypo k && k.WouldBe == lang;
+            // An unrecognised word never starts a correction; one that already spans it converts it.
+            var joins = first >= 0 && w.Kind is WordKind.Unrecognised u && u.Lang != lang;
+            if (!starts && !joins) continue;
+
+            var rerendered = _render(w.Keys, layoutId);
+            if (rerendered is null)
+            {
+                if (first >= 0 || starts) return null;
+                continue;
+            }
+            var shown = SoftGates.KeepingRepair(rerendered, w.ShownText);
+            if (w.Kind is WordKind.Rescued && !(_isWord?.Invoke(shown, lang) ?? false)) continue;
+            if (_neverConvert?.Invoke(w.ShownText, shown) == true) continue;
+            plan[i] = shown;
+            if (first < 0) first = i;
+        }
         if (first < 0) return null;
 
         var old = ""; var neo = "";
@@ -147,17 +202,8 @@ public sealed class PhraseTracker
             var spaces = new string(' ', w.SpacesAfter);
             old += w.ShownText + spaces;
 
-            var shown = w.ShownText;
-            var kind = w.Kind;
-            if (w.Kind is WordKind.Defaulted dd && dd.Lang != lang
-                || w.Kind is WordKind.Unrecognised u && u.Lang != lang
-                || RevisitsKeptTypos && w.Kind is WordKind.KeptAsTypo kt && kt.WouldBe == lang)
-            {
-                var rerendered = _render(w.Keys, layoutId);
-                if (rerendered is null) return null;
-                shown = SoftGates.KeepingRepair(rerendered, w.ShownText);
-                kind = new WordKind.Defaulted(lang);
-            }
+            var shown = plan[index] ?? w.ShownText;
+            var kind = plan[index] is null ? w.Kind : new WordKind.Defaulted(lang);
             neo += shown + spaces;
             corrected.Add(new PhraseWord { Keys = w.Keys, ShownText = shown, SpacesAfter = w.SpacesAfter, Kind = kind });
         }

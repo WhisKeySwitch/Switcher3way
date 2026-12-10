@@ -22,9 +22,39 @@ internal static class Diagnostics
     /// </summary>
     public static bool NoChip { get; set; }
 
-    public static string Dir => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Switcher3way", "Logs");
+    /// <summary>
+    /// The folder the log is really in. One value for writing, for the path shown in Settings and
+    /// for "Open log folder".
+    ///
+    /// They used to be the same expression, <c>%APPDATA%\Switcher3way\Logs</c>, and still disagreed.
+    /// On a Store install with no earlier <c>%APPDATA%\Switcher3way</c> the system puts the folder
+    /// under the package's <c>LocalCache\Roaming</c> and shows it to this process as if it were in
+    /// <c>%APPDATA%</c>. Writing worked. The path shown in Settings did not exist for anybody else,
+    /// and handing it to File Explorer raised an error. Where a direct-download install had made
+    /// the real folder first, nothing is redirected and the old path was right, so both cases are
+    /// resolved by looking: create the folder the way the app always has, then see where it landed.
+    /// </summary>
+    public static string Dir => _dir.Value;
     public static string FilePath => Path.Combine(Dir, "switcher3way.log");
+
+    private static readonly Lazy<string> _dir = new(ResolveDir);
+
+    private static string ResolveDir()
+    {
+        var asked = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+                                 "Switcher3way", "Logs");
+        try
+        {
+            if (PackageInfo.RedirectedRoaming is string roaming)
+            {
+                Directory.CreateDirectory(asked);   // lands wherever the system puts it
+                var redirected = Path.Combine(roaming, "Switcher3way", "Logs");
+                if (Directory.Exists(redirected)) return redirected;
+            }
+        }
+        catch { /* fall through: the path the app has always used */ }
+        return asked;
+    }
 
     /// <summary>
     /// Write regardless of the debug-log setting. For failures a user would otherwise never be able

@@ -6,10 +6,16 @@ using Xunit.Abstractions;
 namespace Switcher3way.Core.Tests;
 
 /// <summary>
-/// Measures the vowel-less held-word rule against legitimate vowel-less abbreviations with the REAL
-/// Hunspell dictionaries: how many of them would the rule convert? It is admitted at zero and at
-/// nothing else — it trades precision for recall on the shortest words the app touches. The macOS
-/// twin measured 8/76 on 2026-09-08 and the rule shipped switched off; this is the Windows number.
+/// The vowel-less held-word rule against legitimate vowel-less abbreviations, with the REAL
+/// Hunspell dictionaries.
+///
+/// This used to be the rule's admission test: "0 of 76 converted". It is no longer evidence of
+/// anything on its own. The fixture below is now also the production table
+/// (<see cref="VowelLessAbbreviations"/>) that the rule consults, so none of these can convert, by
+/// construction. What the test still checks is the wiring: every fixture token is in the table, and
+/// the rule run end to end through the resolver leaves each one alone. The evidence that the rule
+/// converts no real abbreviation is <c>VowelLessEnumerationTests</c>, which walks every string the
+/// rule can convert. This fixture missed <c>шт</c>; that test cannot.
 /// </summary>
 public class VowelLessHeldWordTests
 {
@@ -82,16 +88,38 @@ public class VowelLessHeldWordTests
                 if (keys is null) continue;
                 measured++;
                 if (resolver.Evaluate(keys, capsLock: false) is Outcome.Defer d &&
-                    NWayResolver.HeldWordSettlesAlone(d.Original, d.Winners, Real.Vowels(lang), enabled: true))
+                    NWayResolver.HeldWordSettlesAlone(d.Original, d.Winners, lang, Real.Vowels(lang), enabled: true))
                     wouldConvert.Add($"{lang}:{token}->{d.Winners[0].Converted} [{d.Winners[0].Lang}]");
             }
         }
         // History on this port: 8/76 on 2026-09-08, then 0/76 once the short-word allow-list removed
-        // the junk winners (смс→cvc, тг→nu, мс→vc, ср→ch, вс→dc, src→ікс, rn→кт, tl→ед). This port
-        // is clean; macOS still measures 2/76 against NSSpellChecker (см→cv), so the shared constant
-        // stays off — the rule may only be switched on when BOTH ports measure zero.
-        _out.WriteLine($"vowel-less rule: {wouldConvert.Count}/{measured} legitimate abbreviations would convert: {string.Join(", ", wouldConvert)}");
+        // the junk winners (смс→cvc, тг→nu, мс→vc, ср→ch, вс→dc, src→ікс, rn→кт, tl→ед). Since
+        // December 2026 the tokens are in the production table and zero is true by construction.
+        _out.WriteLine($"vowel-less rule: {wouldConvert.Count}/{measured} listed abbreviations would convert (zero by construction): {string.Join(", ", wouldConvert)}");
+        foreach (var (lang, tokens) in Fixture)
+            foreach (var token in tokens)
+                Assert.True(VowelLessAbbreviations.Contains(token, lang), $"{lang}:{token} is not in the production table");
         if (measured == 0) return;   // no dictionaries on this machine — nothing measured
         Assert.Empty(wouldConvert);
+    }
+
+    /// <summary>The field case: "шт" typed on its own. Held like any short word, and it stays held.
+    /// "щт", the keys of "on", is still noise and still settles.</summary>
+    [Theory]
+    [InlineData("uk")]
+    [InlineData("ru")]
+    public void An_abbreviation_typed_alone_is_held_and_noise_still_settles(string lang)
+    {
+        if (!Real.IsAvailable(lang) || !Real.IsAvailable("en")) return;
+        var catalog = new RowCatalog { Current = lang };
+        var resolver = new NWayResolver(catalog, Real, new FakeAlways());
+
+        var unit = Assert.IsType<Outcome.Defer>(resolver.Evaluate(KeysFor("шт", lang)!, capsLock: false));
+        Assert.Equal("in", Assert.Single(unit.Winners).Converted);
+        Assert.False(NWayResolver.HeldWordSettlesAlone(unit.Original, unit.Winners, lang, Real.Vowels(lang)));
+
+        var noise = Assert.IsType<Outcome.Defer>(resolver.Evaluate(KeysFor("щт", lang)!, capsLock: false));
+        Assert.Equal("on", Assert.Single(noise.Winners).Converted);
+        Assert.True(NWayResolver.HeldWordSettlesAlone(noise.Original, noise.Winners, lang, Real.Vowels(lang)));
     }
 }

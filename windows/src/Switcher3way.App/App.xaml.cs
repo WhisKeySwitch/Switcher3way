@@ -73,6 +73,20 @@ public partial class App : Application
                 Diagnostics.LogAlways("diagreviewstore: invoking the Store rating dialog…");
                 _tray.DiagRequestStoreReview();
             }
+            // "Check for updates", as the menu row runs it. On a packaged build this shows where
+            // updates come from and offers the Store page; it contacts nothing.
+            if (args2.Any(a => a.Equals("diagupdate", StringComparison.OrdinalIgnoreCase)))
+            {
+                Diagnostics.LogAlways($"diagupdate: checking for updates ({PackageInfo.DistributionChannel})…");
+                _tray.DiagCheckForUpdates();
+            }
+            // "Open log folder", as the Settings button runs it, with the folder it resolved to.
+            if (args2.Any(a => a.Equals("diaglogfolder", StringComparison.OrdinalIgnoreCase)))
+            {
+                Diagnostics.LogAlways($"diaglogfolder: the log is in {Diagnostics.Dir}" +
+                                      $" (package data folder: {PackageInfo.RedirectedRoaming ?? "none, unpackaged"}); opening it…");
+                Launch.OpenFolder(Diagnostics.Dir);
+            }
             // Which source the chip's position comes from, probed repeatedly so focus can be moved
             // between apps while it runs — the chip itself only appears after a real conversion, which
             // synthetic input cannot trigger.

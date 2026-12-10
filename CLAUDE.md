@@ -30,7 +30,7 @@ Windows terms (Win32/WinUI constraints, what the user sees), not by what macOS d
 pwsh windows/build-msi.ps1 -Version 0.4.0           # direct-download installer (WiX)
 pwsh windows/build-msix.ps1 -Version 0.4.0          # Store package → windows/dist/
 pwsh windows/build-msix.ps1 -Sideload -Sign         # a package you can actually install locally
-dotnet test windows/tests/Switcher3way.Core.Tests   # 318 tests, no app or permissions needed
+dotnet test windows/tests/Switcher3way.Core.Tests   # 352 tests, no app or permissions needed
 python windows/tools/verify-typo-guard.py           # drives the installed app, reads its own log
 ```
 
@@ -56,17 +56,29 @@ is how a whole test session once ran against the wrong binary. `windows/RELEASIN
   which is the only way to see it — per-word, deferring short words looks like a 45-point recall loss
   and is actually free.
 - **Debug log:** Settings → Advanced → Debug logging, then
-  `%APPDATA%\Switcher3way\Logs\switcher3way.log`. Diagnostics switches: `diaghint`, `diagtoast`,
+  `%APPDATA%\Switcher3way\Logs\switcher3way.log`, or, on a Store install that never had the
+  direct-download build, the same path under the package's `LocalCache\Roaming` (see the data-folder
+  bullet below; Settings shows the real one). Diagnostics switches: `diaghint`, `diagtoast`,
   `diagtoastoffer`, `diagcaret`, `diagcaretwinui`, `diagpw`, `diagrewrite`, `diagnochip`, `diagui`,
-  `diagreview`, `diagreviewstore`, `selftest`. **Every auto decision is logged, including the decision to do nothing** — leaving a word
+  `diagreview`, `diagreviewstore`, `diagupdate`, `diaglogfolder`, `selftest`. **Every auto decision is logged, including the decision to do nothing** — leaving a word
   alone is the app's most common action and moves nothing on screen, so without a reason line a guard
   that works and a guard that never ran leave identical evidence. That ambiguity has already produced
   one "it does nothing" report that turned out to be correct behaviour.
 - **A sideload package replaces the Store one.** They share the package Name and differ only in
   publisher, so `Add-AppxPackage` removes the Store entry rather than installing alongside. To test
   without disturbing an installed Store build, give the test package a distinct `Identity/Name` **and
-  its own activator CLSID** (two packages cannot register the same COM class). User data is untouched
-  either way — `%APPDATA%\Switcher3way` is shared and not redirected to `LocalCache`.
+  its own activator CLSID** (two packages cannot register the same COM class).
+- **Where the data folder is depends on what was installed first** (measured 10 December 2026, test
+  package 0.8.0.1). If `%APPDATA%\Switcher3way` already exists, because the direct-download build or
+  an unpackaged run made it, a packaged build reads and writes that real folder and nothing appears
+  under the package. If it does not exist, the first write creates
+  `%LOCALAPPDATA%\Packages\<package family>\LocalCache\Roaming\Switcher3way` instead, and the process
+  sees it as if it were in `%APPDATA%`. Nothing else does: File Explorer, a script and the other
+  flavour of the app all look in the real `%APPDATA%` and find nothing. So on a clean machine the
+  Store build and a sideloaded test build do **not** share settings or a log, and a user's "the log
+  folder does not exist" is true from where they stand. `Diagnostics.Dir` resolves the real location
+  by looking; a script that reads the log must do the same. The development machine has the real
+  folder, which is why this went unseen: it was "verified" there and the comment said so.
 - **Notifications differ between flavours** and this cost two certification failures — see
   `Toast.cs` and the `windows.comServer` / `windows.toastNotificationActivation` extensions in
   `Package.appxmanifest`. Test notifications on a *packaged* build only.
@@ -80,6 +92,13 @@ is how a whole test session once ran against the wrong binary. `windows/RELEASIN
   (Chromium before its accessibility tree exists) and counts as applied. The erase runs at about 15 ms
   per character because that is what the receiving application needs: batching and shorter accurate
   pauses were both measured and both lost events. See the archived `verify-the-old-text-is-gone`.
+  **The reader can be behind the screen** (0.8.1): a browser's accessibility tree runs 200 to 500 ms
+  late on a page that does work per keystroke, and the read-back then shows the word half typed or
+  the rewrite half done. That was being called a mismatch and "repaired", which typed the
+  wrong-layout text back over a correct conversion. Where the caret cannot be counted (every real web
+  page) the verification now waits up to 1.2 s for a reading it can believe and never repairs on one
+  that does not reflect the rewrite. **A browser test of the rewrite needs a page that re-renders on
+  input, as well as a plain one**: the plain page passes on every build.
 - Injected input is deliberately *accepted* (only the app's own `dwExtraInfo`-tagged events are
   ignored), so Remote Desktop and remappers work — and so trigger behaviour can be driven end to end
   by a script.
@@ -506,7 +525,43 @@ permission state. `rslog(...)` is the logger; auto-convert decisions log as `aut
   releases (`switcher3way-releases`), modernized UI (toolbar-tab
   Settings, onboarding checklist, status-first menu with Pause), stable signing, abort-safe
   retype with phrase-aware ambiguity resolution.
-- **Windows — 0.8.0 in certification** (submitted 7 December 2026; the Store is on 0.7.3). The first Windows
+- **Windows — 0.8.1 built, not submitted** (10 December 2026,
+  `openspec/changes/windows-field-fixes-after-0-8-0`). Six defects from one user's mail thread of 8
+  and 9 December, with logs from two machines; five fixed, one not reproduced.
+  **`шт` was being converted to `in`,** with the layout: 22 of the vowel-less rule's 27 firings in
+  his logs. The rule had been admitted on a fixture of 76 abbreviations reading 0, and the fixture
+  did not hold `шт`. The fixture's tokens are now a production table (`VowelLessAbbreviations`, both
+  cores, `scripts/vowel-less-tables.py --check`) that the rule consults, with `шт`, `гл`, `фт`
+  added. "0 of 76" is now true by construction and proves nothing. The evidence is
+  `VowelLessEnumerationTests`: the strings the rule can convert are a closed set, 117 per Cyrillic
+  layout, and each is classified there as an abbreviation or as noise. **A fixture of examples
+  cannot admit a rule; an enumeration of what the rule can touch can.**
+  **The exception list was not asked when held words settled;** it is now asked for every word a
+  phrase correction would re-render (`PhraseTracker` takes the check like its renderer).
+  **A rescued name was un-rescued:** `Microsoft`, filed as defaulted, was re-rendered to `Ьшскщіщае`
+  by the next phrase correction. Reproduced on the Store 0.8.0 (`Microsoft 365 dthcsz` gives
+  `Ьшскщіщае 365 версія`). A rescued word is now its own kind and is re-rendered only into a real
+  word (`WordKind.Rescued`, `NWayResolver.IsWord`); the Swift core carries the same and is still to
+  be run on the Mac. Typed literally, `Microsoft Store була` ends `Microsoft Store ,ekf` on every
+  build: the rescue moves the layout, `Store` locks the phrase English, and `,ekf` is three letters.
+  That is open and is not this defect.
+  **The multi-line mismatch was a lagging reader,** not a line break: see the rewrite bullet above.
+  Before, 5 of 6 rewrites on the heavy test page were undone; after, 0 of 8, and the two real
+  failures (replacement beside the original, replacement never arriving) are still mismatches. The
+  second of those is now reported and **not repaired**, because the old repair erased text that had
+  never landed out of the line before it.
+  **"Check for updates" on the Store build** said "You're up to date" without knowing. It now says
+  updates come from the Store and offers the Store page. Asking the Store was built and removed:
+  the listing and `docs/privacy.html` promise the Store build makes no network connections.
+  **"Open log folder"** opened a path that does not exist on a clean Store install; see the
+  data-folder bullet in the Windows section.
+  Not fixed: the trigger ignoring a mouse selection in his Roundcube. On a current Roundcube in Edge
+  the selection is found in both editors; the app now logs which element said nothing was selected.
+  Built 2026-12-10: 352 tests, store and sideload packages read back as 0.8.1.0, 8 Notepad and 10
+  browser cases on the sideload package. Not done: the App Certification Kit (needs elevation),
+  Gmail by hand, the Mac.
+- **Windows — 0.8.0 on the Store** (submitted 7 December 2026; the development machine held a
+  Store-signed 0.8.0.0 by 10 December). The first Windows
   build of the three "unreleased, both ports" entries above: the two-capitals conversion and its
   optional correction (`FixTwoCapitals`, off by default, the reason for the minor version), four- and
   five-letter words against the phrase, and the uk/ru sibling-letter rule. It also carries the

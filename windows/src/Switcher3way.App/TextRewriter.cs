@@ -1,3 +1,5 @@
+using Switcher3way.Core;
+
 namespace Switcher3way.App;
 
 /// <summary>
@@ -109,6 +111,9 @@ internal static class TextRewriter
         // before the caret looking perfect, with the stale copy sitting just past it.
         int tailBefore = original is null ? -1
                        : Selection.CharsAfterCaret(original.Length + replacement.Length + CountSlack);
+        if (original is not null)
+            Diagnostics.Log($"  rewrite: reader {Selection.DescribeFocused()}; before the rewrite it shows {Show(before)}, " +
+                            $"caret {countBefore}, trailing {tailBefore}; replacing {Show(original)} with {Show(replacement)}");
 
         int requested = 0, injected = 0;
         int erased = 0, typed = 0;
@@ -330,6 +335,36 @@ internal static class TextRewriter
     /// establishes rather than assumes. A mismatch is retried once — the target may simply not have
     /// finished rendering — and then repaired back towards the original, because leaving mangled text in
     /// place is what let one bad rewrite become the input to the next.
+    ///
+    /// <b>The reader can be behind the screen, and a reader showing the past is not evidence.</b> A
+    /// browser builds its accessibility tree on the page's own thread, after the page has handled the
+    /// key. On a page that does real work per keystroke (a form that re-renders as you type) the tree
+    /// runs hundreds of milliseconds late. A field log from a multi-line box in Chrome had three
+    /// conversions in a row called mismatches and put back; reproduced on a test page that rebuilds
+    /// 200 elements per key, the page's own record showed "фото. " in the field while the reader
+    /// still showed "f ajnj" and then " фото.", and the repair then typed "ajnj/ " back over a correct
+    /// conversion (5 of 6 rewrites, Chrome and Edge). On a light page the same box verified 5 of 5.
+    ///
+    /// So a reading is judged only when it can be believed. Three readings mean "the reader has not
+    /// caught up", and each is waited on, up to <see cref="VerifyBudgetMs"/>:
+    /// <list type="bullet">
+    /// <item>the same text as the photograph taken before the rewrite (nothing has moved yet);</item>
+    /// <item>a state this rewrite itself passed through: the old text partly erased, or the new text
+    /// partly typed;</item>
+    /// <item>anything at all, when the photograph did not show the word the user had just typed: the
+    /// reader was already behind before the rewrite began.</item>
+    /// </list>
+    /// When the time runs out, the first and the last are <see cref="Result.Unverified"/>: nothing was
+    /// learned, and "repairing" on no evidence is what undid the correct conversions. The middle one
+    /// is still a <see cref="Result.Mismatch"/>, because the rewrite may really have stopped half way,
+    /// but it is not repaired. There are two explanations and they need opposite repairs: if the
+    /// reader is late, the whole replacement is on screen and erasing the part the reader shows
+    /// would mangle it; if the reader is right, erasing the whole replacement would eat the text
+    /// before the word. The old code did the second, whichever was true.
+    ///
+    /// All of this applies only where the caret's position cannot be counted, which is every real web
+    /// page. Where it can (Notepad, a short document) the count is a second, live witness, and the
+    /// judgment is exactly what it was.
     /// </summary>
     private static Result Verify(string replacement, string? original, string? before, int countBefore, int tailBefore, int erased, int typed)
     {
@@ -343,9 +378,14 @@ internal static class TextRewriter
         if (before is not null && original is not null && before.EndsWith(original, StringComparison.Ordinal))
             wanted = before[..(before.Length - original.Length)] + replacement;
 
-        for (int attempt = 0; attempt < 2; attempt++)
+        // What preceded the old text in the photograph, when the photograph showed the old text.
+        string? prefix = wanted is null ? null : before![..(before!.Length - original!.Length)];
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+
+        for (int attempt = 0; ; attempt++)
         {
-            if (attempt > 0) Thread.Sleep(60);          // give the target a moment to catch up
+            if (attempt == 1) Thread.Sleep(60);         // give the target a moment to catch up
+            else if (attempt > 1) Thread.Sleep(100);    // waiting for a reader that is behind
             var landed = ReadBack((wanted ?? replacement).Length);
             if (landed is null)
             {
@@ -374,25 +414,58 @@ internal static class TextRewriter
             int tailAfter = tailBefore >= 0 ? Selection.CharsAfterCaret(cap) : -1;
             bool tailUsable = tailBefore >= 0 && tailBefore < cap && tailAfter >= 0 && tailAfter < cap;
             bool tailOk = !tailUsable || tailAfter <= tailBefore;
+            Diagnostics.Log($"  rewrite: read {attempt + 1} shows {Show(landed)}, caret {countAfter}, trailing {tailAfter}" +
+                            $" (wanted {Show(wanted ?? replacement)}{(wanted is null ? ", no photograph of the old text" : "")}, caret {expected})");
 
-            if (textOk && (!countUsable || countAfter == expected) && tailOk) return Result.Ok;
+            if (textOk && (!countUsable || countAfter == expected) && tailOk)
+            {
+                if (attempt > 1) Diagnostics.Log($"  rewrite: the reader caught up after {clock.ElapsedMilliseconds} ms");
+                return Result.Ok;
+            }
             if (attempt == 0) continue;
+
+            // Is this reading the present, or the past? See the summary. `unchanged`: the reader shows
+            // what it showed before the rewrite. `passing`: it shows a moment of this rewrite. `behind`:
+            // it did not show the typed word even before the rewrite. None of the three is believed
+            // while there is time left, and only where no caret count vouches for the reader.
+            bool hadTyped = before is not null && original is { Length: > 0 };
+            bool unchanged = hadTyped && ReadBackJudge.SameTail(before!, landed) && (!countUsable || countAfter == countBefore);
+            bool passing = !countUsable && prefix is not null && ReadBackJudge.IsPassing(landed, prefix, original!, replacement);
+            bool behind = !countUsable && wanted is null && hadTyped;
+            if (!countUsable && (unchanged || passing || behind) && clock.ElapsedMilliseconds < VerifyBudgetMs)
+                continue;
+
+            // Out of time, and the reader still shows the rewrite half done. Reported, not repaired:
+            // see the summary for why no repair is safe here.
+            if (passing)
+            {
+                Diagnostics.LogAlways($"  rewrite: MISMATCH — after {clock.ElapsedMilliseconds} ms the reader still shows the rewrite half done, " +
+                                      $"{Show(landed)} for {Show(wanted ?? replacement)}; not repairing, " +
+                                      "because a reader this far behind cannot say what is on screen");
+                return Result.Mismatch;
+            }
 
             // A reader that is not looking at the caret is not evidence of anything. Seen in a field log
             // from a webmail compose page: the focused element was the whole document, and the "text
             // before the caret" was the form's header labels — the same string before every rewrite and
             // after it, whatever had been typed. All 20 rewrites there were called mismatches and
-            // "repaired". If the photograph never showed the word the user had just typed, and erasing it
-            // and typing another changed nothing the reader can see, this target cannot be read back.
-            if (wanted is null && before is not null && original is not null && original.Length > 0
-                && (!countUsable || countAfter == countBefore))
+            // "repaired". If erasing the typed word and typing another changed nothing the reader can
+            // see, this target cannot be read back. That holds whether or not the photograph showed the
+            // word: a reader frozen at a true photograph is as blind to the rewrite as one that never
+            // looked. (Where the caret can be counted and has not moved either, a photograph that did
+            // show the word is believed, and this is a mismatch as before.)
+            if (unchanged && (wanted is null || !countUsable))
             {
-                int n = Math.Min(before.Length, landed.Length);
-                if (n > 0 && string.CompareOrdinal(before, before.Length - n, landed, landed.Length - n, n) == 0)
-                {
-                    Diagnostics.LogAlways($"  rewrite: unverified — the read-back shows \"{landed.Replace("\r", "").Replace("\n", "\\n")}\" before and after, not what was typed");
-                    return Result.Unverified;
-                }
+                Diagnostics.LogAlways($"  rewrite: unverified — the read-back shows {Show(landed)} before and after, not what was typed");
+                return Result.Unverified;
+            }
+            // The reader was behind the keyboard before the rewrite began and has still not shown the
+            // new text. What it shows is some earlier moment; it says nothing about what landed.
+            if (behind)
+            {
+                Diagnostics.LogAlways($"  rewrite: unverified — the reader was behind before the rewrite and shows {Show(landed)} " +
+                                      $"after {clock.ElapsedMilliseconds} ms, not {Show(replacement)}");
+                return Result.Unverified;
             }
 
             // Distinguish the two failures, because they need opposite repairs. If the old text is still
@@ -420,8 +493,18 @@ internal static class TextRewriter
             else Repair(original, present);
             return Result.Mismatch;
         }
-        return Result.Ok;
     }
+
+    /// <summary>
+    /// How long a reader that has not caught up is waited for. The lag measured on the test page was
+    /// 200 to 500 ms; the user's keys are held back for the length of a rewrite, so this is also how
+    /// long a typist can be made to wait, and only when the first two readings were not believed.
+    /// </summary>
+    private const int VerifyBudgetMs = 1200;
+
+    /// <summary>Text for the log, with line breaks made visible. Debug logging only.</summary>
+    private static string Show(string? text) =>
+        text is null ? "(unreadable)" : "\"" + text.Replace("\r", "\\r").Replace("\n", "\\n") + "\"";
 
     /// <summary>
     /// Delete just what this rewrite typed, putting nothing back. For the case where the replacement landed

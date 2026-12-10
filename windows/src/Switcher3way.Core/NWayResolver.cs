@@ -56,35 +56,44 @@ public sealed class NWayResolver
 
     /// <summary>
     /// Whether a lone held word may settle on the strength of having no vowel in the language it was
-    /// typed in (<c>щт</c> for "on"). <b>ON for Windows since 0.7.0</b>, on the measurement the rule
-    /// was always gated behind: <c>VowelLessHeldWordTests</c> re-measures it against the vowel-less
-    /// abbreviation fixture with the real Hunspell dictionaries on every test run, and it reads
-    /// <b>0 of 76</b>. It was 8/76 when the rule was written; the short-word allow-list removed the
-    /// rest, because most of them were junk winners rather than genuine ambiguity.
+    /// typed in (<c>щт</c> for "on"). <b>ON for Windows since 0.7.0.</b>
+    ///
+    /// It was admitted on a fixture of 76 legitimate vowel-less abbreviations reading 0 converted,
+    /// and that number was not the evidence it looked like: the fixture did not hold <c>шт</c>, and
+    /// in one user's two days of logs the rule fired 27 times, 22 of them turning "2 шт" into
+    /// "2 in" with the layout (0.8.0). The fixture's tokens are now a production table,
+    /// <see cref="VowelLessAbbreviations"/>, which the predicate below consults, so "0 of 76" is true
+    /// by construction and proves nothing. The evidence is <c>VowelLessEnumerationTests</c>: the
+    /// strings this rule can convert are a closed set (117 per Cyrillic layout, each a listed English
+    /// short word's keys), and every one is classified there as an abbreviation or as noise. A new
+    /// string fails that test until someone decides which it is.
     ///
     /// <b>This deliberately diverges from macOS, which keeps it off.</b> The change that introduced
-    /// the rule set the bar at zero *on both* ports, and `NSSpellChecker` still measures 2/76
-    /// (<c>смс</c>, <c>мс</c>). The divergence is accepted rather than overlooked: the rule is
+    /// the rule set the bar at zero *on both* ports, and `NSSpellChecker` measured 2/76 on the old
+    /// fixture (<c>см</c> reading as <c>cv</c>). The divergence is accepted rather than overlooked: the rule is
     /// identical on both sides and only the dictionary behind it differs, so holding Windows at a
     /// precision cost it does not have would be punishing Windows users for a macOS dictionary
     /// weakness. The ports already differ in what they can validate — Bulgarian exists only here —
-    /// and this constant is per-platform by construction for that reason. Flip macOS the day its
-    /// fixture reads zero, and delete this paragraph when it does.
+    /// and this constant is per-platform by construction for that reason. Switching macOS on needs
+    /// the same enumeration run against its own dictionary first.
     /// </summary>
     public const bool VowelLessHeldWordEnabled = true;
 
     /// <summary>
     /// The vowel-less held-word rule as a predicate: a held word reading as exactly one language,
     /// whose rendering differs from what was typed (a same-text sibling-language hit is not evidence
-    /// of noise), and which has no vowel of the typed language. <paramref name="enabled"/> defaults
-    /// to the measured switch above; tests pass true to exercise the predicate itself.
+    /// of noise), which has no vowel of the typed language, and which is not a known vowel-less
+    /// abbreviation of it (<see cref="VowelLessAbbreviations"/>: <c>шт</c>, <c>кг</c>, <c>пн</c>).
+    /// <paramref name="enabled"/> defaults to the switch above; tests pass true to exercise the
+    /// predicate itself.
     /// </summary>
-    public static bool HeldWordSettlesAlone(string original, IReadOnlyList<Winner> winners,
+    public static bool HeldWordSettlesAlone(string original, IReadOnlyList<Winner> winners, string typedLang,
                                             string typedVowels, bool enabled = VowelLessHeldWordEnabled)
     {
         if (!enabled || winners.Count != 1) return false;
         var core = SoftGates.LetterCore(original).ToLowerInvariant();
         if (SoftGates.LetterCore(winners[0].Converted).ToLowerInvariant() == core) return false;
+        if (VowelLessAbbreviations.Contains(core, typedLang)) return false;
         return !WordShape.HasVowel(core, typedVowels);
     }
 
@@ -414,6 +423,20 @@ public sealed class NWayResolver
     {
         var current = _layouts.InstalledLayouts().FirstOrDefault(l => l.Id == _layouts.CurrentLayoutId());
         return current is null ? null : _layouts.Render(keys, current);
+    }
+
+    /// <summary>
+    /// Is this text a word of the language, as far as this resolver believes its dictionary?
+    /// Punctuation around the word is ignored, and a hit under four letters counts only for a word
+    /// people type (<see cref="ShortWords"/>). Used by phrase corrections before they re-render a
+    /// rescued word; an unavailable dictionary answers no.
+    /// </summary>
+    public bool IsWord(string text, string lang)
+    {
+        var core = SoftGates.LetterCore(text);
+        return core.Length > 0 && _dict.IsAvailable(lang)
+               && ShortWords.Admits(core, lang)
+               && _dict.IsValidWord(core.ToLowerInvariant(), lang);
     }
 
     /// <summary>How the keys look in the layout with <paramref name="layoutId"/> — used by phrase
