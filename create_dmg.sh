@@ -1,6 +1,30 @@
 #!/bin/bash
 set -e
 
+# This script takes no arguments, and every run of it rebuilds, signs and notarizes. So anything
+# on the command line is a mistake, and the place to say so is here, before anything is touched:
+# `./create_dmg.sh --help` once started a full rebuild beside a published image.
+usage() {
+    cat <<'USAGE'
+Usage: bash create_dmg.sh        (no arguments)
+
+Rebuilds the app from source, signs it, notarizes and staples it, and writes
+Switcher3way-<version>.dmg plus the checksum into version.json. There is no dry run.
+
+Environment:
+  SKIP_NOTARIZE=1      local test image: no Developer ID signing, notarization or stapling
+  ALLOW_NO_TEAM_ID=1   allow an image with no Team ID (throwaway local images only)
+  DEVELOPER_ID_APP, NOTARIZE_PROFILE, TEAM_ID
+                       override signing/developer-id.conf
+USAGE
+}
+case "${1:-}" in
+    "") ;;
+    -h|--help) usage; exit 0 ;;
+    *) echo "ERROR: create_dmg.sh takes no arguments (got: $*). Nothing was built." >&2
+       usage >&2; exit 2 ;;
+esac
+
 APP_NAME="Switcher3way"
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 # Единый источник версии — version.json в корне репозитория.

@@ -238,7 +238,7 @@ legible side by side.
   the Windows port, which shares this algorithm.
 - **`PhraseTracker.swift`** — phrase memory and retro-corrections; takes a renderer closure.
 
-`Tests/Switcher3wCoreTests/` covers it (143 cases, `swift test`): soft gates, evaluate outcomes,
+`Tests/Switcher3wCoreTests/` covers it (207 cases, `swift test`): soft gates, evaluate outcomes,
 manual plan, phrase tracking, the typo guard, and a **dictionary-quality** test measuring the real
 NSSpellChecker against `WordFixture.swift`. Everything except that last file is Foundation-only and
 guarded with `#if canImport(AppKit)`, so the decision core can be built — and its logic exercised —
@@ -344,13 +344,22 @@ permission state. `rslog(...)` is the logger; auto-convert decisions log as `aut
   number in the task records with what it measured, and writes `.claude/state/verified-<sha>`.
   It exists because "357 passed" was once written into a task before the run, which failed, and
   because Windows `Engine.cs` was merged uncompiled.
-- **Guards live in `.claude/`** (`settings.json`, `hooks/`, `agents/`; only `.claude/state/` and
-  `settings.local.json` are git-ignored). The hooks call `python3`, which the Windows machine may
-  not have under that name; a hook that cannot start is reported and does not block, so check
-  there before relying on them. Running `create_dmg.sh` asks first (it has no `--help`: any invocation rebuilds and notarizes);
-  `gh pr merge` asks when no verification is recorded for the commit; ticking a task in an
-  OpenSpec `tasks.md` is refused while a decision core has changes newer than its last full,
-  passing test run. The task guard covers the two cores only, not either app.
+- **Guards live in `.claude/`** (`settings.json`, `hooks/`, `agents/`; `.claude/state/`,
+  `settings.local.json` and `worktrees/` are git-ignored). Running `create_dmg.sh` asks first:
+  every run rebuilds and notarizes, and the script itself now stops on any argument (`--help`
+  prints usage and builds nothing). `gh pr merge` asks when no verification is recorded for the
+  pull request's head commit as GitHub holds it. Ticking a task in an OpenSpec `tasks.md` is
+  refused while a decision core has changes newer than its last full, passing test run; the task
+  guard covers the two cores only, not either app. **"Full" means the total is in the output**:
+  the stamp needs `Test Suite 'All tests' passed` and the count under it, so `swift test | head`
+  or a `grep -c` over the output leaves none, and `| tail -30` does. The first version stamped a
+  six-test sub-suite as the whole suite.
+  **Every hook fails open, so each leaves a trace**: `.claude/state/ran-<hook>` is rewritten
+  whenever it starts, and `.claude/state/hooks.log` holds each decision and each exception. A
+  missing `ran-` file means the hook never started (on Windows, usually no `python3` under that
+  name). `python3 .claude/hooks/test_hooks.py` runs their 24 tests. The guards read ordinary
+  commands and catch a slip; a tick made with `sed`, or a hand-written `verified-` file, gets
+  past them, and `merge-verifier` is the check that counts.
 - Module/target name is `RuSwitcher`; product is `Switcher3way`. Keep separate.
 - Every rebuild re-signs with the same stable cert → permissions persist. If they suddenly reset,
   the keychain identity is missing — re-import per `signing/README.md`.
