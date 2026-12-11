@@ -387,9 +387,10 @@ permission state. `rslog(...)` is the logger; auto-convert decisions log as `aut
   nothing (5 of 17 triggers). Same-text steps now follow the ones that change the screen
   (`NWayResolver.visibleChangesFirst`, keystroke and selection paths), unless the evidence points at
   them. They are moved, never dropped. Windows needs neither: it logs the word and de-duplicates
-  the cycle by text. Not in the 1.7.9 image; not yet run in the installed app.
+  the cycle by text. In the 1.7.10 image; not yet run in the installed app.
 
-- **macOS — 1.7.9 is the next release** (December 2026): one build carrying everything since
+- **macOS — 1.7.10 is the next release** (December 2026; 1.7.9 was built twice as a candidate
+  and never published, so its number is not reused): one build carrying everything since
   1.7.4, namely the key hold, the dictionary warm-up and the redrawn installer window (the 1.7.5 and
   1.7.6 entries below), the two-capitals fix and its optional setting, the four- and five-letter
   rule against the phrase, and the uk/ru sibling-letter rule. 1.7.5 to 1.7.8 were test builds or an
