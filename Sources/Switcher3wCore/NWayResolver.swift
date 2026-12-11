@@ -535,6 +535,10 @@ public final class NWayResolver {
         let winner = trusted[0]
         if sameText {
             CoreLog.write("nway: same text\(phraseCorroborates ? ", phrase agrees" : ""), layout only → \(winner.lang) [\(dump)]")
+        } else {
+            // The ordinary conversion used to be the one outcome with no line of its own: a field
+            // log held two questionable conversions to Russian and not the word of either.
+            CoreLog.write("nway: win → \(winner.lang) [\(dump)]")
         }
         return .convert(Decision(targetLayoutID: winner.layoutID, lang: winner.lang,
                                  original: current.string, converted: winner.converted))
@@ -689,7 +693,8 @@ public final class NWayResolver {
         // already on screen, where there was no surviving candidate to carry the other layout.
         // Keying on the language means same-language duplicates (two Russian variants) still
         // collapse, while uk/ru stay separate steps. Such a step changes the layout without
-        // changing a visible character; that is the price of being able to reach it at all.
+        // changing a visible character. It stays in the cycle so the sibling can be reached, but
+        // behind the steps that change the screen (see the partition below).
         let currentLang = String(currentLayout.lang.prefix(2))
         let ordered = rotate(layouts, startingAfter: currentID)
         var candidates: [ManualCandidate] = []
@@ -702,6 +707,7 @@ public final class NWayResolver {
             candidates.append(ManualCandidate(targetLayoutID: layout.id, converted: rendered))
         }
         guard !candidates.isEmpty else { return nil }
+        candidates = Self.visibleChangesFirst(candidates, onScreen: original) { $0.converted }
 
         // The dictionary winner (from the same punctuation-aware evaluation the auto path uses)
         // goes first, so one tap gives the "correct" layout in the typical case. Under uk/ru
@@ -752,6 +758,16 @@ public final class NWayResolver {
         CoreLog.write("manual: \(candidates.count) candidate(s): " +
                       candidates.map { "\($0.targetLayoutID.components(separatedBy: ".").last ?? "?")" }.joined(separator: "→"))
         return (original, currentID, candidates)
+    }
+
+    /// Cycle steps that change the text on screen, then the ones that only change the layout,
+    /// each group in the order given. With the Ukrainian layout active and Russian next in the
+    /// input-source order, `п1` used to offer Russian first: the same two characters, so the tap
+    /// showed nothing and a second always followed (5 of 17 triggers in a three-day field log).
+    /// Run before promotion, so a same-text step the evidence points at still leads.
+    public static func visibleChangesFirst<T>(_ steps: [T], onScreen: String,
+                                              text: (T) -> String) -> [T] {
+        steps.filter { text($0) != onScreen } + steps.filter { text($0) == onScreen }
     }
 
     /// Dedup key: the same text in two different languages is two different candidates.
