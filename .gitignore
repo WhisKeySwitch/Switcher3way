@@ -12,7 +12,10 @@ DerivedData/
 *.dmg
 *.zip
 .vscode/
-.claude/
+# Claude Code: the configuration is shared, per-machine state is not
+.claude/state/
+.claude/settings.local.json
+.claude/worktrees/
 *.certSigningRequest
 
 # self-signed code-signing key — never commit

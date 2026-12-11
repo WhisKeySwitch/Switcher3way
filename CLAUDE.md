@@ -36,7 +36,8 @@ python windows/tools/verify-typo-guard.py           # drives the installed app, 
 
 **`-Version` does not stamp the package.** It names the output file and sets the *assembly* version;
 the MSIX Identity comes from a hardcoded `Version="…"` in `Package.appxmanifest` that the flag never
-touches. Edit both, then check the artifact rather than trusting the filename — a package called
+touches. Since December 2026 `build-msix.ps1` refuses to build when the two disagree (`-Version 0.8.1`
+wants `0.8.1.0` in the manifest; not yet run on Windows). Edit both, then check the artifact rather than trusting the filename — a package called
 0.3.1 that identifies as 0.3.0.0 is indistinguishable from the shipped build once installed, and that
 is how a whole test session once ran against the wrong binary. `windows/RELEASING.md` has the check.
 
@@ -338,6 +339,18 @@ permission state. `rslog(...)` is the logger; auto-convert decisions log as `aut
 
 ## Conventions & gotchas
 
+- **Before merging a pull request, run the `merge-verifier` agent on the branch** and give it only
+  the branch or PR number, never a summary of the work. It reruns both suites, compares every
+  number in the task records with what it measured, and writes `.claude/state/verified-<sha>`.
+  It exists because "357 passed" was once written into a task before the run, which failed, and
+  because Windows `Engine.cs` was merged uncompiled.
+- **Guards live in `.claude/`** (`settings.json`, `hooks/`, `agents/`; only `.claude/state/` and
+  `settings.local.json` are git-ignored). The hooks call `python3`, which the Windows machine may
+  not have under that name; a hook that cannot start is reported and does not block, so check
+  there before relying on them. Running `create_dmg.sh` asks first (it has no `--help`: any invocation rebuilds and notarizes);
+  `gh pr merge` asks when no verification is recorded for the commit; ticking a task in an
+  OpenSpec `tasks.md` is refused while a decision core has changes newer than its last full,
+  passing test run. The task guard covers the two cores only, not either app.
 - Module/target name is `RuSwitcher`; product is `Switcher3way`. Keep separate.
 - Every rebuild re-signs with the same stable cert → permissions persist. If they suddenly reset,
   the keychain identity is missing — re-import per `signing/README.md`.
