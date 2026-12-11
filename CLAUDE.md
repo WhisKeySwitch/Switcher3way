@@ -37,7 +37,7 @@ python windows/tools/verify-typo-guard.py           # drives the installed app, 
 **`-Version` does not stamp the package.** It names the output file and sets the *assembly* version;
 the MSIX Identity comes from a hardcoded `Version="…"` in `Package.appxmanifest` that the flag never
 touches. Since December 2026 `build-msix.ps1` refuses to build when the two disagree (`-Version 0.8.1`
-wants `0.8.1.0` in the manifest; not yet run on Windows). Edit both, then check the artifact rather than trusting the filename — a package called
+wants `0.8.1.0` in the manifest; the refusal was run on Windows on 11 December 2026, the matching path has not been). Edit both, then check the artifact rather than trusting the filename — a package called
 0.3.1 that identifies as 0.3.0.0 is indistinguishable from the shipped build once installed, and that
 is how a whole test session once ran against the wrong binary. `windows/RELEASING.md` has the check.
 
