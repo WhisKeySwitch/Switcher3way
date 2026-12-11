@@ -624,8 +624,10 @@ permission state. `rslog(...)` is the logger; auto-convert decisions log as `aut
   Not fixed: the trigger ignoring a mouse selection in his Roundcube. On a current Roundcube in Edge
   the selection is found in both editors; the app now logs which element said nothing was selected.
   Built 2026-12-10: 352 tests, store and sideload packages read back as 0.8.1.0, 8 Notepad and 10
-  browser cases on the sideload package. Not done: the App Certification Kit (needs elevation),
-  Gmail by hand, the Mac.
+  browser cases on the sideload package (352 was the suite that day; it is 359 now). The App
+  Certification Kit, run by the maintainer the same day: overall PASS, 23 of 24, the one failure the
+  optional "Blocked executables" test (`windows/RELEASING.md` says what to expect from it). Not
+  done: Gmail by hand, and the installed Mac app (the Swift side builds and its suite passed there).
 - **Windows — 0.8.0 on the Store** (submitted 7 December 2026; the development machine held a
   Store-signed 0.8.0.0 by 10 December). The first Windows
   build of the three "unreleased, both ports" entries above: the two-capitals conversion and its
