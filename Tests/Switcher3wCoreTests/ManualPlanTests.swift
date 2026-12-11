@@ -177,6 +177,61 @@ final class ManualPlanTests: XCTestCase {
         XCTAssertNil(resolver.manualPlan(keys: [], capsLock: false, ambiguousLang: "uk"))
     }
 
+    // MARK: Steps that change nothing on screen go last
+
+    /// The Ukrainian layout active, Russian next in the input-source order, English after it.
+    private func planOnUkrainian(_ latin: String, ambiguousLang: String = "uk")
+        -> [NWayResolver.ManualCandidate]? {
+        let onUk = Fixture.catalog(current: Fixture.uk)
+        let r = NWayResolver(catalog: onUk, dict: dict, exceptions: exceptions)
+        return r.manualPlan(keys: Fixture.keys(latin), capsLock: false,
+                            ambiguousLang: ambiguousLang)?.candidates
+    }
+
+    func testAStepThatShowsTheSameTextFollowsOneThatChangesIt() {
+        // The field case: a token no dictionary knows, typed on Ukrainian. Russian renders it
+        // letter for letter the same, so offering it first spent a tap on nothing visible.
+        let keys = latinFor("пк", lang: "uk")
+        guard let c = planOnUkrainian(keys) else { return XCTFail("expected a plan") }
+        XCTAssertEqual(c.map(\.targetLayoutID), [Fixture.en, Fixture.ru],
+                       "English changes the screen and leads; Russian stays reachable")
+        XCTAssertEqual(c.last?.converted, "пк")
+    }
+
+    func testASameTextStepTheEvidencePointsAtStillLeads() {
+        // "хорошо" is Russian only and reads the same on the Ukrainian layout: the tap is a
+        // layout switch, and that is the answer.
+        guard let c = planOnUkrainian(latinFor("хорошо", lang: "ru")) else {
+            return XCTFail("expected a plan")
+        }
+        XCTAssertEqual(c.first?.targetLayoutID, Fixture.ru)
+        XCTAssertEqual(c.first?.converted, "хорошо")
+        XCTAssertEqual(c.count, 2)
+    }
+
+    func testVisibleChangesFirstKeepsTheOrderWithinEachGroup() {
+        let steps = ["same", "b", "same", "c", "d"]
+        XCTAssertEqual(NWayResolver.visibleChangesFirst(steps, onScreen: "same") { $0 },
+                       ["b", "c", "d", "same", "same"])
+        XCTAssertEqual(NWayResolver.visibleChangesFirst(steps, onScreen: "Same") { $0 }, steps,
+                       "a difference in case is a visible change")
+    }
+
+    // MARK: The winning decision is logged
+
+    func testAnOrdinaryWinWritesOneLineWithTheRenderings() {
+        let lines = LogCapture()
+        CoreLog.install { lines.add($0) }
+        defer { CoreLog.install { _ in } }
+        let outcome = resolver.evaluate(keys: Fixture.keys(latinFor("привіт", lang: "uk")),
+                                        capsLock: false)
+        guard case .convert = outcome else { return XCTFail("expected a conversion, got \(outcome)") }
+        let nway = lines.all.filter { $0.hasPrefix("nway:") }
+        XCTAssertEqual(nway.count, 1, "\(nway)")
+        XCTAssertTrue(nway.first?.hasPrefix("nway: win → uk [") ?? false, "\(nway)")
+        XCTAssertTrue(nway.first?.contains("привіт") ?? false, "\(nway)")
+    }
+
     func testNoPlanWhenOnlyOneLayoutIsInstalled() {
         let single = Fixture.catalog(current: Fixture.en, langs: ["en"])
         let r = NWayResolver(catalog: single, dict: dict, exceptions: exceptions)
@@ -218,4 +273,12 @@ final class ManualPlanTests: XCTestCase {
         }
         return out
     }
+}
+
+/// Collects what the core logs during one test.
+private final class LogCapture: @unchecked Sendable {
+    private let lock = NSLock()
+    private var lines: [String] = []
+    func add(_ line: String) { lock.lock(); lines.append(line); lock.unlock() }
+    var all: [String] { lock.lock(); defer { lock.unlock() }; return lines }
 }

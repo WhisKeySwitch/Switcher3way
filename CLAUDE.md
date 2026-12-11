@@ -329,7 +329,10 @@ correctly finds nothing produce identical logs otherwise.
 
 `rslog(...)` is gated behind the debug flag; **`logAlways(...)`** writes regardless, for failures
 the user could otherwise never report (AX unavailable, notification registration failing). The
-log never records which key was pressed — only that one was buffered.
+log never records a key as it is pressed, only that one was buffered. **It does record words**: once
+the password guard has cleared the field, the `nway:` decision lines carry the word as each layout
+renders it, so a debug log is a record of what was typed outside password fields. Treat a log
+someone sends as their text.
 Logging is gated behind that flag (off by default → no log file otherwise). Startup line reports
 permission state. `rslog(...)` is the logger; auto-convert decisions log as `auto: …`.
 
@@ -346,6 +349,17 @@ permission state. `rslog(...)` is the logger; auto-convert decisions log as `aut
   original. There is no user-configurable layout pair (the old Layout 1/2 pickers were removed).
 
 ## Current state
+
+- **macOS, unreleased: the winning word is logged, and a trigger step that changes nothing goes
+  last** (December 2026, `openspec/changes/explain-wins-and-skip-unchanged-cycle-steps`). From three
+  days of the 1.7.9 candidate's log. A single-winner conversion was the one outcome with no `nway:`
+  line, so a conversion the user undid could not be explained; it now writes
+  `nway: win → <lang> [renderings]`. And with the Ukrainian layout active, the trigger on a token no
+  dictionary knows (`п1`) offered Russian first, the same characters, so the first tap showed
+  nothing (5 of 17 triggers). Same-text steps now follow the ones that change the screen
+  (`NWayResolver.visibleChangesFirst`, keystroke and selection paths), unless the evidence points at
+  them. They are moved, never dropped. Windows needs neither: it logs the word and de-duplicates
+  the cycle by text. Not in the 1.7.9 image; not yet run in the installed app.
 
 - **macOS — 1.7.9 is the next release** (December 2026): one build carrying everything since
   1.7.4, namely the key hold, the dictionary warm-up and the redrawn installer window (the 1.7.5 and

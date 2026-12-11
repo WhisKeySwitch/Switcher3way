@@ -436,6 +436,9 @@ final class TextConverter {
             seen.insert(key)
             steps.append((text, id, lang))
         }
+        // Same rule as the keystroke path: a step that leaves the selection reading the same goes
+        // behind the ones that change it. Before promotion, so the evidence still decides.
+        steps = NWayResolver.visibleChangesFirst(steps, onScreen: original) { $0.text }
 
         // Dictionary-first: for a single-word selection, put the layout the evidence points at in
         // front, so one tap gives the "correct" layout (as in auto). Candidates dropped by the dedup
