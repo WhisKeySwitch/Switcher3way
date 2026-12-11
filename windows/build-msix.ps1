@@ -39,6 +39,18 @@ $root = Split-Path -Parent $MyInvocation.MyCommand.Path      # windows/
 $proj = Join-Path $root "src\Switcher3way.App\Switcher3way.App.csproj"
 $outDir = Join-Path $root "src\Switcher3way.App\AppPackages"
 
+# -Version names the output file and stamps the assembly; the package Identity comes from the
+# manifest, which this script does not edit. A package named 0.3.1 that identifies as 0.3.0.0 is
+# indistinguishable from the shipped build once installed, so refuse to build one.
+if ($Version) {
+    $manifestPath = Join-Path $root "src\Switcher3way.App\Package.appxmanifest"
+    $identity = ([xml](Get-Content -Raw $manifestPath)).Package.Identity.Version
+    $wanted = if ($Version.Split('.').Count -eq 3) { "$Version.0" } else { $Version }
+    if ($identity -ne $wanted) {
+        throw "-Version $Version does not match the Identity Version in Package.appxmanifest ($identity). Edit the manifest to $wanted, or pass the version it holds."
+    }
+}
+
 $mode = if ($Sideload) { "SideloadOnly" } else { "StoreUpload" }
 $signing = if ($Sign) { "true" } else { "false" }
 
