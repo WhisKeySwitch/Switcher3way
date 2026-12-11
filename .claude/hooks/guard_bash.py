@@ -19,7 +19,7 @@ import re
 import subprocess
 import sys
 
-from _common import ROOT, STATE, log, segments, started
+from _common import ROOT, STATE, commands, log, program, segments, started
 
 HOOK = "guard_bash"
 # gh flags that take a value, so the value is not mistaken for the pull request
@@ -44,10 +44,11 @@ def merge_target(command):
     """(selector, repo) of a `gh pr merge` invocation, or None when there is none.
 
     selector is the number, URL or branch given, or None for "this branch's pull request".
-    Flags may sit anywhere: `gh -R owner/repo pr merge 148` is a merge too.
+    Flags may sit anywhere: `gh -R owner/repo pr merge 148` is a merge too. The repository is
+    the one gh itself would use: -R/--repo, else a GH_REPO= written before the command.
     """
-    for w in segments(command):
-        if w[0] != "gh":
+    for assignments, w in commands(command):
+        if program(w) != "gh":
             continue
         repo, plain, i = None, [], 1
         while i < len(w):
@@ -63,7 +64,7 @@ def merge_target(command):
                 plain.append(word)
             i += 1
         if plain[:2] == ["pr", "merge"]:
-            return (plain[2] if len(plain) > 2 else None, repo)
+            return (plain[2] if len(plain) > 2 else None, repo or assignments.get("GH_REPO") or None)
     return None
 
 

@@ -38,7 +38,7 @@ are re-converted to it in one segment replacement (single ⌥ undo; contradictor
 ## Rebuild
 
 ```bash
-cd ~/RuSwitcher-3way
+cd ~/Switcher-3way
 bash build_app.sh          # produces Switcher3way.app (universal), signed with the stable identity
 cp -R Switcher3way.app /Applications/
 ```
@@ -52,7 +52,7 @@ permissions drop after a rebuild, the signing identity is missing from the keych
 ## Make a drag-install DMG
 
 ```bash
-cd ~/RuSwitcher-3way
+cd ~/Switcher-3way
 STAGE=$(mktemp -d); cp -R Switcher3way.app "$STAGE/"; ln -s /Applications "$STAGE/Applications"
 hdiutil create -volname "Switcher3way" -srcfolder "$STAGE" -ov -format UDZO ~/Desktop/Switcher3way.dmg
 ```

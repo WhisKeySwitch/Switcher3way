@@ -22,15 +22,17 @@ STATE = os.environ.get("SWITCHER3W_HOOK_STATE") or os.path.join(ROOT, ".claude",
 
 LOG_LIMIT = 200_000  # bytes; the older half is dropped past this
 WRAPPERS = {"bash", "sh", "zsh", "source", ".", "exec", "time", "nohup", "sudo", "env", "command",
-            "xargs"}
+            "xargs", "xcrun"}
+ASSIGNMENT = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)=(.*)$", re.S)
 
 
-def segments(command):
-    """Split on shell separators, yielding each simple command's words.
+def commands(command):
+    """Split on shell separators, yielding (assignments, words) for each simple command.
 
-    Leading VAR=value assignments and wrappers such as `bash`, `env`, `xargs` (with their flags)
-    are dropped, so the first word is the program that runs. This is a reading of ordinary
-    commands, not a shell parser: it is meant to catch a slip, not an evasion.
+    Leading VAR=value assignments are collected into the dict; wrappers such as `bash`, `env`,
+    `xargs` (with their flags) are dropped, so the first word is the program that runs. This is
+    a reading of ordinary commands, not a shell parser: it is meant to catch a slip, not an
+    evasion.
     """
     for part in re.split(r"\|\||&&|[;|&\n]|\$\(|`", command):
         part = part.strip().lstrip("({ ")
@@ -38,11 +40,27 @@ def segments(command):
             words = shlex.split(part)
         except ValueError:  # a quote left open by the split above
             words = part.split()
-        while words and (re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", words[0]) or words[0] in WRAPPERS
-                         or (words[0].startswith("-") and len(words) > 1)):
+        assignments = {}
+        while words:
+            assignment = ASSIGNMENT.match(words[0])
+            if assignment:
+                assignments[assignment.group(1)] = assignment.group(2)
+            elif not (words[0] in WRAPPERS or (words[0].startswith("-") and len(words) > 1)):
+                break
             words = words[1:]
         if words:
-            yield words
+            yield assignments, words
+
+
+def segments(command):
+    """The words of each simple command, without its assignments."""
+    for _, words in commands(command):
+        yield words
+
+
+def program(words):
+    """The program a simple command runs, without its path: /usr/bin/swift is swift."""
+    return os.path.basename(words[0])
 
 
 def now():
