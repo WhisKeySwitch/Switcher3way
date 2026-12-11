@@ -122,14 +122,14 @@ is how a whole test session once ran against the wrong binary. `windows/RELEASIN
   `Switcher3w` builds the executable. Note: running from Xcode won't have TCC permissions under
   Xcode's signature — for real testing, build the bundle with the script below and launch the
   installed `.app`.
-- **VS Code / Cursor:** open the `~/RuSwitcher-3way` folder; install the Swift extension for
+- **VS Code / Cursor:** open the `~/Switcher-3way` folder; install the Swift extension for
   LSP. Build/run via the terminal script (Xcode's debugger is optional).
 - The Claude Code IDE plugin auto-loads this file for context.
 
 ## Build · sign · install (the real loop)
 
 ```bash
-cd ~/RuSwitcher-3way
+cd ~/Switcher-3way
 bash build_app.sh                       # SwiftPM release (universal) → Switcher3way.app, signed
 cp -R Switcher3way.app /Applications/    # install
 open /Applications/Switcher3way.app
@@ -357,10 +357,11 @@ permission state. `rslog(...)` is the logger; auto-convert decisions log as `aut
   **Every hook fails open, so each leaves a trace**: `.claude/state/ran-<hook>` is rewritten
   whenever it starts, and `.claude/state/hooks.log` holds each decision and each exception. A
   missing `ran-` file means the hook never started (on Windows, usually no `python3` under that
-  name). `python3 .claude/hooks/test_hooks.py` runs their 24 tests. The guards read ordinary
+  name). `python3 .claude/hooks/test_hooks.py` runs their 28 tests. The guards read ordinary
   commands and catch a slip; a tick made with `sed`, or a hand-written `verified-` file, gets
   past them, and `merge-verifier` is the check that counts.
-- Module/target name is `RuSwitcher`; product is `Switcher3way`. Keep separate.
+- Module/target name is `Switcher3w` (core library: `Switcher3wCore`); product is `Switcher3way`.
+  Keep separate.
 - Every rebuild re-signs with the same stable cert → permissions persist. If they suddenly reset,
   the keychain identity is missing — re-import per `signing/README.md`.
 - **Never commit** `signing/cert.p12` / private key (git-ignored). Don't ship it in the DMG.

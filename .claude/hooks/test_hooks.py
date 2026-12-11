@@ -116,6 +116,31 @@ class RecordTests(HookCase):
         self.assertIsNone(self.state_file("tests-swift.ok"))
         self.assertIsNone(self.state_file("tests-dotnet.ok"))
 
+    def test_a_path_or_runner_argument_narrows_the_run(self):
+        self.ran("swift test Tests/Switcher3wCoreTests/TypoGuardTests.swift", SWIFT_TOTAL)
+        self.ran("swift test TypoGuardTests", SWIFT_TOTAL)
+        self.ran("dotnet test windows/tests/Switcher3way.Core.Tests -- NUnit.Where=cat==Fast", DOTNET_PASSED)
+        self.assertIsNone(self.state_file("tests-swift.ok"))
+        self.assertIsNone(self.state_file("tests-dotnet.ok"))
+
+    def test_flags_with_values_and_redirections_do_not_narrow_it(self):
+        for command in ("swift test -c release --parallel", "swift test --package-path . 2>&1",
+                        "swift test -Xswiftc -warnings-as-errors > /dev/null"):
+            self.assertTrue(record_tests.runs_suite(command, "swift"), command)
+        self.assertTrue(record_tests.runs_suite(
+            "dotnet test windows/tests/Switcher3way.Core.Tests -c Release", "dotnet"))
+
+    def test_the_program_may_be_named_by_path_or_through_xcrun(self):
+        self.ran("/usr/bin/swift test", SWIFT_TOTAL)
+        self.assertIsNotNone(self.state_file("tests-swift.ok"))
+        self.assertTrue(record_tests.runs_suite("xcrun swift test", "swift"))
+        self.assertTrue(record_tests.runs_suite("/usr/local/share/dotnet/dotnet test x", "dotnet"))
+
+    def test_the_stamp_keeps_the_skipped_count(self):
+        self.ran("swift test", SWIFT_TOTAL)
+        self.assertIn("Executed 207 tests, with 1 test skipped and 0 failures (All tests)",
+                      self.state_file("tests-swift.ok"))
+
     def test_a_failure_anywhere_is_not_stamped(self):
         self.ran("swift test", SWIFT_SUB_SUITE + SWIFT_FAILED)
         self.ran("swift test", SWIFT_FAILED + SWIFT_TOTAL)
@@ -174,6 +199,9 @@ class GuardBash(HookCase):
         self.assertEqual(target("gh pr merge 148 --repo=owner/repo"), ("148", "owner/repo"))
         self.assertEqual(target("gh pr merge --subject 'one two' -b body 148"), ("148", None))
         self.assertEqual(target("git push && gh pr merge 7 --merge"), ("7", None))
+        self.assertEqual(target("GH_REPO=owner/repo gh pr merge 149"), ("149", "owner/repo"))
+        self.assertEqual(target("GH_REPO=a/b gh -R owner/repo pr merge 149"), ("149", "owner/repo"))
+        self.assertEqual(target("/opt/homebrew/bin/gh pr merge 149"), ("149", None))
 
     def test_other_gh_commands_are_not_merges(self):
         for command in ("gh pr view 148", "gh pr list", "gh pr create --title 'pr merge'",
