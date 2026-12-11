@@ -591,7 +591,8 @@ permission state. `rslog(...)` is the logger; auto-convert decisions log as `aut
   releases (`switcher3way-releases`), modernized UI (toolbar-tab
   Settings, onboarding checklist, status-first menu with Pause), stable signing, abort-safe
   retype with phrase-aware ambiguity resolution.
-- **Windows — 0.8.1 built, not submitted** (10 December 2026,
+- **Windows — 0.8.1 live on the Store** (built 10 December 2026; live by 11 December, on the
+  maintainer's word, not read back from the Store here;
   `openspec/changes/windows-field-fixes-after-0-8-0`). Six defects from one user's mail thread of 8
   and 9 December, with logs from two machines; five fixed, one not reproduced.
   **`шт` was being converted to `in`,** with the layout: 22 of the vowel-less rule's 27 firings in
@@ -628,7 +629,7 @@ permission state. `rslog(...)` is the logger; auto-convert decisions log as `aut
   Certification Kit, run by the maintainer the same day: overall PASS, 23 of 24, the one failure the
   optional "Blocked executables" test (`windows/RELEASING.md` says what to expect from it). Not
   done: Gmail by hand, and the installed Mac app (the Swift side builds and its suite passed there).
-- **Windows — 0.8.0 on the Store** (submitted 7 December 2026; the development machine held a
+- **Windows — 0.8.0, on the Store before 0.8.1** (submitted 7 December 2026; the development machine held a
   Store-signed 0.8.0.0 by 10 December). The first Windows
   build of the three "unreleased, both ports" entries above: the two-capitals conversion and its
   optional correction (`FixTwoCapitals`, off by default, the reason for the minor version), four- and
