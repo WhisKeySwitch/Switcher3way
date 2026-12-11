@@ -401,7 +401,8 @@ internal sealed class Engine
                 Diagnostics.Log($"  auto: \"{shown}\" reads as " +
                                 string.Join("/", defer.Winners.Select(w => $"{w.Converted} [{w.Lang}]")) +
                                 " — too short to act on, waiting for the phrase");
-                _phrase.Record(word, shown, 1, new PhraseTracker.WordKind.Defaulted(cur), gen);
+                _phrase.Record(word, shown, 1, new PhraseTracker.WordKind.Defaulted(cur), gen,
+                               defer.Winners.Select(w => w.Lang).ToArray());
 
                 // Count the run. Only an unambiguous reading counts: a word that could be two
                 // languages says nothing about which one this phrase is in.
@@ -485,8 +486,16 @@ internal sealed class Engine
                 Diagnostics.Log($"  auto: ambiguous -> [{w.Lang}] (" +
                                 (pick!.Value.ByLock ? "phrase lock"
                                     : lock_ is null ? "preference" : $"preference; lock {lock_} not a candidate") + ")");
-                ConvertSingle(word, new Decision(w.LayoutId, amb.Original, w.Converted), boundary,
-                              new PhraseTracker.WordKind.Defaulted(w.Lang), gen);
+                // A word converted on the preference or the lock takes the held words before it that
+                // read as the same language: "бути з тобою" on the English layout used to come out as
+                // ",enb p тобою". It does not lock the phrase, so the word is still filed as defaulted.
+                var ambDecision = new Decision(w.LayoutId, amb.Original, w.Converted);
+                var held = _phrase.BuildHeldCorrection(w.Lang, w.LayoutId);
+                if (held is not null && held.OldSegment.Length + amb.Original.Length + 1 <= PhraseTracker.MaxCorrectionLength)
+                    ApplyCorrection(word, ambDecision, held, boundary, w.Lang, gen,
+                                    new PhraseTracker.WordKind.Defaulted(w.Lang));
+                else
+                    ConvertSingle(word, ambDecision, boundary, new PhraseTracker.WordKind.Defaulted(w.Lang), gen);
                 break;
             }
         }
@@ -655,7 +664,7 @@ internal sealed class Engine
 
     /// <summary>Apply a phrase correction + the current word as one segment rewrite, then switch.</summary>
     private void ApplyCorrection(IReadOnlyList<TypedKey> word, Decision d, PhraseTracker.Correction corr,
-                                 char boundary, string lang, int gen)
+                                 char boundary, string lang, int gen, PhraseTracker.WordKind? kind = null)
     {
         var oldSeg = corr.OldSegment + d.Original + boundary;
         var newSeg = corr.NewSegment + d.Converted + boundary;
@@ -666,7 +675,7 @@ internal sealed class Engine
             var path = LayoutSwitcher.SwitchForeground(d.TargetLayoutId);
             Diagnostics.Log($"  auto: phrase -> [{LangLabel(d.TargetLayoutId)}] \"{newSeg.TrimEnd()}\" via {path} : {res}");
             _phrase.Confirm(corr, gen);
-            _phrase.Record(word, d.Converted, 1, new PhraseTracker.WordKind.Locked(lang), gen);
+            _phrase.Record(word, d.Converted, 1, kind ?? new PhraseTracker.WordKind.Locked(lang), gen);
             RaiseConverted(d.Original, d.Converted, d.TargetLayoutId, ConversionSource.Retro);
             // One trigger tap cancels the whole segment, not just the last word.
             SeedCancelCycle(corr.OldSegment + d.Original, corr.NewSegment + d.Converted, boundary,

@@ -106,6 +106,11 @@ public sealed class PhraseTracker
         public required string ShownText { get; set; } // what this word looks like on screen right now
         public required int SpacesAfter { get; set; }
         public required WordKind Kind { get; set; }
+        /// <summary>For a word held as too short to decide: the languages it read as when it was
+        /// held. Null for every other word, and cleared once the word is converted. The kind alone
+        /// (<see cref="WordKind.Defaulted"/> to the typed language) does not say whether "the keys
+        /// of бути" or "the keys of the" is waiting.</summary>
+        public IReadOnlyCollection<string>? HeldReads { get; init; }
     }
 
     /// <summary>Maximum characters a correction may erase — bounds worst-case erase chains.</summary>
@@ -130,10 +135,62 @@ public sealed class PhraseTracker
     /// <summary>Records an evaluated word. Pass <paramref name="ifGeneration"/> from a deferred caller
     /// so a record that lost the race against a reset is dropped instead of corrupting the phrase.</summary>
     public void Record(IReadOnlyList<TypedKey> keys, string shownText, int spacesAfter,
-                       WordKind kind, int? ifGeneration = null)
+                       WordKind kind, int? ifGeneration = null,
+                       IReadOnlyCollection<string>? heldReads = null)
     {
         if (ifGeneration is int g && g != Generation) return;
-        _words.Add(new PhraseWord { Keys = keys, ShownText = shownText, SpacesAfter = spacesAfter, Kind = kind });
+        _words.Add(new PhraseWord { Keys = keys, ShownText = shownText, SpacesAfter = spacesAfter, Kind = kind,
+                                    HeldReads = heldReads });
+    }
+
+    /// <summary>
+    /// Whether a word converted on the ambiguity preference takes the held words before it that read
+    /// as the same language. A switch so the measurement can print both columns
+    /// (<c>Held_words_follow_an_ambiguous_conversion</c>); rerun it before changing this.
+    /// </summary>
+    public static bool CarriesHeldWordsWithAmbiguous { get; set; } = true;
+
+    /// <summary>
+    /// The correction that goes with a word converted to <paramref name="lang"/> on the ambiguity
+    /// preference or the lock: "бути з тобою" typed on the English layout used to come out as
+    /// ",enb p тобою" (field log, 11 December 2026), because only a single-winner word went back
+    /// for the words before it.
+    ///
+    /// Narrower than <see cref="BuildCorrection"/>, since a preference is weaker than a winner. Only
+    /// held words are converted, and only those that read as <paramref name="lang"/>; a held word
+    /// that reads as something else is a barrier, and nothing before it is touched. Unrecognised
+    /// words inside the span follow. Words an earlier preference already converted are left as they
+    /// are: preference against preference is no evidence. Nothing is locked by this.
+    /// </summary>
+    public Correction? BuildHeldCorrection(string lang, string layoutId)
+    {
+        if (!CarriesHeldWordsWithAmbiguous) return null;
+        if (LockedLang is string locked && locked != lang) return null;
+
+        var plan = new string?[_words.Count];
+        var first = -1;
+        for (var i = 0; i < _words.Count; i++)
+        {
+            var w = _words[i];
+            if (w.HeldReads is { } reads && !reads.Contains(lang))
+            {
+                Array.Clear(plan, 0, i + 1);
+                first = -1;
+                continue;
+            }
+            var starts = w.HeldReads is not null;
+            var joins = first >= 0 && w.Kind is WordKind.Unrecognised u && u.Lang != lang;
+            if (!starts && !joins) continue;
+
+            var rerendered = _render(w.Keys, layoutId);
+            if (rerendered is null) return null;
+            var shown = SoftGates.KeepingRepair(rerendered, w.ShownText);
+            if (_neverConvert?.Invoke(w.ShownText, shown) == true) continue;
+            if (shown == w.ShownText) continue;
+            plan[i] = shown;
+            if (first < 0) first = i;
+        }
+        return Assemble(plan, first, lang);
     }
 
     /// <summary>An extra space arrived after the last word (no new word between) — keeps the segment
@@ -192,6 +249,11 @@ public sealed class PhraseTracker
             plan[i] = shown;
             if (first < 0) first = i;
         }
+        return Assemble(plan, first, lang);
+    }
+
+    private Correction? Assemble(string?[] plan, int first, string lang)
+    {
         if (first < 0) return null;
 
         var old = ""; var neo = "";
@@ -205,7 +267,8 @@ public sealed class PhraseTracker
             var shown = plan[index] ?? w.ShownText;
             var kind = plan[index] is null ? w.Kind : new WordKind.Defaulted(lang);
             neo += shown + spaces;
-            corrected.Add(new PhraseWord { Keys = w.Keys, ShownText = shown, SpacesAfter = w.SpacesAfter, Kind = kind });
+            corrected.Add(new PhraseWord { Keys = w.Keys, ShownText = shown, SpacesAfter = w.SpacesAfter, Kind = kind,
+                                           HeldReads = plan[index] is null ? w.HeldReads : null });
         }
         if (old.Length > MaxCorrectionLength) return null;
         return new Correction(old, neo, first, corrected);

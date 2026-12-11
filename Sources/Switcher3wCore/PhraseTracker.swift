@@ -52,6 +52,10 @@ public final class PhraseTracker {
         public var shownText: String   // what this word looks like on screen right now
         public var spacesAfter: Int
         public var kind: WordKind
+        /// For a word held as too short to decide: the languages it read as when it was held. Nil
+        /// for every other word, and cleared once the word is converted. The kind alone (defaulted
+        /// to the typed language) does not say whether the keys of `бути` or of `the` are waiting.
+        public var heldReads: Set<String>? = nil
     }
 
     /// Maximum characters a correction may erase — bounds worst-case erase chains.
@@ -78,12 +82,13 @@ public final class PhraseTracker {
     /// Records an evaluated word. Pass `ifGeneration` from an async completion so a record
     /// that lost the race against a reset is dropped instead of corrupting the phrase.
     public func record(keys: [TypedKey], shownText: String, spacesAfter: Int,
-                kind: WordKind, ifGeneration gen: Int? = nil) {
+                kind: WordKind, ifGeneration gen: Int? = nil, heldReads: Set<String>? = nil) {
         if let gen, gen != generation {
             CoreLog.write("phrase: record dropped (stale generation)")
             return
         }
-        words.append(PhraseWord(keys: keys, shownText: shownText, spacesAfter: spacesAfter, kind: kind))
+        words.append(PhraseWord(keys: keys, shownText: shownText, spacesAfter: spacesAfter, kind: kind,
+                                heldReads: heldReads))
     }
 
     /// An extra space arrived after the last recorded word (no new word between) — keeps the
@@ -143,6 +148,52 @@ public final class PhraseTracker {
             plan[index] = shown
             if first == nil { first = index }
         }
+        return assemble(plan, first: first, lang: lang)
+    }
+
+    /// Whether a word converted on the ambiguity preference takes the held words before it that
+    /// read as the same language. A switch so the measurement can print both columns (the Windows
+    /// `Held_words_follow_an_ambiguous_conversion`); rerun it before changing this.
+    nonisolated(unsafe) public static var carriesHeldWordsWithAmbiguous = true
+
+    /// The correction that goes with a word converted to `lang` on the ambiguity preference or the
+    /// lock: `бути з тобою` typed on the English layout used to come out as `,enb p тобою` (field
+    /// log, 11 December 2026), because only a single-winner word went back for the words before it.
+    ///
+    /// Narrower than `correction(toLang:)`, since a preference is weaker than a winner. Only held
+    /// words are converted, and only those that read as `lang`; a held word that reads as something
+    /// else is a barrier, and nothing before it is touched. Unrecognised words inside the span
+    /// follow. Words an earlier preference already converted are left as they are: preference
+    /// against preference is no evidence. Nothing is locked by this.
+    public func heldCorrection(toLang lang: String, layoutID: String) -> Correction? {
+        guard Self.carriesHeldWordsWithAmbiguous else { return nil }
+        if let locked = lockedLang, locked != lang { return nil }
+
+        var plan = [String?](repeating: nil, count: words.count)
+        var first: Int?
+        for (index, word) in words.enumerated() {
+            if let reads = word.heldReads, !reads.contains(lang) {
+                for i in 0...index { plan[i] = nil }
+                first = nil
+                continue
+            }
+            var joins = false
+            if first != nil, case .unrecognised(let l) = word.kind { joins = l != lang }
+            guard word.heldReads != nil || joins else { continue }
+
+            guard let rerendered = render(word.keys, layoutID) else {
+                CoreLog.write("phrase: re-render failed — no correction")
+                return nil
+            }
+            let shown = SoftGates.keepingRepair(rerendered, shown: word.shownText)
+            guard shown != word.shownText else { continue }
+            plan[index] = shown
+            if first == nil { first = index }
+        }
+        return assemble(plan, first: first, lang: lang)
+    }
+
+    private func assemble(_ plan: [String?], first: Int?, lang: String) -> Correction? {
         guard let first else { return nil }
 
         var old = "", new = ""
@@ -154,6 +205,7 @@ public final class PhraseTracker {
             if let shown = plan[index] {
                 word.shownText = shown
                 word.kind = .defaulted(lang: lang)
+                word.heldReads = nil
             }
             new += word.shownText + spaces
             corrected.append(word)

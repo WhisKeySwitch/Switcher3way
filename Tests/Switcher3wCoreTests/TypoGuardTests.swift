@@ -100,6 +100,26 @@ final class TypoGuardTests: XCTestCase {
         }
     }
 
+    func testTheShortWordBandCountsSymbolsThatBecomeLetters() {
+        // "хочу" typed on the English layout is "[jxe": three letters as typed, four in the word it
+        // becomes. It used to be held as too short, and a one-word message of it needed the trigger.
+        let onEnglish = Fixture.catalog(current: Fixture.en)
+        dict.words["uk"]?.insert("хочу")
+        let r = NWayResolver(catalog: onEnglish, dict: dict, exceptions: FakeExceptions())
+        let keys = typing("хочу")
+        XCTAssertEqual(r.renderCurrent(keys: keys), "[jxe")
+        guard case .convert(let d) = r.evaluate(keys: keys, capsLock: false) else {
+            return XCTFail("a four-letter word was held because one of its keys is punctuation on en")
+        }
+        XCTAssertEqual(d.converted, "хочу")
+
+        NWayResolver.lengthByWinner = false
+        defer { NWayResolver.lengthByWinner = true }
+        guard case .held = r.evaluate(keys: keys, capsLock: false) else {
+            return XCTFail("the switch off should give the old rule")
+        }
+    }
+
     func testTheShortWordBandIsJudgedOnTheWinnersCoreToo() {
         // "рухх" (рух with a doubled letter) renders "he[[" — a core of two letters, "he", which the
         // English dictionary accepts. Four typed letters do not make that hit worth more; the shorter
