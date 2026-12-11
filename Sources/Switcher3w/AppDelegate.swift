@@ -839,10 +839,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, @preconcurrency UNUser
         // earlier ambiguity-defaulted words of OTHER languages together with itself — one
         // replacement, one layout switch, one ⌥-undo for the whole segment.
         var correction: PhraseTracker.Correction?
+        var heldCarried = false
         // A capital correction is not news about the phrase's language: a kept word never starts
         // a phrase correction, and neither does this one.
         if !capitalOnly, case .locked(let lang) = wordKind {
             correction = phraseTracker.correction(toLang: lang, layoutID: decision.targetLayoutID)
+        } else if !capitalOnly, case .defaulted(let lang) = wordKind {
+            // A word converted on the preference or the lock takes the held words before it that
+            // read as the same language; without this `бути з тобою` came out as `,enb p тобою`.
+            correction = phraseTracker.heldCorrection(toLang: lang, layoutID: decision.targetLayoutID)
+            heldCarried = correction != nil
         }
 
         // The same text in a sibling language (a Russian word typed on the Ukrainian layout): there
@@ -871,7 +877,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, @preconcurrency UNUser
             home = correction.oldSegment + decision.original + spaces
             insert = correction.newSegment + decision.converted + spaces
             rslog("auto: convert \(keys.count) keys (+\(bc) sp) → \(decision.targetLayoutID)"
-                  + " + phrase correction (\(correction.correctedWords.count) word(s), erase \(home.count))")
+                  + (heldCarried ? " + held words" : " + phrase correction")
+                  + " (\(correction.correctedWords.count) word(s), erase \(home.count))")
         } else {
             home = decision.original + spaces
             insert = decision.converted + spaces
@@ -977,7 +984,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, @preconcurrency UNUser
               + winners.map { "\($0.converted) [\($0.lang)]" }.joined(separator: "/")
               + " — too short to act on, waiting for the phrase")
         phraseTracker.record(keys: keys, shownText: original, spacesAfter: spacesAfter,
-                             kind: .defaulted(lang: currentLang), ifGeneration: gen)
+                             kind: .defaulted(lang: currentLang), ifGeneration: gen,
+                             heldReads: Set(winners.map(\.lang)))
 
         // Only an unambiguous reading counts: a word that could be two languages says nothing about
         // which one this phrase is in.

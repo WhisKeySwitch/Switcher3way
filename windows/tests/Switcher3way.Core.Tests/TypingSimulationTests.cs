@@ -21,6 +21,10 @@ namespace Switcher3way.Core.Tests;
 ///               words does the app mangle, and how often does it drag the layout away? This is the
 ///               number that made a user leave: "crap in english layout here and there".
 /// </summary>
+// Shares a collection with every class that reads or flips PhraseTracker's static measurement
+// switches: xUnit runs classes in parallel, and a measurement that turns a rule off for a moment
+// otherwise fails whichever tracker test happens to run during it.
+[Collection("PhraseTracker switches")]
 public class TypingSimulationTests
 {
     private readonly ITestOutputHelper _out;
@@ -130,17 +134,23 @@ public class TypingSimulationTests
             _phrase.Record(keys, converted, 1, kind, gen);
         }
 
-        private void Keep(IReadOnlyList<TypedKey> keys, string shown, PhraseTracker.WordKind kind, int gen)
+        private void Keep(IReadOnlyList<TypedKey> keys, string shown, PhraseTracker.WordKind kind, int gen,
+                          IReadOnlyCollection<string>? heldReads = null)
         {
             Screen.Add(shown);
-            _phrase.Record(keys, shown, 1, kind, gen);
+            _phrase.Record(keys, shown, 1, kind, gen, heldReads);
         }
 
+        /// <summary>Held words that came along with an ambiguous conversion.</summary>
+        public int Carried;
+
         /// <summary>Re-render the earlier deferred words into the settled language, as the engine does.</summary>
-        private void Retro(string lang, string layoutId)
+        private void Retro(string lang, string layoutId, bool heldOnly = false)
         {
-            var corr = _phrase.BuildCorrection(lang, layoutId);
+            var corr = heldOnly ? _phrase.BuildHeldCorrection(lang, layoutId)
+                                : _phrase.BuildCorrection(lang, layoutId);
             if (corr is null) return;
+            if (heldOnly) Carried++;
             for (int i = 0; i < corr.CorrectedWords.Count; i++)
             {
                 if (Screen[corr.FirstIndex + i] != corr.CorrectedWords[i].ShownText) RetroFixed++;
@@ -180,7 +190,8 @@ public class TypingSimulationTests
                 case Outcome.Defer defer:
                 {
                     Deferred++;
-                    Keep(keys, shown, new PhraseTracker.WordKind.Defaulted(currentLang), gen);
+                    Keep(keys, shown, new PhraseTracker.WordKind.Defaulted(currentLang), gen,
+                         defer.Winners.Select(x => x.Lang).ToArray());
                     var only = defer.Winners.Count == 1 ? defer.Winners[0] : null;
                     if (only is null || only.Lang != _heldLang)
                     { _heldLang = only?.Lang; _heldRun = only is null ? 0 : 1; }
@@ -211,6 +222,7 @@ public class TypingSimulationTests
                     var t = _phrase.LockedLang ?? _preferred;
                     var w = amb.Winners.FirstOrDefault(x => x.Lang == t);
                     if (w is null) { Keep(keys, amb.Original, new PhraseTracker.WordKind.Neutral(), gen); break; }
+                    Retro(w.Lang, w.LayoutId, heldOnly: true);
                     Apply(keys, w.Converted, w.LayoutId, new PhraseTracker.WordKind.Defaulted(w.Lang), gen);
                     break;
                 }
@@ -438,6 +450,111 @@ public class TypingSimulationTests
         Assert.Empty(leftCyrillic);
     }
 
+    // ------------------------------------------------------------------ held words and an ambiguous word
+
+    /// <summary>
+    /// The field sentence of 11 December 2026: "бути з тобою" on the English layout came out as
+    /// ",enb p тобою". The last word is valid in Ukrainian and Russian and was converted on the
+    /// preference; nothing went back for the two before it.
+    /// </summary>
+    [Fact]
+    public void Held_words_before_an_ambiguous_word_are_converted_with_it()
+    {
+        var s = new Session("en", new[] { "en", "uk", "ru" });
+        foreach (var w in new[] { "бути", "з", "тобою" }) s.Type(w);
+        Assert.Equal(new[] { "бути", "з", "тобою" }, s.Screen);
+    }
+
+    /// <summary>
+    /// Held words following an ambiguous conversion
+    /// (openspec/changes/carry-held-words-with-an-ambiguous-conversion), printed with the rule off
+    /// and on. RECOVERY and DAMAGE as in the kept-typo measurement below, with one difference: the
+    /// damage run fumbles every word of the phrase's first word of three letters or more, not only
+    /// six and up, because the words this rule touches are the short ones.
+    ///
+    /// That wider damage run reads 30 phrases changed of 87,843 (uk 8, ru 14, en 8), with this rule
+    /// off or on: four- and five-letter fumbles typed before anything settles the phrase, which
+    /// are words on another layout ("пшиу" → "gibe", "ifne" → "шату", "міта" → "мыта"). It is
+    /// printed and compared across the switch, not asserted at 30, so that fixing it is not a test
+    /// failure. One fix was measured and dropped on 11 December 2026: holding such a word when it
+    /// looks like a fumble of the typed language gave 14 (winner in another script) or 1 (any
+    /// winner), and made 29 of 89 English words typed alone on the Ukrainian layout wait. See
+    /// <see cref="Words_typed_alone"/> and openspec/changes/short-words-that-open-a-phrase.
+    /// </summary>
+    [Fact]
+    public void Held_words_follow_an_ambiguous_conversion()
+    {
+        const int Window = 6;
+        var installed = new[] { "en", "uk", "ru" };
+        var texts = new[]
+        {
+            (Lang: "uk", Words: WordsOf(PrecisionRecallCorpus.Uk), Map: UkToKey),
+            (Lang: "ru", Words: WordsOf(PrecisionRecallCorpus.Ru), Map: RuToKey),
+            (Lang: "en", Words: WordsOf(PrecisionRecallCorpus.En), Map: UkToKey),
+        };
+        var was = PhraseTracker.CarriesHeldWordsWithAmbiguous;
+        var damagedWhenOn = 0; var damagedWhenOff = 0;
+        try
+        {
+            foreach (var on in new[] { false, true })
+            {
+                PhraseTracker.CarriesHeldWordsWithAmbiguous = on;
+                var label = on ? "on " : "off";
+
+                foreach (var t in texts)
+                    foreach (var wrong in installed.Where(l => l != t.Lang))
+                    {
+                        int phrases = 0, exact = 0, wrongWords = 0, words = 0, carried = 0;
+                        for (int i = 0; i + Window <= t.Words.Length; i++)
+                        {
+                            var meant = t.Words.Skip(i).Take(Window).ToArray();
+                            if (meant.Any(w => KeysFor(w, t.Map) is null)) continue;
+                            var s = new Session(wrong, installed, map: t.Map);
+                            foreach (var w in meant) s.Type(w);
+                            phrases++; words += Window; carried += s.Carried;
+                            int bad = Enumerable.Range(0, Window).Count(j => s.Screen[j] != meant[j]);
+                            wrongWords += bad;
+                            if (bad == 0) exact++;
+                        }
+                        _out.WriteLine($"CARRY {label} RECOVERY {t.Lang} typed on {wrong}: {exact}/{phrases} phrases exact, "
+                                       + $"{wrongWords}/{words} words wrong, rule fired {carried} times");
+                    }
+
+                foreach (var t in texts)
+                {
+                    int phrases = 0, damaged = 0, switches = 0, carried = 0;
+                    var examples = new List<string>();
+                    for (int i = 0; i + Window <= t.Words.Length; i++)
+                        for (int at = 0; at < Window; at++)
+                        {
+                            var window = t.Words.Skip(i).Take(Window).ToArray();
+                            if (window[at].Length < 3) continue;
+                            foreach (var fumble in FumblesOf(window[at]).Distinct())
+                            {
+                                var typed = (string[])window.Clone();
+                                typed[at] = fumble;
+                                if (typed.Any(w => KeysFor(w, t.Map) is null)) continue;
+                                var s = new Session(t.Lang, installed, map: t.Map);
+                                foreach (var w in typed) s.Type(w);
+                                phrases++; carried += s.Carried;
+                                switches += s.LayoutSwitches;
+                                if (!s.Screen.SequenceEqual(typed))
+                                {
+                                    damaged++;
+                                    if (examples.Count < 40) examples.Add($"[{string.Join(" ", typed)}] => [{string.Join(" ", s.Screen)}]");
+                                }
+                            }
+                        }
+                    if (on) damagedWhenOn += damaged; else damagedWhenOff += damaged;
+                    _out.WriteLine($"CARRY {label} DAMAGE {t.Lang} on {t.Lang}, one fumble anywhere: {damaged}/{phrases} phrases changed, "
+                                   + $"{switches} layout switches, rule fired {carried} times: {string.Join(" | ", examples)}");
+                }
+            }
+        }
+        finally { PhraseTracker.CarriesHeldWordsWithAmbiguous = was; }
+        Assert.Equal(damagedWhenOff, damagedWhenOn);
+    }
+
     // ------------------------------------------------------------------ kept typos, revisited
 
     private static IEnumerable<string> FumblesOf(string w)
@@ -552,4 +669,66 @@ public class TypingSimulationTests
         }
         finally { PhraseTracker.RevisitsKeptTypos = was; }
     }
+
+
+    // ------------------------------------------------------------------ words typed alone
+
+    /// <summary>
+    /// A word typed alone on the wrong layout: the whole message, or the first word of one. Every
+    /// distinct corpus word of four and five letters, on each wrong layout, with nothing before it.
+    /// "Acts at once" means converted at its own space; "held" means it waits for a second word,
+    /// which for a one-word message is the trigger.
+    ///
+    /// This is a gate because a rule that protects against fumbles can pass every other measurement
+    /// in this file and still fail here. One did, on 11 December 2026: holding a four- or five-letter
+    /// word that looks like a fumble of the typed language cut the damaged phrases below from 30 to
+    /// 14, and held 29 of the 89 English words here on the Ukrainian layout ("that", "this", "when",
+    /// "have"). It was dropped. The Ukrainian/Russian pairs are printed and not asserted: there a
+    /// word is usually spelled with the sibling's letters and kept, which is a different subject.
+    /// </summary>
+    [Fact]
+    public void Words_typed_alone()
+    {
+        var installed = new[] { "en", "uk", "ru" };
+        var texts = new[]
+        {
+            (Lang: "uk", Words: WordsOf(PrecisionRecallCorpus.Uk), Map: UkToKey),
+            (Lang: "ru", Words: WordsOf(PrecisionRecallCorpus.Ru), Map: RuToKey),
+            (Lang: "en", Words: WordsOf(PrecisionRecallCorpus.En), Map: UkToKey),
+        };
+        var was = NWayResolver.LengthByWinner;
+        var waiting = new List<string>();
+        try
+        {
+            foreach (var on in new[] { false, true })
+            {
+                NWayResolver.LengthByWinner = on;
+                foreach (var t in texts)
+                    foreach (var wrong in installed.Where(l => l != t.Lang))
+                    {
+                        int n = 0, acts = 0, kept = 0; var held = new List<string>();
+                        foreach (var w in t.Words.Distinct().Where(w => w.Length is 4 or 5))
+                        {
+                            var keys = KeysFor(w, t.Map);
+                            if (keys is null) continue;
+                            var r = new NWayResolver(new MovingCatalog(wrong, installed), Real, new NoAlways());
+                            n++;
+                            switch (r.Evaluate(keys, false, null))
+                            {
+                                case Outcome.Convert or Outcome.Ambiguous or Outcome.Rescued: acts++; break;
+                                case Outcome.Defer: held.Add($"{w}({r.RenderCurrent(keys)})"); break;
+                                default: kept++; break;
+                            }
+                        }
+                        _out.WriteLine($"ALONE {(on ? "by winner" : "shorter  ")} {t.Lang} typed on {wrong}: {acts}/{n} act at once, "
+                                       + $"{held.Count} held, {kept} kept: {string.Join(" ", held)}");
+                        bool crossScript = (t.Lang == "en") != (wrong == "en");
+                        if (on && crossScript) waiting.AddRange(held.Select(h => $"{h} on {wrong}"));
+                    }
+            }
+        }
+        finally { NWayResolver.LengthByWinner = was; }
+        Assert.Empty(waiting);
+    }
+
 }

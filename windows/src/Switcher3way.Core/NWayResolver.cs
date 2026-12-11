@@ -37,6 +37,15 @@ public sealed class NWayResolver
     public const int UndecidableBelow = 4;
 
     /// <summary>
+    /// Whether a word's length is the letter count of the word it would become (true), or the
+    /// shorter of that and the letters as typed (the rule before December 2026). A switch so the
+    /// measurement can print both columns (<c>TypingSimulationTests.Words_typed_alone</c>); rerun it
+    /// before changing this. Counting every typed symbol instead, punctuation included, gave the same
+    /// gain for lone words and converted 4 of 1,399 Ukrainian typos where this converts 1.
+    /// </summary>
+    public static bool LengthByWinner { get; set; } = true;
+
+    /// <summary>
     /// The length from which <see cref="TypoGuard.NearMiss"/> is worth listening to. See
     /// <see cref="UndecidableBelow"/> for why it is useless below this, and note the band between the
     /// two: four and five characters, where the dictionary hit is worth something but the cross-check
@@ -287,11 +296,19 @@ public sealed class NWayResolver
         // likelier story — that a key was missed in the language already being typed. Short words
         // cannot be checked that way at all, because at that length every string has a near miss, so
         // they are settled by the phrase around them instead.
-        // Judged on the SHORTER of the two letter cores. The evidence is the winner's dictionary hit,
-        // and a hit on two letters means nothing whichever side it is on: "рухх" renders "he[[" whose
-        // core is "he", and judging by the four typed letters converted a typo into "he[[".
+        // Judged on the letters of the WINNER: the word it would become. The evidence is the winner's
+        // dictionary hit, and a hit on two letters means nothing: "рухх" renders "he[[" whose core is
+        // "he", and judging by the four typed letters converted a typo into "he[[".
+        //
+        // It used to be the shorter of the two sides, which also punished a short TYPED side, and
+        // that is every Cyrillic word with х, ъ, ж, э, б or ю in it: "хочу" typed on the English
+        // layout is "[jxe", three letters, held as too short. 15 of the 180 corpus words of four and
+        // five letters typed alone on English waited for the trigger that way (December 2026). Four
+        // typed symbols count as four when they become four letters. Counting every typed symbol was
+        // measured too and converts typos: see LengthByWinner.
         var currentCore = SoftGates.LetterCore(current.Text).ToLowerInvariant();
-        var coreLength = Math.Min(currentCore.Length, winners.Min(w => SoftGates.LetterCore(w.Converted).Length));
+        var winnerLength = winners.Min(w => SoftGates.LetterCore(w.Converted).Length);
+        var coreLength = LengthByWinner ? winnerLength : Math.Min(currentCore.Length, winnerLength);
         if (weighEvidence && coreLength < NearMissTrustedFrom)
         {
             // Short enough that the near-miss cross-check below would fire on anything, so the phrase

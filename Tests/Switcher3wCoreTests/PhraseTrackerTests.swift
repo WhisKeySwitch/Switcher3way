@@ -199,4 +199,70 @@ final class PhraseTrackerTests: XCTestCase {
         t.confirm(c, ifGeneration: t.generation)
         XCTAssertTrue(t.words.isEmpty)
     }
+
+    // MARK: Held words follow an ambiguous conversion
+
+    /// Renders as "<layout>:<count>", so each word's fate is readable in the segment.
+    private func heldTracker() -> PhraseTracker { simpleTracker() }
+
+    func testHeldWordsThatReadAsTheChosenLanguageAreCarried() {
+        // `,enb p` then an ambiguous word converted to uk: бути reads uk/ru, з is a single letter.
+        let t = heldTracker()
+        t.record(keys: keys(4), shownText: ",enb", spacesAfter: 1, kind: .defaulted(lang: "en"),
+                 heldReads: ["uk", "ru"])
+        t.record(keys: keys(1), shownText: "p", spacesAfter: 1, kind: .unrecognised(lang: "en"))
+        guard let c = t.heldCorrection(toLang: "uk", layoutID: "uk") else {
+            return XCTFail("the held word reads as uk and must come along")
+        }
+        XCTAssertEqual(c.oldSegment, ",enb p ")
+        XCTAssertEqual(c.newSegment, "uk:4 uk:1 ")
+        t.confirm(c, ifGeneration: t.generation)
+        XCTAssertNil(t.lockedLang, "a preference must not lock the phrase")
+        XCTAssertNil(t.words[0].heldReads, "a converted word is no longer held")
+        // A later Russian-only word still takes the run.
+        XCTAssertEqual(t.correction(toLang: "ru", layoutID: "ru")?.newSegment, "ru:4 ru:1 ")
+    }
+
+    func testAHeldWordThatReadsAsSomethingElseIsABarrier() {
+        let t = heldTracker()
+        t.record(keys: keys(3), shownText: "zr", spacesAfter: 1, kind: .defaulted(lang: "en"),
+                 heldReads: ["uk", "ru"])
+        t.record(keys: keys(2), shownText: "lf", spacesAfter: 1, kind: .defaulted(lang: "en"),
+                 heldReads: ["ru"])
+        XCTAssertNil(t.heldCorrection(toLang: "uk", layoutID: "uk"),
+                     "nothing before a held word that reads only as ru is converted to uk")
+        t.record(keys: keys(4), shownText: ",enb", spacesAfter: 1, kind: .defaulted(lang: "en"),
+                 heldReads: ["uk", "ru"])
+        XCTAssertEqual(t.heldCorrection(toLang: "uk", layoutID: "uk")?.oldSegment, ",enb ",
+                       "the span starts after the barrier")
+    }
+
+    func testAnUnrecognisedWordAloneStartsNothing() {
+        let t = heldTracker()
+        t.record(keys: keys(1), shownText: "p", spacesAfter: 1, kind: .unrecognised(lang: "en"))
+        XCTAssertNil(t.heldCorrection(toLang: "uk", layoutID: "uk"))
+    }
+
+    func testAWordAnEarlierPreferenceConvertedIsNotTouched() {
+        let t = heldTracker()
+        t.record(keys: keys(5), shownText: "добре", spacesAfter: 1, kind: .defaulted(lang: "ru"))
+        XCTAssertNil(t.heldCorrection(toLang: "uk", layoutID: "uk"))
+    }
+
+    func testNoHeldCorrectionAgainstALock() {
+        let t = heldTracker()
+        t.record(keys: keys(5), shownText: "hello", spacesAfter: 1, kind: .locked(lang: "en"))
+        t.record(keys: keys(4), shownText: ",enb", spacesAfter: 1, kind: .defaulted(lang: "en"),
+                 heldReads: ["uk", "ru"])
+        XCTAssertNil(t.heldCorrection(toLang: "uk", layoutID: "uk"))
+    }
+
+    func testTheSwitchTurnsItOff() {
+        let t = heldTracker()
+        t.record(keys: keys(4), shownText: ",enb", spacesAfter: 1, kind: .defaulted(lang: "en"),
+                 heldReads: ["uk"])
+        PhraseTracker.carriesHeldWordsWithAmbiguous = false
+        defer { PhraseTracker.carriesHeldWordsWithAmbiguous = true }
+        XCTAssertNil(t.heldCorrection(toLang: "uk", layoutID: "uk"))
+    }
 }

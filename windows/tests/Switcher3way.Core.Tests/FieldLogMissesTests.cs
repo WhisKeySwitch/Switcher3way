@@ -84,6 +84,17 @@ public class FieldLogMissesTests
         Assert.IsType<Outcome.Defer>(r.Evaluate(Keys, false));
     }
 
+    [Fact]
+    public void ShortWordBand_countsSymbolsThatBecomeLetters()
+    {
+        // "хочу" typed on the English layout is "[jxe": three letters as typed, four in the word it
+        // becomes. It used to be held as too short and a one-word message of it needed the trigger.
+        var (r, _) = Build(new() { ["en"] = "[jxe", ["uk"] = "хочу", ["ru"] = "хочу" },
+                           new() { ["uk"] = new() { "хочу" } }, current: "en");
+        var c = Assert.IsType<Outcome.Convert>(r.Evaluate(Keys, false));
+        Assert.Equal("uk", c.Decision.TargetLayoutId);
+    }
+
     // 3. A token with no letters is not a word anywhere, and short words do not settle the phrase.
 
     [Fact]

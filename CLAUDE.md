@@ -30,7 +30,7 @@ Windows terms (Win32/WinUI constraints, what the user sees), not by what macOS d
 pwsh windows/build-msi.ps1 -Version 0.4.0           # direct-download installer (WiX)
 pwsh windows/build-msix.ps1 -Version 0.4.0          # Store package → windows/dist/
 pwsh windows/build-msix.ps1 -Sideload -Sign         # a package you can actually install locally
-dotnet test windows/tests/Switcher3way.Core.Tests   # 352 tests, no app or permissions needed
+dotnet test windows/tests/Switcher3way.Core.Tests   # 359 tests, no app or permissions needed
 python windows/tools/verify-typo-guard.py           # drives the installed app, reads its own log
 ```
 
@@ -349,6 +349,34 @@ permission state. `rslog(...)` is the logger; auto-convert decisions log as `aut
   original. There is no user-configurable layout pair (the old Layout 1/2 pickers were removed).
 
 ## Current state
+
+- **Unreleased, both ports: a word's length is the letters it becomes** (December 2026,
+  `openspec/changes/short-words-that-open-a-phrase`). `хочу` typed on the English layout is `[jxe`:
+  three letters as typed, so it was held as too short and a one-word message of it needed the
+  trigger. Every Cyrillic word with х, ъ, ж, э, б or ю did this: 15 of the 180 corpus words of four
+  and five letters typed alone on English. The short-word band is now entered on the winner's
+  letter count (`LengthByWinner` / `lengthByWinner`); `рухх` → `he[[` is still held, because the
+  winner has two. Measured by `TypingSimulationTests.Words_typed_alone`, which **asserts that no
+  four- or five-letter word typed alone across scripts waits**: 81 of 81 and 99 of 99 act at once
+  (74 and 91 before), typo rows unchanged; on this Mac's NSSpellChecker 13 of 13 against 0.
+  Counting every typed symbol was measured and converts typos (uk 4 of 1,399 against 1). One corpus
+  phrase changes: an ambiguous word (`было`/`біло`) now acts at once on the preference where it
+  used to wait for the next word. Not run in either app.
+
+- **Unreleased, both ports: held words follow an ambiguous conversion** (December 2026,
+  `openspec/changes/carry-held-words-with-an-ambiguous-conversion`). `бути з тобою` typed on the
+  English layout came out as `,enb p тобою`: the last word, valid in Ukrainian and Russian, was
+  converted on the preference, and only a single-winner word went back for held words. Now a held
+  word remembers what it read as (`heldReads` / `HeldReads`), and a word converted on the preference
+  or the lock takes the held words before it that read as the chosen language
+  (`heldCorrection` / `BuildHeldCorrection`). A held word that reads as something else is a barrier;
+  nothing is locked. Measured by `TypingSimulationTests.Held_words_follow_an_ambiguous_conversion`,
+  switch `CarriesHeldWordsWithAmbiguous`: six-word phrases of Ukrainian typed on English come out
+  exact 340 of 341 instead of 318, Russian on English 345 of 387 instead of 340; the rule fired 0
+  times in 87,843 phrases of a writer fumbling their own language. **That damage run is wider than
+  the older gate** (one fumble anywhere, three letters and up) **and shows 30 phrases changed today,
+  rule off or on**: `пшиу` → `gibe`, `ifne` → `шату`, and one that takes the rest of the sentence.
+  Open. Windows `Engine.cs` is written and not compiled; neither app has been run with this.
 
 - **macOS, unreleased: the winning word is logged, and a trigger step that changes nothing goes
   last** (December 2026, `openspec/changes/explain-wins-and-skip-unchanged-cycle-steps`). From three
@@ -699,6 +727,17 @@ permission state. `rslog(...)` is the logger; auto-convert decisions log as `aut
   shows on first launch or after a permission reset — check it when it naturally appears.
 
 ## Known issues / next steps
+
+- **A four- or five-letter fumble at the start of a phrase can take the layout.** With one fumble
+  anywhere in a six-word phrase of the writer's own language, 30 of 87,843 phrases are changed
+  (`пшиу` → `gibe`, `ifne` → `шату`, `міта` → `мыта`, and `day my nmae is helen and` loses the rest
+  of the sentence). The older gate fumbles only the first word at six letters and up and reads 0.
+  **A fix was measured and rejected on 11 December 2026**: holding such a word when it looks like a
+  fumble of the typed language cut the 30 to 14 or to 1, and made 29 of 89 English words typed
+  alone on the Ukrainian layout wait for a second word (`that`, `this`, `when`). The user ruled
+  that out, and `Words_typed_alone` now fails the suite if a rule does it again. Unmeasured idea:
+  decide by how common the winning word is (the rule was right about `gibe` and `шату` and wrong
+  about `that`); it needs a common-word list the project does not have.
 
 - **Short-word lists are curated, so they are never finished** — `ShortWords.swift` decides which
   short dictionary hits are believed. A word missing from its own language's list can be converted

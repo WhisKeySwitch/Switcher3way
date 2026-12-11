@@ -164,6 +164,12 @@ public final class NWayResolver {
     /// this short are handed to the phrase around them instead of being decided here.
     public static let undecidableBelow = 4
 
+    /// Whether a word's length is the letter count of the word it would become (true), or the
+    /// shorter of that and the letters as typed (the rule before December 2026). A switch so the
+    /// measurement can print both columns (the Windows `TypingSimulationTests.Words_typed_alone`);
+    /// rerun it before changing this.
+    nonisolated(unsafe) public static var lengthByWinner = true
+
     /// The length from which `TypoGuard.nearMiss` is worth listening to. It asks whether *any*
     /// one-edit neighbour is real, and a word has roughly (alphabet x 2 x length) neighbours, so on
     /// short words it fires on everything. Measured on the Windows port against genuine wrong-layout
@@ -421,14 +427,21 @@ public final class NWayResolver {
         // How far the dictionary hit can be trusted depends almost entirely on how long the word is,
         // and the two guards below cover different bands of that. Short words cannot be cross-checked
         // for a typo at all — at that length every string has a near miss — so the phrase arbitrates.
-        // Judged on the SHORTER of the two letter cores. The evidence is the winner's dictionary hit,
-        // and a hit on two letters means nothing whichever side it is on: "рухх" (a doubled letter on
-        // рух) renders "he[[" whose core is "he", and judging by the four typed letters converted a
-        // typo into "he[[". Punctuation keys are letters on the other layout ([ is х, ; is ж), so
-        // the two cores differ in length routinely.
+        // Judged on the letters of the WINNER: the word it would become. The evidence is the winner's
+        // dictionary hit, and a hit on two letters means nothing: "рухх" (a doubled letter on рух)
+        // renders "he[[" whose core is "he", and judging by the four typed letters converted a typo
+        // into "he[[".
+        //
+        // It used to be the shorter of the two sides, which also punished a short TYPED side.
+        // Punctuation keys are letters on the other layout ([ is х, ; is ж, , is б), so "хочу" typed
+        // on the English layout is "[jxe", three letters, held as too short: 15 of the 180 corpus
+        // words of four and five letters typed alone on English waited for the trigger that way
+        // (Windows measurement, December 2026). Four typed symbols count as four when they become
+        // four letters. Counting every typed symbol converts typos; see `lengthByWinner`.
         let currentCore = SoftGates.letterCore(Array(current.string)).lowercased()
-        let coreLength = min(currentCore.count,
-                             winners.map { SoftGates.letterCore(Array($0.converted)).count }.min() ?? currentCore.count)
+        let winnerLength = winners.map { SoftGates.letterCore(Array($0.converted)).count }.min()
+            ?? currentCore.count
+        let coreLength = Self.lengthByWinner ? winnerLength : min(currentCore.count, winnerLength)
         if weighEvidence && coreLength < Self.nearMissTrustedFrom {
             if let phraseLang, let byPhrase = winners.first(where: { $0.lang == phraseLang }) {
                 guard dict.verifyTrust(byPhrase.lang) else {

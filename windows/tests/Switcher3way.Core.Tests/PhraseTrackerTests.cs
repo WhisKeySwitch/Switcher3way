@@ -4,6 +4,10 @@ using Kind = Switcher3way.Core.PhraseTracker.WordKind;
 
 namespace Switcher3way.Core.Tests;
 
+// Shares a collection with every class that reads or flips PhraseTracker's static measurement
+// switches: xUnit runs classes in parallel, and a measurement that turns a rule off for a moment
+// otherwise fails whichever tracker test happens to run during it.
+[Collection("PhraseTracker switches")]
 public class PhraseTrackerTests
 {
     // One-key words; the render func maps (first keycode, layoutId) → rendered text.
@@ -295,5 +299,55 @@ public class PhraseTrackerTests
         var t = MakeChecked(new() { [(1, "en")] = "in" }, never: new[] { "in" });
         t.Record(W(1), "шт", 1, new Kind.Defaulted("uk"));
         Assert.Null(t.BuildCorrection("en", "en"));
+    }
+
+    // ---- held words follow an ambiguous conversion
+
+    private static PhraseTracker HeldMake() => Make(new()
+    {
+        [(1, "uk")] = "бути", [(1, "ru")] = "бути",
+        [(2, "uk")] = "з",    [(2, "ru")] = "з",
+        [(3, "uk")] = "да",   [(3, "ru")] = "да",
+    });
+
+    [Fact]
+    public void BuildHeldCorrection_carriesHeldWordsThatReadAsTheChosenLanguage()
+    {
+        var t = HeldMake();
+        t.Record(W(1), ",enb", 1, new Kind.Defaulted("en"), heldReads: new[] { "uk", "ru" });
+        t.Record(W(2), "p", 1, new Kind.Unrecognised("en"));
+        var c = t.BuildHeldCorrection("uk", "uk");
+        Assert.NotNull(c);
+        Assert.Equal(",enb p ", c!.OldSegment);
+        Assert.Equal("бути з ", c.NewSegment);
+        t.Confirm(c, t.Generation);
+        Assert.Null(t.LockedLang);
+        Assert.Null(t.Words[0].HeldReads);
+        Assert.NotNull(t.BuildCorrection("ru", "ru"));   // a later Russian-only word still takes the run
+    }
+
+    [Fact]
+    public void BuildHeldCorrection_stopsAtAHeldWordThatReadsAsSomethingElse()
+    {
+        var t = HeldMake();
+        t.Record(W(1), ",enb", 1, new Kind.Defaulted("en"), heldReads: new[] { "uk", "ru" });
+        t.Record(W(3), "lf", 1, new Kind.Defaulted("en"), heldReads: new[] { "ru" });
+        Assert.Null(t.BuildHeldCorrection("uk", "uk"));
+        t.Record(W(1), ",enb", 1, new Kind.Defaulted("en"), heldReads: new[] { "uk", "ru" });
+        Assert.Equal(",enb ", t.BuildHeldCorrection("uk", "uk")!.OldSegment);
+    }
+
+    [Fact]
+    public void BuildHeldCorrection_leavesEverythingElseAlone()
+    {
+        var t = HeldMake();
+        t.Record(W(2), "p", 1, new Kind.Unrecognised("en"));           // starts nothing
+        t.Record(W(1), "бути", 1, new Kind.Defaulted("ru"));            // an earlier preference
+        Assert.Null(t.BuildHeldCorrection("uk", "uk"));
+
+        var locked = HeldMake();
+        locked.Record(W(9), "hello", 1, new Kind.Locked("en"));
+        locked.Record(W(1), ",enb", 1, new Kind.Defaulted("en"), heldReads: new[] { "uk", "ru" });
+        Assert.Null(locked.BuildHeldCorrection("uk", "uk"));
     }
 }

@@ -84,6 +84,38 @@ final class ShortWordPrecisionTests: XCTestCase {
         }
         XCTAssertTrue(converted.isEmpty, "real English words converted away: \(converted)")
     }
+
+    /// The fifteen corpus words the Windows measurement found waiting when typed alone on the
+    /// English layout (`хочу` is `[jxe`, three letters as typed), against the dictionary this Mac
+    /// really has. Printed with the old rule and the new, and asserted for the new: none may be held.
+    func testWordsWithAPunctuationKeyTypedAloneOnEnglishActAtOnce() throws {
+        let dict = RealDictionary()
+        try XCTSkipUnless(dict.isAvailable("uk") && dict.isAvailable("ru") && dict.isAvailable("en"),
+                          "needs the English, Ukrainian and Russian system dictionaries")
+        let resolver = NWayResolver(catalog: Fixture.catalog(current: Fixture.en), dict: dict,
+                                    exceptions: FakeExceptions())
+        let words: [(String, String)] = [
+            ("хочу", "uk"), ("свою", "uk"), ("буде", "uk"), ("хоча", "uk"), ("буває", "uk"),
+            ("була", "uk"), ("було", "uk"),
+            ("этот", "ru"), ("хотя", "ru"), ("этом", "ru"), ("было", "ru"), ("быть", "ru"),
+            ("хлеб", "ru"),
+        ]
+        defer { NWayResolver.lengthByWinner = true }
+        for byWinner in [false, true] {
+            NWayResolver.lengthByWinner = byWinner
+            var held: [String] = [], acted = 0, kept: [String] = []
+            for (word, lang) in words {
+                switch resolver.evaluate(keys: Fixture.keysForCyrillic(word, lang: lang), capsLock: false) {
+                case .convert, .ambiguous, .rescued: acted += 1
+                case .held: held.append(word)
+                case .keep: kept.append(word)
+                }
+            }
+            print("ALONE mac \(byWinner ? "by winner" : "shorter  "): \(acted)/\(words.count) act at once,"
+                  + " held \(held), kept \(kept)")
+            if byWinner { XCTAssertTrue(held.isEmpty, "still waiting for a second word: \(held)") }
+        }
+    }
     #endif
 }
 
