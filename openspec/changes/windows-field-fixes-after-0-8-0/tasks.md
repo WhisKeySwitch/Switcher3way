@@ -51,6 +51,8 @@ Applied on 10 December 2026. Three things did not go as the proposal expected, a
   - **Written and partly checked on the Windows machine, still to be run on the Mac.** `PhraseTracker.swift` (`.rescued`, the word check), `NWayResolver.isWord`, `AppDelegate` (records `.rescued`, passes the check; also passes `typedLang` to the vowel-less predicate), `RescuedWordTests.swift` (7 tests).
   - The Swift core compiles with the Windows toolchain (6.3.3). `swift test` cannot run there: the app target needs AppKit, `QuarantinedCandidateTests.swift` does not compile on that toolchain (main-actor `setUp`, not from this change), and its XCTest crashes at discovery on main-actor test classes. Through a stand-in runner in a scratch copy: the 7 new tests, the 6 vowel-less predicate tests and the 18 existing `PhraseTrackerTests` pass, 62 checks, 0 failed.
   - Not compiled anywhere: the `AppDelegate.swift` edits. Not run: the AppKit-guarded tests.
+  - **Later, on the Mac, 2026-12-10 (recorded in #144; supersedes the three notes above):** it builds, and `swift test` runs 195 tests with 0 failures in three runs out of four. One run reported "1 failure (0 unexpected)" with no failing test named in its output; it did not recur, and the same thing was seen once before this change, so it is not from this code.
+  - **Why the task is open:** the installed app is not checked. `Microsoft Store була` on the Ukrainian layout has not been typed on a Mac build, and the 1.7.9 DMG was cut before this code and does not contain it.
 
 ## 4. The read-back after a line break
 
