@@ -175,10 +175,11 @@ certification below.
 
 An overall PASS with 23 of 24 tests is the expected result. The one failure is the optional "Blocked
 executables" test, which no .NET app passes: it reads names out of the bundled runtime, the WinAppSDK
-bootstrapper and `en.dic`. Three of its messages are ours and are data, not calls: `cmd.exe` and
-`powershell.exe` in `Switcher3way.dll` (the default excluded-apps list) and `cmd` in
-`Switcher3way.Core.dll` (a listed English short word). A message naming one of our binaries that is
-not one of those three is worth reading.
+bootstrapper and `en.dic`. Four of its messages name our binaries. Three are data, not calls:
+`cmd.exe` and `powershell.exe` in `Switcher3way.dll` (the default excluded-apps list) and `cmd` in
+`Switcher3way.Core.dll` (a listed English short word). The fourth is `Switcher3way.exe` importing
+`shell32.dll!ShellExecuteW`: that is the .NET apphost, not our code. A message naming one of our
+binaries that is not one of those four is worth reading.
 
 ### Architecture: x64 only, deliberately
 
