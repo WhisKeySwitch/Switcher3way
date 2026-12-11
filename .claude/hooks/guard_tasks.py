@@ -16,8 +16,9 @@ import re
 import subprocess
 import sys
 
-ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-STATE = os.path.join(ROOT, ".claude", "state")
+from _common import ROOT, STATE, log, started
+
+HOOK = "guard_tasks"
 SIDES = {
     "swift": (("Sources/Switcher3wCore/", "Tests/Switcher3wCoreTests/", "Package.swift"),
               "tests-swift.ok", "swift test"),
@@ -73,6 +74,7 @@ def main():
         if not times or max(times) > stamped:
             stale.append(command)
     if stale:
+        log(HOOK, "deny: tick in %s, no passing run after the last change: %s" % (rel, " ; ".join(stale)))
         print(json.dumps({"hookSpecificOutput": {
             "hookEventName": "PreToolUse",
             "permissionDecision": "deny",
@@ -83,7 +85,8 @@ def main():
 
 
 if __name__ == "__main__":
+    started(HOOK)
     try:
         main()
-    except Exception:
-        pass
+    except Exception as e:  # fail open, but not silently
+        log(HOOK, "error: %r" % (e,))
