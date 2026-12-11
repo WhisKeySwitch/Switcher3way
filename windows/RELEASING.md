@@ -162,6 +162,24 @@ pwsh windows/build-msix.ps1                        # package for Partner Center
 pwsh windows/build-msix.ps1 -Sideload -Sign -Certify   # local install test + WACK (run elevated)
 ```
 
+**The local certification run is optional, and is not what certifies the app.** The Store runs its
+own certification after upload. The kit here is a ten-minute check ahead of a queue that takes a day
+or more, and it only covers the automatic tests. Run it when a release changes the manifest, a
+capability, the packaging, or adds something that launches another program or calls a new system
+API. Skip it for a release that only changes behaviour.
+
+It cannot catch what has failed this app. All three failed submissions of 0.4.0 were on 10.1.2.10
+Functionality, found by a reviewer using the app: a silent trigger, discarded input, dropped
+notifications. What guards against those is testing the packaged build by hand, and the notes for
+certification below.
+
+An overall PASS with 23 of 24 tests is the expected result. The one failure is the optional "Blocked
+executables" test, which no .NET app passes: it reads names out of the bundled runtime, the WinAppSDK
+bootstrapper and `en.dic`. Three of its messages are ours and are data, not calls: `cmd.exe` and
+`powershell.exe` in `Switcher3way.dll` (the default excluded-apps list) and `cmd` in
+`Switcher3way.Core.dll` (a listed English short word). A message naming one of our binaries that is
+not one of those three is worth reading.
+
 ### Architecture: x64 only, deliberately
 
 Both channels ship **x64 only**. Windows on ARM runs x64 under emulation, and the parts most likely to
