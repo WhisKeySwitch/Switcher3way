@@ -52,7 +52,7 @@
   the exceptions remove button are named.
 - [x] 6.2 Exceptions list: Delete removes selected rows, Cmd/Shift multi-select works, right-click
   Remove works, and a protected password-manager row resists all three.
-- [ ] 6.3 Esc and Cmd+W close Settings, Help, onboarding and purchase; Help reopens at its last
+- [x] 6.3 Esc and Cmd+W close Settings, Help, onboarding and purchase; Help reopens at its last
   size and position.
 - [x] 6.4 The conversion badge is legible over a light document and a dark one; with Reduce
   Transparency on it is opaque; with Reduce Motion on it does not fade; it never appears over a
@@ -111,7 +111,7 @@ By hand, on test build 2 (the user): VoiceOver as task 6.1 describes it, confirm
 `charactersIgnoringModifiers == "w"`, which is "ц" or "ш" on every Cyrillic layout, so the hand
 check passed only because the English layout was active. Now `characters`, which is "w" with Cmd
 held on those layouts (read from this Mac's layout tables by the verifier, not pressed). Caps Lock
-no longer defeats it. In test build 3. To be pressed under a Ukrainian or Russian layout.
+no longer defeats it. In test build 3, where the user confirmed it under a Cyrillic layout.
 
 What the hand checks above do and do not cover:
 - Test build 1 was the tree before the Help reload fix; test build 2 added that fix and is the
