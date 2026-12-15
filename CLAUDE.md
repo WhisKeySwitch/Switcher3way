@@ -378,7 +378,7 @@ permission state. `rslog(...)` is the logger; auto-convert decisions log as `aut
 
 ## Current state
 
-- **macOS, unreleased (for 1.7.11): the 27.3 permission split** (15 December 2026,
+- **macOS 1.7.11, not yet built for release: the 27.3 permission split** (15 December 2026,
   `openspec/changes/follow-the-27-3-permission-split`). macOS 27.3 split the Accessibility list in
   two: "System & App Protection Override", where this app lands, and an "Accessibility" list for
   apps with an Accessibility designation only. Adding an app offers two buttons and **the default
@@ -407,8 +407,10 @@ permission state. `rslog(...)` is the logger; auto-convert decisions log as `aut
   **A permission reading is not evidence the app can work**, on either side: trusted did not mean
   able to type, and granted did not mean the tap exists.
   Seen on screen: the wait, the checklist, Reset, both grants, conversions in TextEdit and Notes.
-  **Not seen:** the Choose Apps message itself (written after that measurement), whether a grant
-  made while the app runs is noticed without a relaunch, "Ask First", a restart as a login item,
+  The Choose Apps message was then seen, and a grant made while the app runs is noticed without a
+  relaunch; the check behind it must be the key-hold tap (HID level), because a session-level tap
+  can be created under Choose Apps and `CGPreflightPostEventAccess()` stays false in the running
+  process after the override is granted. **Not seen:** the new Reset, "Ask First", a restart as a login item,
   and any language but English. be/bg/hy/ka sentences were not checked by a native speaker. The
   self-signed to Developer ID migration now needs the user to press Reset.
 
