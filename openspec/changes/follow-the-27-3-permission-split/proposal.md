@@ -29,8 +29,13 @@ The app is wrong about this in three ways:
 - The onboarding checklist names the list the running macOS shows: "Accessibility" before 27,
   "Device Control and Data Access" on 27.0 to 27.2, "System & App Protection Override" from 27.3,
   in Apple's own translation for each interface language that macOS has.
-- From 27.3 the checklist says which switch to turn on ("Control Your Entire Mac and All Apps", as
-  Apple translates it) and that the system's warning and password request are expected.
+- From 27.3 the checklist says which of the two buttons macOS offers to press ("Override System
+  Protections", not the default "Choose Apps", both as Apple translates them) and what the
+  dialog after it asks.
+- A Choose Apps grant is recognised and reported as not granted, with the reason. Measured: under
+  it the app detects the word, switches the layout, and macOS drops the correction.
+- A keyboard tap that cannot be created is retried once at a time and shown as a fault. Reset
+  clears only what reads as missing and relaunches. The Input Monitoring button opens its list.
 - The user guides (en/uk/ru), `README.md` and `NOTES-3WAY.md` describe the 27.3 names and flow.
 - Measured with the user before release, because each grant needs the admin password: what the app
   sees under a chosen-apps grant and under "Ask First", whether the settings link opens the new

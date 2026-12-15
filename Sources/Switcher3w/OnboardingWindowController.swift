@@ -29,6 +29,7 @@ final class OnboardingWindowController: NSObject, NSWindowDelegate {
     /// "working" on their word.
     var monitoringIsRunning: (() -> Bool)?
     private var noticeLabel: NSTextField?
+    private var hintLabel: NSTextField?
     private var resetButton: NSButton?
 
     private var accGranted: Bool { Permissions.accessibility }
@@ -146,12 +147,15 @@ final class OnboardingWindowController: NSObject, NSWindowDelegate {
         footer.orientation = .horizontal
         footer.translatesAutoresizingMaskIntoConstraints = false
 
-        // macOS 27.3 gives this grant a scope and the app needs the widest one. Say which switch,
-        // by Apple's name for it, and that the alarming dialog is the expected one.
+        // macOS 27.3 offers two buttons when the app is added and makes the one that does not
+        // work for this app the default. Say which to press, by Apple's names for both, and what
+        // the dialog after it asks. `refresh` swaps this for the Choose Apps diagnosis.
         var belowBox: [NSView] = []
         if pane == .protectionOverride {
             let hint = FormUI.footnote(L10n.onboardingAccessibilityHint273)
             hint.alignment = .left
+            hint.preferredMaxLayoutWidth = 400
+            hintLabel = hint
             belowBox.append(hint)
         }
 
@@ -272,6 +276,7 @@ final class OnboardingWindowController: NSObject, NSWindowDelegate {
     }
 
     private var inpTrailingShowsGranted = false
+    private var lastLimited = false
 
     /// Redraws the rows to match the current permission state.
     private func refresh() {
@@ -285,6 +290,15 @@ final class OnboardingWindowController: NSObject, NSWindowDelegate {
         let granted = (accGranted ? 1 : 0) + (Permissions.asksForInputMonitoring && inpGranted ? 1 : 0)
         // "Working" is said only when the monitor runs. Granted-but-not-running is its own
         // state and gets its own sentence; the notice and Reset stay for it.
+        // Added with Choose Apps: the row stays ungranted, and the hint becomes the reason.
+        let limited = Permissions.accessibilityIsLimited
+        hintLabel?.stringValue = limited ? L10n.onboardingAccessibilityLimited : L10n.onboardingAccessibilityHint273
+        hintLabel?.textColor = limited ? .systemOrange : .tertiaryLabelColor
+        if limited != lastLimited {
+            lastLimited = limited
+            rslog("Onboarding: accessibility \(limited ? "is limited to chosen apps — saying so" : "is no longer limited")")
+        }
+
         let running = monitoringIsRunning?() ?? true
         noticeLabel?.isHidden = granted == total && running
         resetButton?.isHidden = granted == total && running
@@ -355,7 +369,16 @@ final class OnboardingWindowController: NSObject, NSWindowDelegate {
 
     @objc private func openInputMonitoringSettings() {
         // System dialog: adds the app to the Input Monitoring list automatically.
-        CGRequestListenEventAccess()
+        let answered = CGRequestListenEventAccess()
+        rslog("Onboarding: Input Monitoring requested (request returned \(answered))")
+
+        // On macOS 27.3, after the entry had been reset, that call showed nothing at all: no
+        // dialog, and the button looked dead (15 December 2026). Same remedy as the row above:
+        // open the list as well, so the press always does something the user can see.
+        if let url = URL(string: "x-apple.systempreferences:"
+                                 + "com.apple.settings.PrivacySecurity.extension?Privacy_ListenEvent") {
+            NSWorkspace.shared.open(url)
+        }
     }
 
     @objc private func launchAtLoginChanged(_ sender: NSSwitch) {

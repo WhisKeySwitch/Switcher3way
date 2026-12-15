@@ -33,7 +33,64 @@ enum Permissions {
         !asksForInputMonitoring || capsLockTrigger
     }
 
-    static var accessibility: Bool { AXIsProcessTrusted() }
+    /// Accessibility as far as the app's work is concerned: trusted, and able to type.
+    ///
+    /// From macOS 27.3 `AXIsProcessTrusted()` alone is not that. An app added to System & App
+    /// Protection Override with **Choose Apps** reads as trusted, with any apps chosen or none,
+    /// and macOS then drops every key event it posts. Measured 15 December 2026, TextEdit chosen
+    /// and Notes not: the word was detected and the layout switched in both, the corrected word
+    /// arrived in neither, the focused field was readable in TextEdit only (`AXError -25211` in
+    /// Notes, so the password guard was blind there), and the active tap that holds keys during a
+    /// rewrite could not be created. The app showed its conversion chip throughout. With
+    /// **Override System Protections** all of it worked. What told the two apart:
+    ///
+    ///     Choose Apps                  accessibility=true postEvent=false
+    ///     Override System Protections  accessibility=true postEvent=true
+    ///
+    /// So on 27.3 the grant counts only when events can be posted. Earlier versions keep the
+    /// plain reading: nothing about them was measured, and they have no scoped grant.
+    static var accessibility: Bool {
+        guard AXIsProcessTrusted() else { return false }
+        return accessibilityPane != .protectionOverride || canPostEvents
+    }
+
+    /// Trusted, but added with Choose Apps: the state above. The checklist says so in words,
+    /// because "not granted" beside a switch that is on in System Settings explains nothing.
+    static var accessibilityIsLimited: Bool {
+        accessibilityPane == .protectionOverride && AXIsProcessTrusted() && !canPostEvents
+    }
+
+    /// Whether macOS will deliver events this process posts. The preflight is the documented
+    /// question. Its sibling for Input Monitoring is cached per process (it went on answering
+    /// "granted" after a reset), and whether this one goes stale the other way, still "no" after
+    /// the user grants the override, was not measured. So a "no" is checked against the thing
+    /// itself: an active event tap can be created only with the full grant. Asked at most every
+    /// two seconds; the tap is created disabled-at-once and never joins a run loop.
+    static var canPostEvents: Bool {
+        if CGPreflightPostEventAccess() { return true }
+        if let last = lastProbe, Date().timeIntervalSince(last.at) < 2 { return last.result }
+        let result = activeTapCanBeCreated()
+        if result && !probeDisagreementLogged {
+            probeDisagreementLogged = true
+            logAlways("permissions: postEvent preflight says no but an active tap can be created"
+                      + " — treating the grant as full (the preflight is stale in this process)")
+        }
+        lastProbe = (Date(), result)
+        return result
+    }
+    private static var lastProbe: (at: Date, result: Bool)?
+    private static var probeDisagreementLogged = false
+
+    private static func activeTapCanBeCreated() -> Bool {
+        guard let tap = CGEvent.tapCreate(
+            tap: .cgSessionEventTap, place: .tailAppendEventTap, options: .defaultTap,
+            eventsOfInterest: CGEventMask(1 << CGEventType.keyDown.rawValue),
+            callback: { _, _, event, _ in Unmanaged.passUnretained(event) }, userInfo: nil)
+        else { return false }
+        CGEvent.tapEnable(tap: tap, enable: false)
+        CFMachPortInvalidate(tap)
+        return true
+    }
 
     /// Input Monitoring as far as this build is concerned. The Store build does not ask for it, so
     /// it is satisfied by definition there: its keyboard access comes with the Accessibility grant,
@@ -50,6 +107,8 @@ enum Permissions {
     static var logLine: String {
         asksForInputMonitoring
             ? "Permissions: accessibility=\(accessibility) inputMonitoring=\(CGPreflightListenEventAccess())"
+              + " postEvent=\(CGPreflightPostEventAccess())"
+              + (accessibilityIsLimited ? " — added with Choose Apps: cannot type, treated as not granted" : "")
             : "Permissions: accessibility=\(accessibility) (App Store build: no Input Monitoring request;"
               + " preflight reports \(CGPreflightListenEventAccess()))"
     }
@@ -64,9 +123,9 @@ enum Permissions {
         case deviceControl
         /// "System & App Protection Override": 27.3 on. That update split the list in two and
         /// kept the name "Accessibility" for a second one that only lists apps with an
-        /// Accessibility designation (screen readers, voice control), which this app is not. The
-        /// grant here has a scope: chosen apps, or "Control Your Entire Mac and All Apps", which
-        /// is the one this app needs, since it rewrites text wherever the user types.
+        /// Accessibility designation (screen readers, voice control), which this app is not. An
+        /// app is added here with one of two buttons: "Choose Apps", macOS's default, or
+        /// "Override System Protections", which this app needs. See `accessibility` for why.
         case protectionOverride
 
         static func on(_ version: OperatingSystemVersion) -> AccessibilityPane {

@@ -148,9 +148,11 @@ open /Applications/Switcher3way.app
 The app needs **Accessibility** (read/rewrite text) and **Input Monitoring** (see keystrokes).
 Grant once in System Settings → Privacy & Security. The Accessibility grant is one TCC service
 under three names: "Accessibility" before macOS 27, "Device Control and Data Access" on 27.0 to
-27.2, and **"System & App Protection Override" from 27.3**, where it also has a scope and the app
-needs "Control Your Entire Mac and All Apps" (`Permissions.AccessibilityPane`). With the stable cert these persist across
-rebuilds. Verify from the log (see Debugging): `Permissions: accessibility=true inputMonitoring=true`.
+27.2, and **"System & App Protection Override" from 27.3**, where the app must be added with
+"Override System Protections", not the default "Choose Apps" (`Permissions.accessibility`). With the stable cert these persist across
+rebuilds. Verify from the log (see Debugging):
+`Permissions: accessibility=true inputMonitoring=true postEvent=true`. On 27.3 `postEvent=false`
+beside `accessibility=true` is a Choose Apps grant: the app detects words and cannot rewrite them.
 If accessibility is false, the app can't convert anything — this was the entire cause of an
 earlier "it doesn't work".
 
@@ -376,23 +378,39 @@ permission state. `rslog(...)` is the logger; auto-convert decisions log as `aut
 
 ## Current state
 
-- **macOS, unreleased (for 1.7.11): the app follows the 27.3 permission split and no longer resets
-  its own grant** (15 December 2026, `openspec/changes/follow-the-27-3-permission-split`). macOS
-  27.3 split the Accessibility list in two: "System & App Protection Override", where this app
-  lands, and an "Accessibility" list for apps with an Accessibility designation only. The grant
-  has a scope (whole Mac or chosen apps) and approving it shows a warning about bypassing system
-  protections and asks for an admin password. Apple says earlier grants stay in effect. On this
-  Mac the first launch after the update read both permissions as false three minutes after boot;
-  the app took that as "reset after update", ran `tccutil reset` on its own entries and made the
-  loss certain. Now a missing reading on an install that had its permissions is watched for 15
-  seconds, the checklist appears only if it is still missing, and the reset is a button on it
-  (`permissions:` lines, written with `logAlways`). The checklist names the 27.3 list and the
-  whole-Mac switch in Apple's own translations, read from that version's System Settings.
-  **Built and unit-tested only. Nothing here has been seen on screen**: not the new checklist, not
-  the wait, not the button. Unmeasured and blocking the release: what `AXIsProcessTrusted` says
-  under a chosen-apps grant, what "Ask First" does to a rewrite, whether the settings link opens
-  the new list, and whether the first missing reading was real (tasks 4.1 to 4.7). The 15 seconds
-  is a judgement. The self-signed to Developer ID migration now needs the user to press Reset.
+- **macOS, unreleased (for 1.7.11): the 27.3 permission split** (15 December 2026,
+  `openspec/changes/follow-the-27-3-permission-split`). macOS 27.3 split the Accessibility list in
+  two: "System & App Protection Override", where this app lands, and an "Accessibility" list for
+  apps with an Accessibility designation only. Adding an app offers two buttons and **the default
+  one, Choose Apps, does not work for this app.** Measured in the installed app, TextEdit chosen
+  and Notes not: the word was detected and the layout switched in both, the corrected word
+  arrived in neither (macOS drops posted keys), the focused field was unreadable in Notes
+  (`AXError -25211`, so the password guard was blind), the key-hold tap could not be created,
+  and `AXIsProcessTrusted()` said true throughout while the chip showed a conversion. With
+  **Override System Protections** everything works; macOS wants an OK on each of five lines
+  ("Read, Change, Delete, and Export All Your Data"…) and a password, and then shows a permanent
+  menu-bar indicator, "Accessing keyboard and mouse". **The reading that tells the two apart is
+  `CGPreflightPostEventAccess()`**: false under Choose Apps, true under the override. So on 27.3
+  `Permissions.accessibility` is trusted *and* able to post, a Choose Apps grant is reported as
+  not granted, and the checklist says why and which button to press, in Apple's translations of
+  the list and both buttons.
+  **The app no longer resets its own grant.** The first launch after the update read both
+  permissions as false three minutes after boot; the app took that as "reset after update" and ran
+  `tccutil reset`. Now a missing reading on an install that had its permissions is watched for 15
+  seconds (a judgement, not a measurement), the checklist appears only if it is still missing,
+  and Reset is a button that clears only what reads as missing and relaunches.
+  **Three older faults came out of the same session.** A tap that could not be created was retried
+  by every caller at once (852 failed creates in a minute, 2.6 MB of log): one retry at a time
+  now, with a fault after three. `CGPreflightListenEventAccess()` is cached per process and went
+  on saying "granted" after a reset. And the Input Monitoring button only asked for the system
+  prompt, which did not appear; it opens the list as well.
+  **A permission reading is not evidence the app can work**, on either side: trusted did not mean
+  able to type, and granted did not mean the tap exists.
+  Seen on screen: the wait, the checklist, Reset, both grants, conversions in TextEdit and Notes.
+  **Not seen:** the Choose Apps message itself (written after that measurement), whether a grant
+  made while the app runs is noticed without a relaunch, "Ask First", a restart as a login item,
+  and any language but English. be/bg/hy/ka sentences were not checked by a native speaker. The
+  self-signed to Developer ID migration now needs the user to press Reset.
 
 - **Unreleased, both ports: a word's length is the letters it becomes** (December 2026,
   `openspec/changes/short-words-that-open-a-phrase`). `хочу` typed on the English layout is `[jxe`:

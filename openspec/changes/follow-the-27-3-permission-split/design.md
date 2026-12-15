@@ -28,9 +28,9 @@ See proposal.md for what changed in macOS 27.3. What shapes the approach:
 
 - Requesting the Accessibility designation. Apple reserves it for assistive technology and has
   not published the entitlement.
-- Detecting the scope of the grant. No API for it is documented; task 4.1 measures what
-  `AXIsProcessTrusted` says under a chosen-apps grant, and the app acts on that only if it turns
-  out to be readable.
+- Working under a Choose Apps grant. Task 4.1 measured that macOS drops posted keys there in
+  every app, chosen or not; the app detects the state (`CGPreflightPostEventAccess()` is false)
+  and asks for the other button.
 - The Mac App Store flavour beyond compiling.
 
 ## Decisions
@@ -55,9 +55,15 @@ button. So a later launch with the permission still missing takes the same wait-
 `.deviceControl` or `.protectionOverride` from the OS version, replacing the boolean
 `accessibilityPaneIsRenamed`.
 
-**Apple's translations, copied.** The list name and the whole-Mac switch name are read from
-`SecurityPrivacyExtension.appex`'s `Localizable.loctable` on 27.3 (`ACCESSIBILITY` and
-`ACCESSIBILITY_DESTINATIONS_GLOBAL_SWITCH`) for en, ru, de, fr, es, pt (pt_BR), zh (zh_CN), ja, ko,
+**Granted means able to type.** On 27.3 `Permissions.accessibility` is `AXIsProcessTrusted()` and
+`CGPreflightPostEventAccess()`. A "no" from the preflight is checked against creating an active
+event tap, at most every two seconds, because the Input Monitoring preflight was seen to be cached
+per process and a stale "no" would leave the checklist stuck. Earlier versions keep the plain
+reading.
+
+**Apple's translations, copied.** The list name and the two button names are read from
+`SecurityPrivacyExtension.appex`'s `Localizable.loctable` on 27.3 (`ACCESSIBILITY`,
+`ACCESSIBILITY_ADD_BYPASS` and `ACCESSIBILITY_ADD_CHOOSE_APPS`) for en, ru, de, fr, es, pt (pt_BR), zh (zh_CN), ja, ko,
 uk, pl, el. macOS has no be, bg, hy or ka interface, so those carry the English names their users'
 System Settings shows, as the 27.0 name already does. The sentence around the switch name is ours,
 with the name inserted, so a later rename by Apple is a two-string edit per language.
@@ -72,8 +78,11 @@ Protection Override".
   Settings already shows the switch on.
 - [15 s of an idle app after a real loss] → the status item shows not-working at once; the menu's
   check opens the checklist immediately.
-- [A chosen-apps grant may read as granted and work in some apps only] → the checklist asks for
-  the whole-Mac switch; task 4.1 measures the rest and is a release blocker.
+- [The override dialog lists messages, emails, photos and bank sites; some users will refuse it]
+  → the guide says what the list is and what the app reads. There is no lighter grant that
+  works: Choose Apps was measured.
+- [Downgrading from the override to Choose Apps while the app runs may go unnoticed if the post
+  preflight is cached] → not measured; a relaunch reads it correctly.
 - [Guidance names a switch Apple may rename] → the strings are isolated per language.
 - [The hy and ka sentences were not written by a native speaker] → same standing as the rest of
   those two tables; flagged in tasks.
