@@ -380,7 +380,7 @@ permission state. `rslog(...)` is the logger; auto-convert decisions log as `aut
 
 ## Current state
 
-- **macOS 1.7.11, not yet built for release: the 27.3 permission split** (15 December 2026,
+- **macOS 1.7.11, released 15 December 2026: the 27.3 permission split** (
   `openspec/changes/follow-the-27-3-permission-split`). macOS 27.3 split the Accessibility list in
   two: "System & App Protection Override", where this app lands, and an "Accessibility" list for
   apps with an Accessibility designation only. Adding an app offers two buttons and **the default
@@ -416,6 +416,9 @@ permission state. `rslog(...)` is the logger; auto-convert decisions log as `aut
   at once, so the wait has not been exercised by a real boot. **Not seen:** the new Reset,
   "Ask First", and any language but English. be/bg/hy/ka sentences were not checked by a native speaker. The
   self-signed to Developer ID migration now needs the user to press Reset.
+  Published to `switcher3way-releases` as `v1.7.11`; the published 1.7.10 image, installed on the
+  development Mac, found it, checked its signature, installed it and came back with both
+  permissions and the key-hold tap.
 
 - **Unreleased, both ports: a word's length is the letters it becomes** (December 2026,
   `openspec/changes/short-words-that-open-a-phrase`). `хочу` typed on the English layout is `[jxe`:
@@ -456,7 +459,7 @@ permission state. `rslog(...)` is the logger; auto-convert decisions log as `aut
   them. They are moved, never dropped. Windows needs neither: it logs the word and de-duplicates
   the cycle by text. In the 1.7.10 image; not yet run in the installed app.
 
-- **macOS — 1.7.10 is the next release** (December 2026; 1.7.9 was built twice as a candidate
+- **macOS — 1.7.10, released 11 December 2026** (1.7.11 above is the current one; 1.7.9 was built twice as a candidate
   and never published, so its number is not reused): one build carrying everything since
   1.7.4, namely the key hold, the dictionary warm-up and the redrawn installer window (the 1.7.5 and
   1.7.6 entries below), the two-capitals fix and its optional setting, the four- and five-letter
