@@ -312,7 +312,9 @@ final class OnboardingWindowController: NSObject, NSWindowDelegate {
         // Nothing left to press: the hint goes too, and the window closes up around what is
         // left. Otherwise the rows stretch to fill the space (seen: a double-height last row).
         let done = granted == total && running
-        if hintLabel?.isHidden != done || lastDone != done {
+        // Compared on `lastDone` alone: before 27.3 there is no hint label, and a comparison
+        // with it was true on every poll, so the window was resized once a second.
+        if lastDone != done {
             hintLabel?.isHidden = done
             lastDone = done
             if let win = window, let view = win.contentView {
