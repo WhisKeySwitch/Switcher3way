@@ -8,8 +8,6 @@ import Carbon
 final class SettingsWindowController {
     private var window: NSWindow?
     private var tabController: NSTabViewController?
-    /// Position of the About tab in the order built by `showWindow`.
-    private static let aboutTabIndex = 3
     private var statusSwitch: NSSwitch?
     private var statusTitleLabel: NSTextField?
     private var caretFlagSwitch: NSSwitch?
@@ -33,7 +31,11 @@ final class SettingsWindowController {
     /// application menu to hold About, so it lives here and the menu points at it.
     func showAbout() {
         showWindow()
-        tabController?.selectedTabViewItemIndex = Self.aboutTabIndex
+        // Found by what it is, not by where it sits, so a tab added before it cannot misdirect.
+        guard let tabs = tabController,
+              let index = tabs.tabViewItems.firstIndex(where: { $0.label == L10n.settingsTabAbout })
+        else { return }
+        tabs.selectedTabViewItemIndex = index
     }
 
     func showWindow() {
@@ -241,7 +243,7 @@ final class SettingsWindowController {
 
     private func buildAboutTab() -> NSView {
         let titleLabel = NSTextField(labelWithString: "Switcher3way")
-        titleLabel.font = AppFont.title
+        titleLabel.font = AppFont.appName
         titleLabel.alignment = .center
 
         let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?"

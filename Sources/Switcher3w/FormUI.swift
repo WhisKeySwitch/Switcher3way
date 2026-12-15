@@ -68,6 +68,8 @@ enum AppFont {
     static var caption: NSFont { .preferredFont(forTextStyle: .footnote) }
     static var captionBold: NSFont { bold(.preferredFont(forTextStyle: .footnote)) }
     static var title: NSFont { bold(.preferredFont(forTextStyle: .title2)) }
+    /// The app's name on the About tab: title1, 22 pt today. It was a fixed 20 pt.
+    static var appName: NSFont { bold(.preferredFont(forTextStyle: .title1)) }
 
     private static func bold(_ font: NSFont) -> NSFont {
         NSFontManager.shared.convert(font, toHaveTrait: .boldFontMask)

@@ -120,3 +120,12 @@ What the hand checks above do and do not cover:
   Esc and Cmd+W rest on sharing `KeyClosableWindow` with the windows that were pressed.
 - Help's remembered size and position: confirmed by the user together with its place in the
   guide, on test build 2.
+
+From the merge verifier's second read (a7f49ab, verified), fixed afterwards. In test build 4, where the
+About item was seen by script to open Settings titled `About`; the rest was not run in the app:
+- The About tab's app name had gone from 20 pt bold to 17 pt. It is now the title1 style, 22 pt
+  today: larger than before by two points, and no fixed size.
+- Help marked the guide as loaded when the load was requested. A failed load, or a web content
+  process that ended, now clears the mark so the next open reloads. The failure itself was never
+  seen, and was not provoked.
+- About is found by its label, not by being the fourth tab.

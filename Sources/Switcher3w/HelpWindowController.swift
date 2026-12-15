@@ -72,6 +72,27 @@ final class HelpWindowController: NSObject, WKNavigationDelegate {
 
     // MARK: - WKNavigationDelegate
 
+    // A load that did not finish is forgotten, so the next open tries again. Without this the
+    // guide was marked as loaded at the request, and a failure left the window blank until the
+    // language changed or the app restarted.
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!,
+                 withError error: Error) {
+        forgetLoad("did not start: \(error.localizedDescription)")
+    }
+
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        forgetLoad("failed: \(error.localizedDescription)")
+    }
+
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        forgetLoad("web content process ended")
+    }
+
+    private func forgetLoad(_ why: String) {
+        rslog("help: load \(why) — will reload on the next open")
+        loadedGuide = nil
+    }
+
     /// External links — to the default browser; only file URLs from the bundle
     /// (the guide itself, its anchors, and translations) stay inside the window.
     func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
