@@ -68,12 +68,12 @@ final class OnboardingWindowController: NSObject, NSWindowDelegate {
         icon.heightAnchor.constraint(equalToConstant: 56).isActive = true
 
         let title = NSTextField(labelWithString: L10n.onboardingTitle)
-        title.font = .boldSystemFont(ofSize: 17)
+        title.font = AppFont.title
         title.alignment = .center
 
         let subtitle = NSTextField(wrappingLabelWithString: Permissions.asksForInputMonitoring
                                    ? L10n.onboardingSubtitle : L10n.onboardingSubtitleOne)
-        subtitle.font = .systemFont(ofSize: 12)
+        subtitle.font = AppFont.callout
         subtitle.textColor = .secondaryLabelColor
         subtitle.alignment = .center
 
@@ -81,7 +81,7 @@ final class OnboardingWindowController: NSObject, NSWindowDelegate {
 
         if showLostNotice {
             let notice = NSTextField(wrappingLabelWithString: L10n.onboardingResetNotice)
-            notice.font = .systemFont(ofSize: 11)
+            notice.font = AppFont.small
             notice.textColor = .systemOrange
             notice.alignment = .center
             notice.preferredMaxLayoutWidth = 400
@@ -127,7 +127,7 @@ final class OnboardingWindowController: NSObject, NSWindowDelegate {
         // The status line wraps and has its own row: with a third button beside it, the
         // all-granted sentence was cut off and the buttons were squeezed to nothing.
         let step = NSTextField(wrappingLabelWithString: "")
-        step.font = .systemFont(ofSize: 11)
+        step.font = AppFont.small
         step.textColor = .tertiaryLabelColor
         step.preferredMaxLayoutWidth = 400
         stepLabel = step
@@ -188,7 +188,7 @@ final class OnboardingWindowController: NSObject, NSWindowDelegate {
 
         let vc = NSViewController()
         vc.view = content
-        let win = NSWindow(contentViewController: vc)
+        let win = KeyClosableWindow(contentViewController: vc)   // closes on Esc and Cmd+W
         win.styleMask = [.titled, .closable]
         win.title = L10n.onboardingTitle
         win.isReleasedWhenClosed = false
@@ -211,7 +211,7 @@ final class OnboardingWindowController: NSObject, NSWindowDelegate {
         bubble.widthAnchor.constraint(equalToConstant: 20).isActive = true
         bubble.heightAnchor.constraint(equalToConstant: 20).isActive = true
         let bubbleLabel = NSTextField(labelWithString: "\(number)")
-        bubbleLabel.font = .boldSystemFont(ofSize: 11)
+        bubbleLabel.font = AppFont.smallBold
         bubbleLabel.alignment = .center
         bubbleLabel.translatesAutoresizingMaskIntoConstraints = false
         bubble.addSubview(bubbleLabel)
@@ -225,11 +225,11 @@ final class OnboardingWindowController: NSObject, NSWindowDelegate {
         // with "System & App Protection Override", whose row ran into "Input Monitoring". The
         // list's name is longer still in German and Greek, so the title wraps too.
         let titleLabel = NSTextField(wrappingLabelWithString: title)
-        titleLabel.font = .boldSystemFont(ofSize: 13)
+        titleLabel.font = AppFont.headline
         titleLabel.textColor = .labelColor
         titleLabel.preferredMaxLayoutWidth = Self.rowTextWidth
         let subLabel = NSTextField(wrappingLabelWithString: subtitle)
-        subLabel.font = .systemFont(ofSize: 11)
+        subLabel.font = AppFont.small
         subLabel.textColor = .secondaryLabelColor
         subLabel.preferredMaxLayoutWidth = Self.rowTextWidth
         let textStack = NSStackView(views: [titleLabel, subLabel])
@@ -342,7 +342,9 @@ final class OnboardingWindowController: NSObject, NSWindowDelegate {
         guard let bubble, let trailing else { return }
         if let label = bubble.subviews.first as? NSTextField {
             label.stringValue = granted ? "✓" : "\(number)"
-            label.textColor = granted ? .white : .secondaryLabelColor
+            // The tick sits on the accent fill, so it takes the colour the system pairs with
+            // that fill rather than a fixed white.
+            label.textColor = granted ? .alternateSelectedControlTextColor : .secondaryLabelColor
         }
         bubble.layer?.backgroundColor = granted ? NSColor.controlAccentColor.cgColor : nil
         bubble.layer?.borderWidth = granted ? 0 : 1.5
@@ -353,7 +355,7 @@ final class OnboardingWindowController: NSObject, NSWindowDelegate {
         trailing.arrangedSubviews.forEach { $0.removeFromSuperview() }
         if granted {
             let label = NSTextField(labelWithString: L10n.onboardingGranted)
-            label.font = .boldSystemFont(ofSize: 11)
+            label.font = AppFont.smallBold
             label.textColor = .controlAccentColor
             trailing.addArrangedSubview(label)
         } else {

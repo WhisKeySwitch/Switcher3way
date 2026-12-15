@@ -9,11 +9,15 @@ import WebKit
 final class HelpWindowController: NSObject, WKNavigationDelegate {
     private var window: NSWindow?
     private var webView: WKWebView?
+    /// The guide file last loaded, so that reopening the window does not reload it.
+    private var loadedGuide: String?
 
     func show() {
         if window == nil { buildWindow() }
         window?.title = L10n.menuHelp
-        loadCurrentGuide()   // the language may have changed since the last open
+        // Reloaded only when the interface language has changed since the last open. A reload
+        // on every open put the reader back at the top of the guide each time.
+        loadCurrentGuide()
         window?.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
     }
@@ -23,7 +27,7 @@ final class HelpWindowController: NSObject, WKNavigationDelegate {
         web.navigationDelegate = self
         webView = web
 
-        let win = NSWindow(
+        let win = KeyClosableWindow(
             contentRect: NSRect(x: 0, y: 0, width: 720, height: 820),
             styleMask: [.titled, .closable, .resizable, .miniaturizable],
             backing: .buffered,
@@ -31,7 +35,11 @@ final class HelpWindowController: NSObject, WKNavigationDelegate {
         )
         win.contentView = web
         win.minSize = NSSize(width: 420, height: 400)
+        // The one resizable window, so the one whose size and place are the user's to keep.
+        // Centred only when there is no saved frame: `setFrameAutosaveName` restores one if it
+        // exists and saves every later change.
         win.center()
+        win.setFrameAutosaveName("Switcher3way.HelpWindow")
         win.isReleasedWhenClosed = false
         window = win
     }
@@ -41,13 +49,16 @@ final class HelpWindowController: NSObject, WKNavigationDelegate {
             rslog("help: no resource URL")
             return
         }
-        let file = helpDir.appendingPathComponent(Self.guideFileName(for: L10n.effectiveLanguage))
+        let name = Self.guideFileName(for: L10n.effectiveLanguage)
+        guard name != loadedGuide else { return }
+        let file = helpDir.appendingPathComponent(name)
         guard FileManager.default.fileExists(atPath: file.path) else {
             rslog("help: bundled guide missing at \(file.path)")
             return
         }
         // Read access to the whole help/ folder — so cross-language links work
         webView?.loadFileURL(file, allowingReadAccessTo: helpDir)
+        loadedGuide = name
     }
 
     /// The guide exists in en/uk/ru; the other 13 interface languages read the English one.

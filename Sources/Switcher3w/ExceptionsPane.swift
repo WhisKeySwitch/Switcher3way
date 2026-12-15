@@ -25,7 +25,7 @@ final class ExceptionsPane: NSObject, NSTableViewDataSource, NSTableViewDelegate
     private let searchField = NSSearchField()
     private let addButton = NSButton()
     private let removeButton = NSButton()
-    private let table = NSTableView()
+    private let table = ExceptionsTableView()
     /// Name/icon cache keyed by bundle id, to avoid hitting NSWorkspace on every cell vend.
     private var infoCache: [String: (text: String, icon: NSImage?)] = [:]
 
@@ -72,6 +72,9 @@ final class ExceptionsPane: NSObject, NSTableViewDataSource, NSTableViewDelegate
         addButton.translatesAutoresizingMaskIntoConstraints = false
 
         removeButton.title = "−"
+        // Announced by what it does, not as "minus".
+        removeButton.setAccessibilityLabel(L10n.commonRemove)
+        removeButton.toolTip = L10n.commonRemove
         removeButton.bezelStyle = .rounded
         removeButton.target = self
         removeButton.action = #selector(removeTapped)
@@ -94,6 +97,11 @@ final class ExceptionsPane: NSObject, NSTableViewDataSource, NSTableViewDelegate
         table.rowHeight = 24
         table.dataSource = self
         table.delegate = self
+        // What a Mac list is expected to answer: Cmd/Shift selection, Delete, a right-click menu.
+        // All three end in `removeSelected`/`remove`, which hold the protected-entry guard.
+        table.allowsMultipleSelection = true
+        table.onDelete = { [weak self] in self?.removeSelected() }
+        table.menuForRows = { [weak self] rows in self?.contextMenu(for: rows) }
         scroll.documentView = table
 
         let footer = FormUI.footnote(L10n.settingsExceptionsFooter)
@@ -179,7 +187,7 @@ final class ExceptionsPane: NSObject, NSTableViewDataSource, NSTableViewDelegate
             trailingView = FormUI.betaBadge("🔒 \(L10n.settingsAlwaysOff)")
         } else if adapter.kind == .apps {
             let sub = NSTextField(labelWithString: id)
-            sub.font = .systemFont(ofSize: 10)
+            sub.font = AppFont.caption
             sub.textColor = .tertiaryLabelColor
             sub.lineBreakMode = .byTruncatingMiddle
             trailingView = sub
@@ -209,8 +217,49 @@ final class ExceptionsPane: NSObject, NSTableViewDataSource, NSTableViewDelegate
     }
 
     private func updateRemoveButton() {
-        let row = table.selectedRow
-        removeButton.isEnabled = row >= 0 && row < items.count && !adapter.isProtected(items[row])
+        removeButton.isEnabled = !removable(table.selectedRowIndexes).isEmpty
+    }
+
+    /// The values behind `rows` that may be removed: in range and not protected. Values, not
+    /// indices, because the store can change under the table (learn-from-undo) between the
+    /// selection and the removal.
+    private func removable(_ rows: IndexSet) -> [String] {
+        rows.filter { $0 >= 0 && $0 < items.count }
+            .map { items[$0] }
+            .filter { !adapter.isProtected($0) }
+    }
+
+    /// The one removal path. Protected entries are dropped from the request here, so the
+    /// button, the Delete key and the context menu cannot differ on them.
+    private func remove(_ rows: IndexSet) {
+        let values = Set(removable(rows))
+        guard !values.isEmpty else { return }
+        var all = adapter.get()                 // re-sync with the live store (learn-from-undo etc.)
+        all.removeAll { values.contains($0) }   // remove by value, not by a stale index
+        adapter.set(all)
+        reload()
+    }
+
+    private func removeSelected() { remove(table.selectedRowIndexes) }
+
+    /// Right-click menu for the rows it would act on: the selection when the clicked row is
+    /// part of it, otherwise the clicked row alone. Remove is disabled when nothing in them
+    /// can be removed, so a protected row shows why nothing happens.
+    private func contextMenu(for rows: IndexSet) -> NSMenu? {
+        guard !rows.isEmpty else { return nil }
+        let menu = NSMenu()
+        menu.autoenablesItems = false
+        let item = NSMenuItem(title: L10n.commonRemove, action: #selector(removeFromMenu(_:)), keyEquivalent: "")
+        item.target = self
+        item.representedObject = rows
+        item.isEnabled = !removable(rows).isEmpty
+        menu.addItem(item)
+        return menu
+    }
+
+    @objc private func removeFromMenu(_ sender: NSMenuItem) {
+        guard let rows = sender.representedObject as? IndexSet else { return }
+        remove(rows)
     }
 
     // MARK: - Actions
@@ -235,16 +284,7 @@ final class ExceptionsPane: NSObject, NSTableViewDataSource, NSTableViewDelegate
         }
     }
 
-    @objc private func removeTapped() {
-        let row = table.selectedRow
-        guard row >= 0, row < items.count else { return }
-        let value = items[row]
-        guard !adapter.isProtected(value) else { return }
-        var all = adapter.get()                 // re-sync with the live store (learn-from-undo etc.)
-        all.removeAll { $0 == value }           // remove by value, not by a stale index
-        adapter.set(all)
-        reload()
-    }
+    @objc private func removeTapped() { removeSelected() }
 
     private func addApp() {
         let panel = NSOpenPanel()
@@ -308,5 +348,32 @@ final class ExceptionsPane: NSObject, NSTableViewDataSource, NSTableViewDelegate
         guard !id.hasSuffix("*"),
               let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) else { return nil }
         return NSWorkspace.shared.icon(forFile: url.path)
+    }
+}
+
+/// The exceptions table with the two interactions a plain `NSTableView` leaves to its owner:
+/// Delete/Backspace on the selection, and a right-click menu for the row under the pointer.
+final class ExceptionsTableView: NSTableView {
+    var onDelete: (() -> Void)?
+    var menuForRows: ((IndexSet) -> NSMenu?)?
+
+    override func keyDown(with event: NSEvent) {
+        // 51 = Delete (Backspace), 117 = Forward Delete. Only bare presses: a chord is not ours.
+        let bare = event.modifierFlags.intersection([.command, .control, .option]).isEmpty
+        if bare, event.keyCode == 51 || event.keyCode == 117, selectedRowIndexes.count > 0 {
+            onDelete?()
+            return
+        }
+        super.keyDown(with: event)
+    }
+
+    override func menu(for event: NSEvent) -> NSMenu? {
+        let row = self.row(at: convert(event.locationInWindow, from: nil))
+        guard row >= 0 else { return nil }
+        // As Finder does: a right-click outside the selection moves the selection to that row.
+        if !selectedRowIndexes.contains(row) {
+            selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
+        }
+        return menuForRows?(selectedRowIndexes)
     }
 }

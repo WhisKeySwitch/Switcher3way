@@ -55,9 +55,58 @@ final class FormBox: NSView {
     }
 }
 
+/// The app's text sizes, as system text styles: the sizes are the system's, and named here once
+/// so no view carries a point size of its own. On macOS today: body and headline 13 pt,
+/// subheadline 11, footnote 10, title2 17. Whether a system setting resizes them is not known.
+@MainActor
+enum AppFont {
+    static var body: NSFont { .preferredFont(forTextStyle: .body) }
+    static var headline: NSFont { .preferredFont(forTextStyle: .headline) }
+    static var callout: NSFont { .preferredFont(forTextStyle: .callout) }
+    static var small: NSFont { .preferredFont(forTextStyle: .subheadline) }
+    static var smallBold: NSFont { bold(.preferredFont(forTextStyle: .subheadline)) }
+    static var caption: NSFont { .preferredFont(forTextStyle: .footnote) }
+    static var captionBold: NSFont { bold(.preferredFont(forTextStyle: .footnote)) }
+    static var title: NSFont { bold(.preferredFont(forTextStyle: .title2)) }
+
+    private static func bold(_ font: NSFont) -> NSFont {
+        NSFontManager.shared.convert(font, toHaveTrait: .boldFontMask)
+    }
+}
+
+/// A window that closes on Esc and on Cmd+W. The app is an accessory with no menu bar, so there
+/// is no File > Close to carry Cmd+W and nothing maps Esc to cancel: each window answers the
+/// keys itself. A field editor that wants Esc (the search field clearing itself) still gets it
+/// first, because `cancelOperation` reaches the window only when nothing nearer took it.
+final class KeyClosableWindow: NSWindow {
+    override func cancelOperation(_ sender: Any?) {
+        performClose(sender)
+    }
+
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        let mods = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+        if event.type == .keyDown, mods == .command, event.charactersIgnoringModifiers == "w" {
+            performClose(nil)
+            return true
+        }
+        return super.performKeyEquivalent(with: event)
+    }
+}
+
 /// Factories for common form elements (rows, section headers, footnotes, badges).
 @MainActor
 enum FormUI {
+    /// Marks a row's title label, so a caller that must update it later finds it by what it is
+    /// and not by how it looks. It used to be found by its font, which broke on any font change.
+    static let rowTitleIdentifier = NSUserInterfaceItemIdentifier("FormUI.rowTitle")
+
+    /// The title label of a row built by `row(...)`.
+    static func titleLabel(in row: NSView) -> NSTextField? {
+        if let tf = row as? NSTextField, tf.identifier == rowTitleIdentifier { return tf }
+        for sub in row.subviews { if let hit = titleLabel(in: sub) { return hit } }
+        return nil
+    }
+
     /// Row "text on the left — control on the right". subtitle — a smaller gray second line (optional).
     static func row(title: String, subtitle: String? = nil, titleBold: Bool = false,
                     badge: String? = nil, control: NSView?) -> NSView {
@@ -65,7 +114,8 @@ enum FormUI {
         row.translatesAutoresizingMaskIntoConstraints = false
 
         let titleLabel = NSTextField(labelWithString: title)
-        titleLabel.font = titleBold ? .boldSystemFont(ofSize: 13) : .systemFont(ofSize: 13)
+        titleLabel.font = titleBold ? AppFont.headline : AppFont.body
+        titleLabel.identifier = rowTitleIdentifier
         titleLabel.lineBreakMode = .byTruncatingTail
         titleLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
 
@@ -85,7 +135,7 @@ enum FormUI {
         textStack.addArrangedSubview(titleStack)
         if let subtitle {
             let sub = NSTextField(wrappingLabelWithString: subtitle)
-            sub.font = .systemFont(ofSize: 11)
+            sub.font = AppFont.small
             sub.textColor = .secondaryLabelColor
             sub.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
             textStack.addArrangedSubview(sub)
@@ -98,6 +148,10 @@ enum FormUI {
             textStack.bottomAnchor.constraint(equalTo: row.bottomAnchor, constant: -9),
         ]
         if let control {
+            // A switch or popup has no text of its own: without this VoiceOver reads "on, switch".
+            if control is NSSwitch || control is NSPopUpButton {
+                control.setAccessibilityLabel(title)
+            }
             control.translatesAutoresizingMaskIntoConstraints = false
             control.setContentCompressionResistancePriority(.required, for: .horizontal)
             control.setContentHuggingPriority(.required, for: .horizontal)
@@ -120,7 +174,7 @@ enum FormUI {
     /// Section header: uppercase in small bold gray, as in System Settings.
     static func sectionHeader(_ title: String) -> NSTextField {
         let label = NSTextField(labelWithString: title.uppercased())
-        label.font = .boldSystemFont(ofSize: 11)
+        label.font = AppFont.smallBold
         label.textColor = .secondaryLabelColor
         return label
     }
@@ -128,7 +182,7 @@ enum FormUI {
     /// Footnote below a section — small gray, wrapping.
     static func footnote(_ text: String) -> NSTextField {
         let label = NSTextField(wrappingLabelWithString: text)
-        label.font = .systemFont(ofSize: 11)
+        label.font = AppFont.small
         label.textColor = .tertiaryLabelColor
         return label
     }
@@ -146,7 +200,7 @@ enum FormUI {
     /// A "pill" badge (BETA / always off): frame, uppercase, small font.
     static func betaBadge(_ text: String) -> NSView {
         let label = NSTextField(labelWithString: text)
-        label.font = .boldSystemFont(ofSize: 9)
+        label.font = AppFont.captionBold
         label.textColor = .secondaryLabelColor
         label.translatesAutoresizingMaskIntoConstraints = false
         let pill = PillView()
