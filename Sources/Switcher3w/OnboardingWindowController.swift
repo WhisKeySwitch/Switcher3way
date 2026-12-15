@@ -248,6 +248,12 @@ final class OnboardingWindowController: NSObject, NSWindowDelegate {
         row.spacing = 10
         row.edgeInsets = NSEdgeInsets(top: 10, left: 12, bottom: 10, right: 12)
         row.translatesAutoresizingMaskIntoConstraints = false
+        // Stated outright: with centre alignment the stack let three lines of text run to the
+        // row's edges, so the title sat on the separator above it.
+        NSLayoutConstraint.activate([
+            textStack.topAnchor.constraint(greaterThanOrEqualTo: row.topAnchor, constant: 10),
+            textStack.bottomAnchor.constraint(lessThanOrEqualTo: row.bottomAnchor, constant: -10),
+        ])
         return (row, bubble, trailing)
     }
 
@@ -308,7 +314,10 @@ final class OnboardingWindowController: NSObject, NSWindowDelegate {
             stepLabel?.stringValue = L10n.permissionsOkText
             SettingsManager.shared.permissionsWereGranted = true
         } else {
-            stepLabel?.stringValue = L10n.onboardingStep(min(granted + 1, total), total)
+            // The step named is the first row still open, not a count of the granted ones:
+            // with only the first row missing this read "Step 2 of 2".
+            let open = !accGranted ? 1 : min(2, total)
+            stepLabel?.stringValue = L10n.onboardingStep(open, total)
         }
     }
 
