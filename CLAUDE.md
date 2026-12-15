@@ -37,7 +37,7 @@ python windows/tools/verify-typo-guard.py           # drives the installed app, 
 **`-Version` does not stamp the package.** It names the output file and sets the *assembly* version;
 the MSIX Identity comes from a hardcoded `Version="…"` in `Package.appxmanifest` that the flag never
 touches. Since December 2026 `build-msix.ps1` refuses to build when the two disagree (`-Version 0.8.1`
-wants `0.8.1.0` in the manifest; not yet run on Windows). Edit both, then check the artifact rather than trusting the filename — a package called
+wants `0.8.1.0` in the manifest; the refusal was run on Windows on 11 December 2026, the matching path has not been). Edit both, then check the artifact rather than trusting the filename — a package called
 0.3.1 that identifies as 0.3.0.0 is indistinguishable from the shipped build once installed, and that
 is how a whole test session once ran against the wrong binary. `windows/RELEASING.md` has the check.
 
@@ -632,7 +632,8 @@ permission state. `rslog(...)` is the logger; auto-convert decisions log as `aut
   releases (`switcher3way-releases`), modernized UI (toolbar-tab
   Settings, onboarding checklist, status-first menu with Pause), stable signing, abort-safe
   retype with phrase-aware ambiguity resolution.
-- **Windows — 0.8.1 built, not submitted** (10 December 2026,
+- **Windows — 0.8.1 live on the Store** (built 10 December 2026; live by 11 December, on the
+  maintainer's word, not read back from the Store here;
   `openspec/changes/windows-field-fixes-after-0-8-0`). Six defects from one user's mail thread of 8
   and 9 December, with logs from two machines; five fixed, one not reproduced.
   **`шт` was being converted to `in`,** with the layout: 22 of the vowel-less rule's 27 firings in
@@ -665,9 +666,11 @@ permission state. `rslog(...)` is the logger; auto-convert decisions log as `aut
   Not fixed: the trigger ignoring a mouse selection in his Roundcube. On a current Roundcube in Edge
   the selection is found in both editors; the app now logs which element said nothing was selected.
   Built 2026-12-10: 352 tests, store and sideload packages read back as 0.8.1.0, 8 Notepad and 10
-  browser cases on the sideload package. Not done: the App Certification Kit (needs elevation),
-  Gmail by hand, the Mac.
-- **Windows — 0.8.0 on the Store** (submitted 7 December 2026; the development machine held a
+  browser cases on the sideload package (352 was the suite that day; it is 359 now). The App
+  Certification Kit, run by the maintainer the same day: overall PASS, 23 of 24, the one failure the
+  optional "Blocked executables" test (`windows/RELEASING.md` says what to expect from it). Not
+  done: Gmail by hand, and the installed Mac app (the Swift side builds and its suite passed there).
+- **Windows — 0.8.0, on the Store before 0.8.1** (submitted 7 December 2026; the development machine held a
   Store-signed 0.8.0.0 by 10 December). The first Windows
   build of the three "unreleased, both ports" entries above: the two-capitals conversion and its
   optional correction (`FixTwoCapitals`, off by default, the reason for the minor version), four- and
