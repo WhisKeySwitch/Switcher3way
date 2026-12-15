@@ -52,7 +52,7 @@
   the exceptions remove button are named.
 - [x] 6.2 Exceptions list: Delete removes selected rows, Cmd/Shift multi-select works, right-click
   Remove works, and a protected password-manager row resists all three.
-- [x] 6.3 Esc and Cmd+W close Settings, Help, onboarding and purchase; Help reopens at its last
+- [ ] 6.3 Esc and Cmd+W close Settings, Help, onboarding and purchase; Help reopens at its last
   size and position.
 - [x] 6.4 The conversion badge is legible over a light document and a dark one; with Reduce
   Transparency on it is opaque; with Reduce Motion on it does not fade; it never appears over a
@@ -77,14 +77,8 @@ Read from the installed app through the accessibility API, by script:
   clicked. On Auto-fix the two switches and the popup carry their row titles, and the `−` button
   reads `Remove`.
 
-Not run, and so tasks 6.1 to 6.5 stay open. Each needs a person at the keyboard: this
-environment's synthetic keystrokes are refused, so Esc, Cmd+W and Delete could not be pressed.
-- 6.1 VoiceOver itself speaking; only the labels it would read were checked.
-- 6.2 Delete, Cmd/Shift selection, right-click Remove, and a protected row against all three.
-- 6.3 Esc and Cmd+W on Settings, Help, the setup window and the purchase window (App Store
-  flavour only); the Help window's remembered frame.
-- 6.4 The badge over a light and a dark document, with Reduce Transparency and with Reduce Motion.
-- 6.5 Bold Text and larger text; the status card's On/Off label updating after the font change.
+Not run by script: anything that needs a key pressed, since this environment's synthetic
+keystrokes are refused. Those checks were done by hand afterwards and are recorded below.
 
 Choices made while implementing, where the tasks left room:
 - No new words for the status item's state. It reuses `settings.status.on` / `.off` and
@@ -112,3 +106,17 @@ By hand, on test build 2 (the user): the badge as task 6.4 describes it, confirm
 opacity and text brightness chosen above.
 
 By hand, on test build 2 (the user): VoiceOver as task 6.1 describes it, confirmed.
+
+**Task 6.3 reopened after the merge verifier's read of 262625f.** Cmd+W was tested against
+`charactersIgnoringModifiers == "w"`, which is "ц" or "ш" on every Cyrillic layout, so the hand
+check passed only because the English layout was active. Now `characters`, which is "w" with Cmd
+held on those layouts (read from this Mac's layout tables by the verifier, not pressed). Caps Lock
+no longer defeats it. In test build 3. To be pressed under a Ukrainian or Russian layout.
+
+What the hand checks above do and do not cover:
+- Test build 1 was the tree before the Help reload fix; test build 2 added that fix and is the
+  code of commit 262625f except for comment and record edits; test build 3 adds the Cmd+W fix.
+- The purchase window exists only in the App Store flavour, which was built and not opened. Its
+  Esc and Cmd+W rest on sharing `KeyClosableWindow` with the windows that were pressed.
+- Help's remembered size and position: confirmed by the user together with its place in the
+  guide, on test build 2.

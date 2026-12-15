@@ -84,8 +84,12 @@ final class KeyClosableWindow: NSWindow {
     }
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
-        let mods = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
-        if event.type == .keyDown, mods == .command, event.charactersIgnoringModifiers == "w" {
+        // `characters`, not `charactersIgnoringModifiers`: with Cmd held the system reports the
+        // Latin letter on a Cyrillic layout, and without it the same key is "ц" or "ш". For an
+        // app whose users type Ukrainian and Russian, the other reading never matched.
+        // Caps Lock and the numeric-pad and function flags are not part of the chord.
+        let mods = event.modifierFlags.intersection([.command, .shift, .option, .control])
+        if event.type == .keyDown, mods == .command, event.characters?.lowercased() == "w" {
             performClose(nil)
             return true
         }
