@@ -146,8 +146,15 @@ open /Applications/Switcher3way.app
 ## Permissions (required to function)
 
 The app needs **Accessibility** (read/rewrite text) and **Input Monitoring** (see keystrokes).
-Grant once in System Settings → Privacy & Security. With the stable cert these persist across
-rebuilds. Verify from the log (see Debugging): `Permissions: accessibility=true inputMonitoring=true`.
+Grant once in System Settings → Privacy & Security. The Accessibility grant is one TCC service
+under three names: "Accessibility" before macOS 27, "Device Control and Data Access" on 27.0 to
+27.2, and **"System & App Protection Override" from 27.3**, where the app must be added with
+"Override System Protections", not the default "Choose Apps" (`Permissions.accessibility`). With the stable cert these persist across
+rebuilds. Verify from the log (see Debugging):
+`Permissions: accessibility=true inputMonitoring=true postEvent=true`. On 27.3 a Choose Apps grant
+logs `accessibility=false … postEvent=false — added with Choose Apps`: the app would detect words
+and could not rewrite them, so it does not start. `accessibility=true` beside `postEvent=false`
+is a full grant made while the app was running (the preflight stays stale in that process).
 If accessibility is false, the app can't convert anything — this was the entire cause of an
 earlier "it doesn't work".
 
@@ -372,6 +379,43 @@ permission state. `rslog(...)` is the logger; auto-convert decisions log as `aut
   original. There is no user-configurable layout pair (the old Layout 1/2 pickers were removed).
 
 ## Current state
+
+- **macOS 1.7.11, not yet built for release: the 27.3 permission split** (15 December 2026,
+  `openspec/changes/follow-the-27-3-permission-split`). macOS 27.3 split the Accessibility list in
+  two: "System & App Protection Override", where this app lands, and an "Accessibility" list for
+  apps with an Accessibility designation only. Adding an app offers two buttons and **the default
+  one, Choose Apps, does not work for this app.** Measured in the installed app, TextEdit chosen
+  and Notes not: the word was detected and the layout switched in both, the corrected word
+  arrived in neither (macOS drops posted keys), the focused field was unreadable in Notes
+  (`AXError -25211`, so the password guard was blind), the key-hold tap could not be created,
+  and `AXIsProcessTrusted()` said true throughout while the chip showed a conversion. With
+  **Override System Protections** everything works; macOS wants an OK on each of five lines
+  ("Read, Change, Delete, and Export All Your Data"…) and a password, and then shows a permanent
+  menu-bar indicator, "Accessing keyboard and mouse". **The reading that tells the two apart is
+  `CGPreflightPostEventAccess()`**: false under Choose Apps, true under the override. So on 27.3
+  `Permissions.accessibility` is trusted *and* able to post, a Choose Apps grant is reported as
+  not granted, and the checklist says why and which button to press, in Apple's translations of
+  the list and both buttons.
+  **The app no longer resets its own grant.** The first launch after the update read both
+  permissions as false three minutes after boot; the app took that as "reset after update" and ran
+  `tccutil reset`. Now a missing reading on an install that had its permissions is watched for 15
+  seconds (a judgement, not a measurement), the checklist appears only if it is still missing,
+  and Reset is a button that clears only what reads as missing and relaunches.
+  **Three older faults came out of the same session.** A tap that could not be created was retried
+  by every caller at once (852 failed creates in a minute, 2.6 MB of log): one retry at a time
+  now, with a fault after three. `CGPreflightListenEventAccess()` is cached per process and went
+  on saying "granted" after a reset. And the Input Monitoring button only asked for the system
+  prompt, which did not appear; it opens the list as well.
+  **A permission reading is not evidence the app can work**, on either side: trusted did not mean
+  able to type, and granted did not mean the tap exists.
+  Seen on screen: the wait, the checklist, Reset, both grants, conversions in TextEdit and Notes.
+  The Choose Apps message was then seen, and a grant made while the app runs is noticed without a
+  relaunch; the check behind it must be the key-hold tap (HID level), because a session-level tap
+  can be created under Choose Apps and `CGPreflightPostEventAccess()` stays false in the running
+  process after the override is granted. Two restarts as a login item read everything as granted
+  at once, so the wait has not been exercised by a real boot. **Not seen:** the new Reset,
+  "Ask First", and any language but English. be/bg/hy/ka sentences were not checked by a native speaker. The
+  self-signed to Developer ID migration now needs the user to press Reset.
 
 - **Unreleased, both ports: a word's length is the letters it becomes** (December 2026,
   `openspec/changes/short-words-that-open-a-phrase`). `хочу` typed on the English layout is `[jxe`:

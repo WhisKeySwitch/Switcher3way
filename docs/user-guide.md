@@ -109,6 +109,31 @@ the list — on macOS 27 the app cannot raise that dialog for you. After Input
 Monitoring is granted, the app restarts itself once (macOS requires it). The same window offers
 a **Launch at login** switch.
 
+**macOS 27.3 changed this again.** The list is now called **System & App Protection Override**
+(a separate list named Accessibility is only for screen readers and similar tools, and
+Switcher3Way does not appear there). To add the app, press **+** under the list and pick
+Switcher3Way. macOS then offers two buttons, and the one it highlights is the wrong one for this
+app:
+
+- **Override System Protections** is the one Switcher3Way needs.
+- **Choose Apps** lets it see a word typed in the wrong layout but not type the correction, in
+  any app, chosen or not. The layout would switch and the word would stay as it was. If you added
+  the app this way, the checklist says so: remove it from the list and add it again.
+
+After **Override System Protections**, macOS lists everything an app with this access could do
+(read your data, browse as you, control your Mac, see what you type) and wants an **OK** on each
+line before **Allow** becomes active, then your password. The list is the same for every app that
+asks, and it describes what macOS stops guarding, not what this app does: Switcher3Way looks at
+the keys you type and the text field you are in, and nothing else. See "Privacy" below.
+
+While the app runs, macOS 27.3 shows a small indicator in the menu bar; clicking it reads
+"Switcher3Way — Accessing keyboard and mouse". That is macOS telling you which apps have this
+access, and it stays for as long as the app is running.
+
+Permissions you granted before updating to 27.3 stay in place. If the checklist says one is
+missing while System Settings shows it switched on, press **Reset Permissions** in the checklist
+and grant it again; the app no longer resets anything by itself.
+
 **The App Store version asks for one permission, not two.** It requires macOS 27 and needs only
 **Device Control and Data Access**, which on macOS 27 also covers seeing what you type — so its
 checklist has a single step and it never asks for Input Monitoring or restarts itself. Nothing you

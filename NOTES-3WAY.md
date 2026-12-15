@@ -182,10 +182,15 @@ once those installs are gone does publishing to both stop mattering — and by t
 is private anyway.
 
 **Migrating from the self-signed identity.** The switch changes the app's designated requirement,
-which drops Accessibility and Input Monitoring. That path is already handled:
-`AppDelegate.runPermissionWizard` notices "granted before, gone now", runs `tccutil reset` to clear
-the stale entries (which would otherwise show as ticked but do nothing), and opens the onboarding
-checklist with a reset notice. Users re-grant twice, once.
+which drops Accessibility and Input Monitoring. That path is handled, with one more click since
+1.7.11: `AppDelegate.runPermissionWizard` notices "granted before, missing now", waits 15 seconds
+in case the reading is early, and opens the onboarding checklist with a notice and a **Reset
+Permissions** button. The button runs `tccutil reset` to clear the stale entries (which otherwise
+show as ticked and do nothing); the user then grants both again. Until 1.7.11 the app ran that
+reset by itself on the first missing reading. It stopped because the first launch after macOS 27.3
+read both permissions as missing three minutes after boot, the app reset them, and a grant Apple
+says survives that update had to be approved again through 27.3's heavier dialog. See
+`openspec/changes/follow-the-27-3-permission-split`.
 
 The updater needs no such rescue as long as `signing/developer-id.conf` is filled in **before** the
 last self-signed release is cut — see "Why the Team ID is stamped into the bundle" in

@@ -52,6 +52,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, @preconcurrency UNUser
     /// Consecutive health checks that found the tap dead and could not revive it.
     private var tapFailStrikes = 0
     private static let tapFailStrikesBeforeActing = 2
+    /// Consecutive failures to *create* the tap, and whether a retry is already scheduled.
+    /// See the failure branch of `startMonitoring`.
+    private var tapCreateFailures = 0
+    private var tapRetryPending = false
     /// Watches for a permission grant that arrives while no onboarding window is open.
     ///
     /// The checklist polls, but it stops the moment its window closes — and the window itself
@@ -132,6 +136,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, @preconcurrency UNUser
             SettingsManager.shared.permissionsWereGranted = true
             if !self.monitoringActive { self.startMonitoring() }
             self.rebuildMenu()   // remove "Check Permissions…" from the menu
+        }
+        onboardingController.monitoringIsRunning = { [weak self] in self?.monitoringActive ?? false }
+        onboardingController.onRequestReset = { [weak self] in
+            self?.resetPermissions()
         }
         onboardingController.onRequestRestart = { [weak self] in
             self?.restartApp()
@@ -259,7 +267,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, @preconcurrency UNUser
             SettingsManager.shared.permissionsWereGranted = true
             if !monitoringActive { startMonitoring() }
             // A manual check from the menu should give a visible response: window in the "all granted" state.
-            if interactive { onboardingController.show() }
+            // With the monitor still not running, the window needs its notice and Reset button.
+            if interactive { onboardingController.show(lostNotice: !monitoringActive) }
             return
         }
 
@@ -267,13 +276,36 @@ final class AppDelegate: NSObject, NSApplicationDelegate, @preconcurrency UNUser
         // leaves the checklist window open.
         startWatchingForPermissions()
 
-        // Permissions were granted before but are now reset (update): clean the TCC entries
-        // and show the checklist with a reset note.
+        // An install that had its permissions and now reads one as missing. This used to be taken
+        // as "macOS reset them after an update": the app ran `tccutil reset` on its own entries
+        // at once and showed the checklist. On the first launch after macOS 27.3 (15 December
+        // 2026) that turned one false reading, three minutes after boot, into a certain loss, and
+        // from 27.3 a new grant costs the user a warning about bypassing system protections and
+        // an admin password. Apple says grants survive that update. So: nothing is reset here.
+        // The watcher above starts monitoring if the reading changes; the checklist appears only
+        // if it has not after a short wait, and the reset is a button on it.
         if SettingsManager.shared.permissionsWereGranted {
-            rslog("Permissions were previously granted — reset detected after update")
-            SettingsManager.shared.permissionsWereGranted = false
-            resetPermissions()
-            onboardingController.show(resetNotice: true)
+            if interactive {
+                onboardingController.show(lostNotice: true)
+                return
+            }
+            let readAt = Date()
+            logAlways("permissions: read as missing on an install that had them"
+                      + " (accessibility=\(acc) inputMonitoring=\(inp)) — waiting"
+                      + " \(Int(Self.lostPermissionWait)) s before asking, nothing reset")
+            DispatchQueue.main.asyncAfter(deadline: .now() + Self.lostPermissionWait) { [weak self] in
+                guard let self else { return }
+                if self.monitoringActive || Permissions.allGranted {
+                    logAlways("permissions: granted within"
+                              + " \(Int(Date().timeIntervalSince(readAt))) s of a missing reading"
+                              + " — the first reading was early, nothing was shown or reset")
+                    return
+                }
+                logAlways("permissions: still missing after \(Int(Self.lostPermissionWait)) s"
+                          + " (accessibility=\(Permissions.accessibility)"
+                          + " inputMonitoring=\(Permissions.inputMonitoring)) — showing the checklist")
+                self.onboardingController.show(lostNotice: true)
+            }
             return
         }
 
@@ -281,21 +313,44 @@ final class AppDelegate: NSObject, NSApplicationDelegate, @preconcurrency UNUser
         onboardingController.show()
     }
 
-    /// Resets old permission entries for our bundle ID
+    /// How long a missing reading is given to correct itself before the checklist is shown. A
+    /// judgement, not a measurement: the one observation of an early false reading was cut short
+    /// by the reset this replaced. The log lines above are there to measure it.
+    private static let lostPermissionWait: TimeInterval = 15
+
+    /// Removes this app's permission entries, so that a stale one (System Settings shows the
+    /// switch on, the grant does not count — what a changed code signature leaves behind) can be
+    /// granted afresh. Only ever run because the user pressed Reset on the checklist.
     private func resetPermissions() {
         let bundleID = Bundle.main.bundleIdentifier ?? "com.switcher3way.app"
-        rslog("Resetting TCC entries for \(bundleID)")
+        logAlways("permissions: reset requested by the user — clearing TCC entries for \(bundleID)")
 
+        // Reset what reads as missing, and leave a grant that reads as held alone: the first run
+        // of this button cleared an Input Monitoring grant that was fine, because only
+        // Accessibility had been switched off. If nothing reads as missing the button was
+        // pressed for the tap fault, where the readings are the thing in doubt: reset both.
         // The Store build never asked for Input Monitoring, so there is no entry of its to reset.
-        for service in Permissions.asksForInputMonitoring ? ["Accessibility", "ListenEvent"] : ["Accessibility"] {
+        var services: [String] = []
+        if !Permissions.accessibility { services.append("Accessibility") }
+        if Permissions.asksForInputMonitoring && !CGPreflightListenEventAccess() { services.append("ListenEvent") }
+        if services.isEmpty {
+            services = Permissions.asksForInputMonitoring ? ["Accessibility", "ListenEvent"] : ["Accessibility"]
+        }
+        for service in services {
             let reset = Process()
             reset.launchPath = "/usr/bin/tccutil"
             reset.arguments = ["reset", service, bundleID]
             try? reset.run()
             reset.waitUntilExit()
+            logAlways("permissions: tccutil reset \(service) exited \(reset.terminationStatus)")
         }
-
-        rslog("TCC entries reset done")
+        SettingsManager.shared.permissionsWereGranted = false
+        // A fresh process, because this one's answers are now stale: the Input Monitoring
+        // preflight is cached per process and went on saying "granted" after the reset, so the
+        // checklist showed a tick the user could not act on. It also makes the press visible;
+        // the first version did nothing the user could see and was pressed twice.
+        logAlways("permissions: relaunching so the checklist reads the reset state")
+        restartApp()
     }
 
     private func restartApp() {
@@ -304,6 +359,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, @preconcurrency UNUser
     }
 
     // MARK: - Start Monitoring
+
+    /// Failed tap creates, each a scheduled retry apart, before the menu shows a fault.
+    private static let tapCreateFailuresBeforeFault = 3
 
     /// Poll for both grants while monitoring is off. Two cheap calls every two seconds, running
     /// only in the state where the app is doing nothing anyway, and cancelled as soon as it works.
@@ -314,6 +372,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, @preconcurrency UNUser
             Task { @MainActor in
                 guard let self, !self.monitoringActive else { return }
                 guard Permissions.allGranted else { return }
+                // A start that failed has its own retry scheduled; do not add another.
+                guard !self.tapRetryPending else { return }
                 rslog("permissions: granted while running — starting without a relaunch")
                 SettingsManager.shared.permissionsWereGranted = true
                 self.startMonitoring()
@@ -504,9 +564,33 @@ final class AppDelegate: NSObject, NSApplicationDelegate, @preconcurrency UNUser
                 }
             }
         ) {
-            rslog("Event tap failed - will retry in 5s")
-            DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in
-                self?.startMonitoring()
+            // The tap could not be created although the permission checks pass. Measured on
+            // macOS 27.3, 15 December 2026: after Input Monitoring was reset under a running
+            // process, `CGPreflightListenEventAccess()` went on answering true (it is cached per
+            // process) and every create failed.
+            //
+            // One retry at a time, backing off. This used to schedule a retry on every failure
+            // while the permission watcher, seeing "granted" and "not running", called in again
+            // every two seconds, and each of those calls scheduled its own retry: 852 failed
+            // creates in one minute and a 2.6 MB log, on the first machine to reach this state.
+            // A call that arrives while a retry is waiting is not another attempt to count.
+            guard !tapRetryPending else { return }
+            tapCreateFailures += 1
+            if tapCreateFailures == Self.tapCreateFailuresBeforeFault {
+                logAlways("monitoring: the event tap cannot be created although the permissions"
+                          + " read as granted (accessibility=\(Permissions.accessibility)"
+                          + " listenEvent=\(CGPreflightListenEventAccess())) — shown as a fault")
+                monitoringFault = .tap
+                rebuildMenu()
+                updateStatusIcon()
+            }
+            tapRetryPending = true
+            let delay = min(5.0 * pow(2.0, Double(min(tapCreateFailures - 1, 4))), 60.0)
+            rslog("Event tap failed (attempt \(tapCreateFailures)) - will retry in \(Int(delay))s")
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+                guard let self else { return }
+                self.tapRetryPending = false
+                if !self.monitoringActive { self.startMonitoring() }
             }
             return
         }
@@ -514,6 +598,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, @preconcurrency UNUser
         monitoringActive = true
         monitoringFault = nil
         tapFailStrikes = 0
+        tapCreateFailures = 0
         stopWatchingForPermissions()
         keyboardMonitor.onWordBoundary = { [weak self] in
             self?.handleAutoConvert()
