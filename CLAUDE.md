@@ -146,7 +146,10 @@ open /Applications/Switcher3way.app
 ## Permissions (required to function)
 
 The app needs **Accessibility** (read/rewrite text) and **Input Monitoring** (see keystrokes).
-Grant once in System Settings → Privacy & Security. With the stable cert these persist across
+Grant once in System Settings → Privacy & Security. The Accessibility grant is one TCC service
+under three names: "Accessibility" before macOS 27, "Device Control and Data Access" on 27.0 to
+27.2, and **"System & App Protection Override" from 27.3**, where it also has a scope and the app
+needs "Control Your Entire Mac and All Apps" (`Permissions.AccessibilityPane`). With the stable cert these persist across
 rebuilds. Verify from the log (see Debugging): `Permissions: accessibility=true inputMonitoring=true`.
 If accessibility is false, the app can't convert anything — this was the entire cause of an
 earlier "it doesn't work".
@@ -372,6 +375,24 @@ permission state. `rslog(...)` is the logger; auto-convert decisions log as `aut
   original. There is no user-configurable layout pair (the old Layout 1/2 pickers were removed).
 
 ## Current state
+
+- **macOS, unreleased (for 1.7.11): the app follows the 27.3 permission split and no longer resets
+  its own grant** (15 December 2026, `openspec/changes/follow-the-27-3-permission-split`). macOS
+  27.3 split the Accessibility list in two: "System & App Protection Override", where this app
+  lands, and an "Accessibility" list for apps with an Accessibility designation only. The grant
+  has a scope (whole Mac or chosen apps) and approving it shows a warning about bypassing system
+  protections and asks for an admin password. Apple says earlier grants stay in effect. On this
+  Mac the first launch after the update read both permissions as false three minutes after boot;
+  the app took that as "reset after update", ran `tccutil reset` on its own entries and made the
+  loss certain. Now a missing reading on an install that had its permissions is watched for 15
+  seconds, the checklist appears only if it is still missing, and the reset is a button on it
+  (`permissions:` lines, written with `logAlways`). The checklist names the 27.3 list and the
+  whole-Mac switch in Apple's own translations, read from that version's System Settings.
+  **Built and unit-tested only. Nothing here has been seen on screen**: not the new checklist, not
+  the wait, not the button. Unmeasured and blocking the release: what `AXIsProcessTrusted` says
+  under a chosen-apps grant, what "Ask First" does to a rewrite, whether the settings link opens
+  the new list, and whether the first missing reading was real (tasks 4.1 to 4.7). The 15 seconds
+  is a judgement. The self-signed to Developer ID migration now needs the user to press Reset.
 
 - **Unreleased, both ports: a word's length is the letters it becomes** (December 2026,
   `openspec/changes/short-words-that-open-a-phrase`). `хочу` typed on the English layout is `[jxe`:

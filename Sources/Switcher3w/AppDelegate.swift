@@ -133,6 +133,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, @preconcurrency UNUser
             if !self.monitoringActive { self.startMonitoring() }
             self.rebuildMenu()   // remove "Check Permissions…" from the menu
         }
+        onboardingController.onRequestReset = { [weak self] in
+            self?.resetPermissions()
+        }
         onboardingController.onRequestRestart = { [weak self] in
             self?.restartApp()
         }
@@ -267,13 +270,36 @@ final class AppDelegate: NSObject, NSApplicationDelegate, @preconcurrency UNUser
         // leaves the checklist window open.
         startWatchingForPermissions()
 
-        // Permissions were granted before but are now reset (update): clean the TCC entries
-        // and show the checklist with a reset note.
+        // An install that had its permissions and now reads one as missing. This used to be taken
+        // as "macOS reset them after an update": the app ran `tccutil reset` on its own entries
+        // at once and showed the checklist. On the first launch after macOS 27.3 (15 December
+        // 2026) that turned one false reading, three minutes after boot, into a certain loss, and
+        // from 27.3 a new grant costs the user a warning about bypassing system protections and
+        // an admin password. Apple says grants survive that update. So: nothing is reset here.
+        // The watcher above starts monitoring if the reading changes; the checklist appears only
+        // if it has not after a short wait, and the reset is a button on it.
         if SettingsManager.shared.permissionsWereGranted {
-            rslog("Permissions were previously granted — reset detected after update")
-            SettingsManager.shared.permissionsWereGranted = false
-            resetPermissions()
-            onboardingController.show(resetNotice: true)
+            if interactive {
+                onboardingController.show(lostNotice: true)
+                return
+            }
+            let readAt = Date()
+            logAlways("permissions: read as missing on an install that had them"
+                      + " (accessibility=\(acc) inputMonitoring=\(inp)) — waiting"
+                      + " \(Int(Self.lostPermissionWait)) s before asking, nothing reset")
+            DispatchQueue.main.asyncAfter(deadline: .now() + Self.lostPermissionWait) { [weak self] in
+                guard let self else { return }
+                if self.monitoringActive || Permissions.allGranted {
+                    logAlways("permissions: granted within"
+                              + " \(Int(Date().timeIntervalSince(readAt))) s of a missing reading"
+                              + " — the first reading was early, nothing was shown or reset")
+                    return
+                }
+                logAlways("permissions: still missing after \(Int(Self.lostPermissionWait)) s"
+                          + " (accessibility=\(Permissions.accessibility)"
+                          + " inputMonitoring=\(Permissions.inputMonitoring)) — showing the checklist")
+                self.onboardingController.show(lostNotice: true)
+            }
             return
         }
 
@@ -281,10 +307,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, @preconcurrency UNUser
         onboardingController.show()
     }
 
-    /// Resets old permission entries for our bundle ID
+    /// How long a missing reading is given to correct itself before the checklist is shown. A
+    /// judgement, not a measurement: the one observation of an early false reading was cut short
+    /// by the reset this replaced. The log lines above are there to measure it.
+    private static let lostPermissionWait: TimeInterval = 15
+
+    /// Removes this app's permission entries, so that a stale one (System Settings shows the
+    /// switch on, the grant does not count — what a changed code signature leaves behind) can be
+    /// granted afresh. Only ever run because the user pressed Reset on the checklist.
     private func resetPermissions() {
         let bundleID = Bundle.main.bundleIdentifier ?? "com.switcher3way.app"
-        rslog("Resetting TCC entries for \(bundleID)")
+        logAlways("permissions: reset requested by the user — clearing TCC entries for \(bundleID)")
 
         // The Store build never asked for Input Monitoring, so there is no entry of its to reset.
         for service in Permissions.asksForInputMonitoring ? ["Accessibility", "ListenEvent"] : ["Accessibility"] {
@@ -293,9 +326,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, @preconcurrency UNUser
             reset.arguments = ["reset", service, bundleID]
             try? reset.run()
             reset.waitUntilExit()
+            logAlways("permissions: tccutil reset \(service) exited \(reset.terminationStatus)")
         }
-
-        rslog("TCC entries reset done")
+        SettingsManager.shared.permissionsWereGranted = false
     }
 
     private func restartApp() {

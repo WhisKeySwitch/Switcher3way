@@ -8,7 +8,8 @@ import ApplicationServices
 final class OnboardingWindowController: NSObject, NSWindowDelegate {
     private var window: NSWindow?
     private var pollTimer: Timer?
-    private var showResetNotice = false
+    /// The window is being shown because permissions the app once had now read as missing.
+    private var showLostNotice = false
 
     // Live elements of the checklist rows
     private var accBubble: NSView?
@@ -21,14 +22,22 @@ final class OnboardingWindowController: NSObject, NSWindowDelegate {
     var onAllGranted: (() -> Void)?
     /// Input Monitoring was just granted — a restart is needed (as in the old wizard).
     var onRequestRestart: (() -> Void)?
+    /// The user pressed Reset Permissions — AppDelegate clears the app's TCC entries.
+    var onRequestReset: (() -> Void)?
 
     private var accGranted: Bool { Permissions.accessibility }
     private var inpGranted: Bool { Permissions.inputMonitoring }
     /// The Store build asks for one permission, so its checklist has one row.
     private var steps: Int { Permissions.asksForInputMonitoring ? 2 : 1 }
 
-    func show(resetNotice: Bool = false) {
-        showResetNotice = resetNotice
+    func show(lostNotice: Bool = false) {
+        // The notice and its Reset button are part of the layout, so a window built without them
+        // is rebuilt when they are wanted. Asking again without the notice keeps the one on screen.
+        if lostNotice && !showLostNotice {
+            showLostNotice = true
+            window?.close()
+            window = nil
+        }
         // Onboarding replaces the old one-time launch-at-login alert — clear its flag.
         SettingsManager.shared.launchAtLoginAsked = true
 
@@ -60,7 +69,7 @@ final class OnboardingWindowController: NSObject, NSWindowDelegate {
 
         var headerViews: [NSView] = [icon, title, subtitle]
 
-        if showResetNotice {
+        if showLostNotice {
             let notice = NSTextField(wrappingLabelWithString: L10n.onboardingResetNotice)
             notice.font = .systemFont(ofSize: 11)
             notice.textColor = .systemOrange
@@ -71,11 +80,17 @@ final class OnboardingWindowController: NSObject, NSWindowDelegate {
         // Checklist: two permissions + launch at login (instead of a separate alert)
         let box = FormBox()
 
-        // Title: the pane's name as the user will see it — renamed on macOS 27.
+        // Title: the list's name as the user will find it — renamed in macOS 27.0 and again in 27.3.
+        let pane = Permissions.accessibilityPane
+        let accTitle: String
+        switch pane {
+        case .accessibility: accTitle = L10n.onboardingAccessibilityTitle
+        case .deviceControl: accTitle = L10n.onboardingAccessibilityTitle27
+        case .protectionOverride: accTitle = L10n.onboardingAccessibilityTitle273
+        }
         let (accRow, accB, accT) = makeChecklistRow(
             number: 1,
-            title: Permissions.accessibilityPaneIsRenamed
-                ? L10n.onboardingAccessibilityTitle27 : L10n.onboardingAccessibilityTitle,
+            title: accTitle,
             subtitle: Permissions.asksForInputMonitoring
                 ? L10n.onboardingAccessibilityText : L10n.onboardingOnePermissionText,
             action: #selector(openAccessibilitySettings))
@@ -106,16 +121,35 @@ final class OnboardingWindowController: NSObject, NSWindowDelegate {
         continueBtn.bezelStyle = .rounded
         continueBtn.keyEquivalent = "\r"
 
-        let footer = NSStackView(views: [step, NSView(), continueBtn])
+        // Reset sits beside the step label and only with the notice: it is the answer to "System
+        // Settings shows the switch on and the app still says missing", and nothing else.
+        var footerViews: [NSView] = [step, NSView()]
+        if showLostNotice {
+            let resetBtn = NSButton(title: L10n.onboardingReset, target: self, action: #selector(resetTapped))
+            resetBtn.bezelStyle = .rounded
+            footerViews.append(resetBtn)
+        }
+        footerViews.append(continueBtn)
+        let footer = NSStackView(views: footerViews)
         footer.orientation = .horizontal
         footer.translatesAutoresizingMaskIntoConstraints = false
 
-        let stack = NSStackView(views: headerViews + [box, footer])
+        // macOS 27.3 gives this grant a scope and the app needs the widest one. Say which switch,
+        // by Apple's name for it, and that the alarming dialog is the expected one.
+        var belowBox: [NSView] = []
+        if pane == .protectionOverride {
+            let hint = FormUI.footnote(L10n.onboardingAccessibilityHint273)
+            hint.alignment = .left
+            belowBox.append(hint)
+        }
+
+        let stack = NSStackView(views: headerViews + [box] + belowBox + [footer])
         stack.orientation = .vertical
         stack.alignment = .centerX
         stack.spacing = 10
         stack.setCustomSpacing(16, after: subtitle)
-        stack.setCustomSpacing(14, after: box)
+        stack.setCustomSpacing(belowBox.isEmpty ? 14 : 8, after: box)
+        if let hint = belowBox.last { stack.setCustomSpacing(14, after: hint) }
         stack.translatesAutoresizingMaskIntoConstraints = false
 
         let content = NSView()
@@ -129,7 +163,7 @@ final class OnboardingWindowController: NSObject, NSWindowDelegate {
             stack.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -24),
             box.widthAnchor.constraint(equalTo: stack.widthAnchor),
             footer.widthAnchor.constraint(equalTo: stack.widthAnchor),
-        ])
+        ] + belowBox.map { $0.widthAnchor.constraint(equalTo: stack.widthAnchor, constant: -8) })
 
         let vc = NSViewController()
         vc.view = content
@@ -266,6 +300,10 @@ final class OnboardingWindowController: NSObject, NSWindowDelegate {
         let options = ["AXTrustedCheckOptionPrompt" as CFString: true as CFBoolean] as CFDictionary
         _ = AXIsProcessTrustedWithOptions(options)
 
+        // On macOS 27.3 the list this opens is System & App Protection Override: the anchor kept
+        // its name (it is still in that version's SecurityPrivacyExtension) while the list's
+        // title changed. `Privacy_AccessibilityApps` is the other, designation-only list.
+        //
         // ...except that dialog no longer appears on macOS 27 — observed here with this app both
         // sandboxed and not, and reported for other apps (Clipy, Shottr) on the same machine, so
         // it is the system that changed rather than anything about this build. The button sat
@@ -291,6 +329,12 @@ final class OnboardingWindowController: NSObject, NSWindowDelegate {
     @objc private func launchAtLoginChanged(_ sender: NSSwitch) {
         SettingsManager.shared.launchAtLogin = sender.state == .on
         rslog("Onboarding: launch at login = \(sender.state == .on)")
+    }
+
+    @objc private func resetTapped() {
+        rslog("Onboarding: Reset Permissions pressed")
+        onRequestReset?()
+        refresh()
     }
 
     @objc private func continueTapped() {

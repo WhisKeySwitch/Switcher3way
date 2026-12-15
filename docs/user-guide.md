@@ -109,6 +109,17 @@ the list — on macOS 27 the app cannot raise that dialog for you. After Input
 Monitoring is granted, the app restarts itself once (macOS requires it). The same window offers
 a **Launch at login** switch.
 
+**macOS 27.3 changed this again.** The list is now called **System & App Protection Override**
+(a separate list named Accessibility is only for screen readers and similar tools, and
+Switcher3Way does not appear there). When you approve Switcher3Way, macOS asks what it may
+control: choose **Control Your Entire Mac and All Apps**. With "Choose Apps" it
+could only work in the apps you pick. macOS then warns that the app will bypass system
+protections and asks for your password. That warning is the same for every app of this kind;
+what Switcher3Way does with the access is described in "Privacy" below. Permissions you granted
+before updating to 27.3 stay in place. If the checklist says they are missing while System
+Settings shows them switched on, press **Reset Permissions** in the checklist and grant them
+again; the app no longer resets them by itself.
+
 **The App Store version asks for one permission, not two.** It requires macOS 27 and needs only
 **Device Control and Data Access**, which on macOS 27 also covers seeing what you type — so its
 checklist has a single step and it never asks for Input Monitoring or restarts itself. Nothing you

@@ -6,8 +6,8 @@ import ApplicationServices
 /// **Direct build:** two grants, Accessibility and Input Monitoring. Its keyboard monitor is a
 /// listen-only event tap, which macOS gates under Input Monitoring.
 ///
-/// **App Store build:** one grant, Accessibility — shown on macOS 27 as Privacy & Security →
-/// Device Control and Data Access. Its keyboard monitor is an *active* tap, which macOS gates under
+/// **App Store build:** one grant, Accessibility — shown on macOS 27.0 to 27.2 as Privacy &
+/// Security → Device Control and Data Access (see `AccessibilityPane` for 27.3). Its keyboard monitor is an *active* tap, which macOS gates under
 /// that same grant, so the build never asks for Input Monitoring at all. Measured 2026-09-30 with a
 /// sandboxed build granted only there: its active tap saw every real and posted keystroke, and
 /// `CGPreflightListenEventAccess()` reported true although the app appeared nowhere in the Input
@@ -54,10 +54,29 @@ enum Permissions {
               + " preflight reports \(CGPreflightListenEventAccess()))"
     }
 
-    /// The Privacy & Security pane that holds the Accessibility grant. macOS 27 renamed it to
-    /// Device Control and Data Access; the checklist names the pane the user will actually see.
-    static var accessibilityPaneIsRenamed: Bool {
-        ProcessInfo.processInfo.isOperatingSystemAtLeast(OperatingSystemVersion(majorVersion: 27, minorVersion: 0,
-                                                                                patchVersion: 0))
+    /// The Privacy & Security list that holds the Accessibility grant, by the name the running
+    /// macOS gives it. The grant is the same TCC service throughout; what changed is where the
+    /// user finds it and, from 27.3, what they have to choose there.
+    enum AccessibilityPane: Equatable {
+        /// "Accessibility": every version before 27.
+        case accessibility
+        /// "Device Control and Data Access": 27.0 to 27.2.
+        case deviceControl
+        /// "System & App Protection Override": 27.3 on. That update split the list in two and
+        /// kept the name "Accessibility" for a second one that only lists apps with an
+        /// Accessibility designation (screen readers, voice control), which this app is not. The
+        /// grant here has a scope: chosen apps, or "Control Your Entire Mac and All Apps", which
+        /// is the one this app needs, since it rewrites text wherever the user types.
+        case protectionOverride
+
+        static func on(_ version: OperatingSystemVersion) -> AccessibilityPane {
+            if version.majorVersion < 27 { return .accessibility }
+            if version.majorVersion == 27 && version.minorVersion < 3 { return .deviceControl }
+            return .protectionOverride
+        }
+    }
+
+    static var accessibilityPane: AccessibilityPane {
+        .on(ProcessInfo.processInfo.operatingSystemVersion)
     }
 }

@@ -41,7 +41,7 @@ Typed `ghbdtn` when you meant `привет` — or `ghbdsn` when you meant `п�
 
 Releases from 1.6.2 onward are signed with an Apple Developer ID and notarized by Apple, with the notarization ticket stapled to both the disk image and the app — so it opens by double-clicking, with no Gatekeeper warning, and works offline. Earlier releases were unnotarized and needed right-click → **Open** on first launch; so does a copy you build yourself.
 
-On first launch the onboarding checklist asks for two macOS permissions — **Accessibility** (read and retype the mistyped word) and **Input Monitoring** (see keystrokes). Grants are detected live; the app restarts itself after Input Monitoring is granted.
+On first launch the onboarding checklist asks for two macOS permissions — **Accessibility** (read and retype the mistyped word; macOS 27.3 lists it as **System & App Protection Override**, where the app needs "Control Your Entire Mac and All Apps") and **Input Monitoring** (see keystrokes). Grants are detected live; the app restarts itself after Input Monitoring is granted.
 
 ## Install — Windows
 
