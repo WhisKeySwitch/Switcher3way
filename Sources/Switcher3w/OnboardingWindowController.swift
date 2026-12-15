@@ -29,6 +29,7 @@ final class OnboardingWindowController: NSObject, NSWindowDelegate {
     /// "working" on their word.
     var monitoringIsRunning: (() -> Bool)?
     private var noticeLabel: NSTextField?
+    private var lastDone: Bool?
     private var hintLabel: NSTextField?
     private var resetButton: NSButton?
 
@@ -308,6 +309,17 @@ final class OnboardingWindowController: NSObject, NSWindowDelegate {
         let running = monitoringIsRunning?() ?? true
         noticeLabel?.isHidden = granted == total && running
         resetButton?.isHidden = granted == total && running
+        // Nothing left to press: the hint goes too, and the window closes up around what is
+        // left. Otherwise the rows stretch to fill the space (seen: a double-height last row).
+        let done = granted == total && running
+        if hintLabel?.isHidden != done || lastDone != done {
+            hintLabel?.isHidden = done
+            lastDone = done
+            if let win = window, let view = win.contentView {
+                view.layoutSubtreeIfNeeded()
+                win.setContentSize(view.fittingSize)
+            }
+        }
         if granted == total && !running {
             stepLabel?.stringValue = L10n.onboardingGrantedNotRunning
         } else if granted == total {

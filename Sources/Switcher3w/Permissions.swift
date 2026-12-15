@@ -61,19 +61,21 @@ enum Permissions {
     }
 
     /// Whether macOS will deliver events this process posts. The preflight is the documented
-    /// question. Its sibling for Input Monitoring is cached per process (it went on answering
-    /// "granted" after a reset), and whether this one goes stale the other way, still "no" after
-    /// the user grants the override, was not measured. So a "no" is checked against the thing
-    /// itself: an active event tap can be created only with the full grant. Asked at most every
-    /// two seconds; the tap is created disabled-at-once and never joins a run loop.
+    /// question; a "no" is checked against the thing itself in case the preflight is cached per
+    /// process like its Input Monitoring sibling. The check is the key-hold tap exactly: an
+    /// active tap at the HID level, inserted at the head. That one failed in all three Choose
+    /// Apps runs and succeeded in every run with the override. **A session-level tap does not
+    /// tell them apart**: it was created under a Choose Apps grant (15 December 2026), and the
+    /// checklist said "working" over an app that could not type. Asked at most every two
+    /// seconds; the tap is disabled at once and never joins a run loop.
     static var canPostEvents: Bool {
         if CGPreflightPostEventAccess() { return true }
         if let last = lastProbe, Date().timeIntervalSince(last.at) < 2 { return last.result }
-        let result = activeTapCanBeCreated()
+        let result = holdTapCanBeCreated()
         if result && !probeDisagreementLogged {
             probeDisagreementLogged = true
-            logAlways("permissions: postEvent preflight says no but an active tap can be created"
-                      + " — treating the grant as full (the preflight is stale in this process)")
+            logAlways("permissions: postEvent preflight says no but the key-hold tap can be created"
+                      + " — treating the grant as full")
         }
         lastProbe = (Date(), result)
         return result
@@ -81,9 +83,9 @@ enum Permissions {
     private static var lastProbe: (at: Date, result: Bool)?
     private static var probeDisagreementLogged = false
 
-    private static func activeTapCanBeCreated() -> Bool {
+    private static func holdTapCanBeCreated() -> Bool {
         guard let tap = CGEvent.tapCreate(
-            tap: .cgSessionEventTap, place: .tailAppendEventTap, options: .defaultTap,
+            tap: .cghidEventTap, place: .headInsertEventTap, options: .defaultTap,
             eventsOfInterest: CGEventMask(1 << CGEventType.keyDown.rawValue),
             callback: { _, _, event, _ in Unmanaged.passUnretained(event) }, userInfo: nil)
         else { return false }

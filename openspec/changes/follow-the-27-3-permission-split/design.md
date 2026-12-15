@@ -56,10 +56,14 @@ button. So a later launch with the permission still missing takes the same wait-
 `accessibilityPaneIsRenamed`.
 
 **Granted means able to type.** On 27.3 `Permissions.accessibility` is `AXIsProcessTrusted()` and
-`CGPreflightPostEventAccess()`. A "no" from the preflight is checked against creating an active
-event tap, at most every two seconds, because the Input Monitoring preflight was seen to be cached
-per process and a stale "no" would leave the checklist stuck. Earlier versions keep the plain
-reading.
+`CGPreflightPostEventAccess()`. A "no" from the preflight is checked against creating the key-hold
+tap (active, HID level, head insert), at most every two seconds, because the Input Monitoring
+preflight was seen to be cached per process and a stale "no" would leave the checklist stuck.
+The first version of that check created a session-level tap, and was wrong: with a Choose Apps
+grant made while the app ran, the session tap was created, the checklist said "working", the
+key-hold tap failed a second later and nothing was converted (in Viber, after "Allow Until
+Tomorrow"). The HID-level tap failed in all three Choose Apps runs and succeeded in every run
+with the override. Earlier versions keep the plain reading.
 
 **Apple's translations, copied.** The list name and the two button names are read from
 `SecurityPrivacyExtension.appex`'s `Localizable.loctable` on 27.3 (`ACCESSIBILITY`,
