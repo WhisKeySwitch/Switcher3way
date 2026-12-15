@@ -151,8 +151,10 @@ under three names: "Accessibility" before macOS 27, "Device Control and Data Acc
 27.2, and **"System & App Protection Override" from 27.3**, where the app must be added with
 "Override System Protections", not the default "Choose Apps" (`Permissions.accessibility`). With the stable cert these persist across
 rebuilds. Verify from the log (see Debugging):
-`Permissions: accessibility=true inputMonitoring=true postEvent=true`. On 27.3 `postEvent=false`
-beside `accessibility=true` is a Choose Apps grant: the app detects words and cannot rewrite them.
+`Permissions: accessibility=true inputMonitoring=true postEvent=true`. On 27.3 a Choose Apps grant
+logs `accessibility=false … postEvent=false — added with Choose Apps`: the app would detect words
+and could not rewrite them, so it does not start. `accessibility=true` beside `postEvent=false`
+is a full grant made while the app was running (the preflight stays stale in that process).
 If accessibility is false, the app can't convert anything — this was the entire cause of an
 earlier "it doesn't work".
 
@@ -410,8 +412,9 @@ permission state. `rslog(...)` is the logger; auto-convert decisions log as `aut
   The Choose Apps message was then seen, and a grant made while the app runs is noticed without a
   relaunch; the check behind it must be the key-hold tap (HID level), because a session-level tap
   can be created under Choose Apps and `CGPreflightPostEventAccess()` stays false in the running
-  process after the override is granted. **Not seen:** the new Reset, "Ask First", a restart as a login item,
-  and any language but English. be/bg/hy/ka sentences were not checked by a native speaker. The
+  process after the override is granted. Two restarts as a login item read everything as granted
+  at once, so the wait has not been exercised by a real boot. **Not seen:** the new Reset,
+  "Ask First", and any language but English. be/bg/hy/ka sentences were not checked by a native speaker. The
   self-signed to Developer ID migration now needs the user to press Reset.
 
 - **Unreleased, both ports: a word's length is the letters it becomes** (December 2026,

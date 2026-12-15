@@ -26,8 +26,9 @@ user a full approval, which from macOS 27.3 includes a system warning and an adm
 #### Scenario: The user asks for a reset
 
 - **WHEN** the user presses the reset control
-- **THEN** the system SHALL reset the app's own permission entries, SHALL record that in the
-  diagnostic log, and SHALL leave the checklist open for the permissions to be granted again
+- **THEN** the system SHALL reset only the app's permission entries that read as missing (all of
+  them when none does), SHALL record that in the diagnostic log, and SHALL relaunch itself so that
+  the checklist reopens on fresh readings for the permissions to be granted again
 
 #### Scenario: The outcome is recorded either way
 

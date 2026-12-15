@@ -360,10 +360,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, @preconcurrency UNUser
 
     // MARK: - Start Monitoring
 
-    /// Poll for both grants while monitoring is off. Two cheap calls every two seconds, running
-    /// only in the state where the app is doing nothing anyway, and cancelled as soon as it works.
+    /// Failed tap creates, each a scheduled retry apart, before the menu shows a fault.
     private static let tapCreateFailuresBeforeFault = 3
 
+    /// Poll for both grants while monitoring is off. Two cheap calls every two seconds, running
+    /// only in the state where the app is doing nothing anyway, and cancelled as soon as it works.
     private func startWatchingForPermissions() {
         guard permissionWatchTimer == nil, !monitoringActive else { return }
         rslog("permissions: watching for a grant (checklist may be closed)")
@@ -572,6 +573,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, @preconcurrency UNUser
             // while the permission watcher, seeing "granted" and "not running", called in again
             // every two seconds, and each of those calls scheduled its own retry: 852 failed
             // creates in one minute and a 2.6 MB log, on the first machine to reach this state.
+            // A call that arrives while a retry is waiting is not another attempt to count.
+            guard !tapRetryPending else { return }
             tapCreateFailures += 1
             if tapCreateFailures == Self.tapCreateFailuresBeforeFault {
                 logAlways("monitoring: the event tap cannot be created although the permissions"
@@ -581,7 +584,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, @preconcurrency UNUser
                 rebuildMenu()
                 updateStatusIcon()
             }
-            guard !tapRetryPending else { return }
             tapRetryPending = true
             let delay = min(5.0 * pow(2.0, Double(min(tapCreateFailures - 1, 4))), 60.0)
             rslog("Event tap failed (attempt \(tapCreateFailures)) - will retry in \(Int(delay))s")
