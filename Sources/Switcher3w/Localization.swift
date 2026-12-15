@@ -185,7 +185,7 @@ enum L10n {
     }
     static var onboardingReset: String { s("onboarding.reset") }
     /// Shown where "working" would be, when the permissions read as granted and the keyboard
-    /// monitor still cannot start. English only so far: `s()` falls back to it.
+    /// monitor still cannot start.
     static var onboardingGrantedNotRunning: String { s("onboarding.grantedNotRunning") }
     /// The App Store build's single permission: what it lets the app do.
     static var onboardingOnePermissionText: String { s("onboarding.onePermission.text") }
