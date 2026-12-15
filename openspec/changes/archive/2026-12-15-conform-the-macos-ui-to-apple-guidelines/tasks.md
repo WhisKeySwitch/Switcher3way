@@ -62,8 +62,11 @@
   wrong in part:** it asked that text scale with "Bold Text / larger-text settings". macOS has no
   Bold Text setting (that is iOS), and the Text size slider under Accessibility > Display was not
   found or tried on 27.3. Whether a system setting resizes this app's text is not known.
-- [ ] 6.6 Run the `merge-verifier` agent on the branch before merge (per `CLAUDE.md`); the core
+- [x] 6.6 Run the `merge-verifier` agent on the branch before merge (per `CLAUDE.md`); the core
   suite is expected unchanged (no core files touched).
+  Run three times on PR #162: not verified at 262625f (Cmd+W on a Cyrillic layout), verified at
+  a7f49ab, verified at 8834066, the commit that was merged. Ticked after the merge, so that the
+  tick did not change the commit being verified.
 
 ## 7. What was run, and what was not (15 December 2026, test build `1.7.11-hig-test-1`)
 

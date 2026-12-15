@@ -420,6 +420,28 @@ permission state. `rslog(...)` is the logger; auto-convert decisions log as `aut
   development Mac, found it, checked its signature, installed it and came back with both
   permissions and the key-hold tap.
 
+- **macOS, unreleased on `main`: the UI against Apple's guidelines** (15 December 2026, #162,
+  `openspec/changes/archive/2026-12-15-conform-the-macos-ui-to-apple-guidelines`). No decision code
+  changed. The status item has a spoken name and a tooltip ("Switcher3Way is On — <layout>"); the
+  menu has "About Switcher3Way" before Quit, which opens Settings on the About tab; the Settings
+  title follows the tab; switches and popups carry their row titles for VoiceOver. Esc and Cmd+W
+  close Settings, Help, the checklist and the purchase window (`KeyClosableWindow` in `FormUI.swift`).
+  **Cmd+W is matched on `event.characters`, not `charactersIgnoringModifiers`**: the second is ц or
+  ш on a Cyrillic layout, and the first hand check passed only because the English layout was
+  active. The exceptions list takes Delete, a right-click menu and multiple selection, and
+  protected rows are never removed. Help remembers its frame and its place in the guide (it used to
+  reload on every open). The badge's backdrop is darker (82%, opaque under Reduce Transparency) and
+  it does not fade under Reduce Motion. Fonts are text styles (`AppFont`), not fixed sizes; the
+  badge and the menu header keep fixed sizes.
+  Seen in test builds, by the user: VoiceOver, the exceptions list, Esc and Cmd+W (under a
+  Cyrillic layout too), Help's place and frame, the badge, the tooltip. **Not seen:** the purchase
+  window (App Store flavour: built, never opened), the paused and fault wordings of the status
+  item, Help reloading after a failed load, the 22 pt About title, any language but English, and
+  whether any system setting resizes the app's text (macOS has no Bold Text setting; the Text size
+  slider was not tried). `menu.about` and `common.remove` are new in all 16 languages and unread by
+  a native speaker in be/bg/hy/ka. `/Applications` on the development Mac holds test build
+  `1.7.11-hig-test-4`, the merged code under a test version, not the published 1.7.11.
+
 - **Unreleased, both ports: a word's length is the letters it becomes** (December 2026,
   `openspec/changes/short-words-that-open-a-phrase`). `хочу` typed on the English layout is `[jxe`:
   three letters as typed, so it was held as too short and a one-word message of it needed the
