@@ -7,6 +7,7 @@ import Carbon
 @MainActor
 final class SettingsWindowController {
     private var window: NSWindow?
+    private var tabController: NSTabViewController?
     private var statusSwitch: NSSwitch?
     private var statusTitleLabel: NSTextField?
     private var caretFlagSwitch: NSSwitch?
@@ -26,6 +27,17 @@ final class SettingsWindowController {
 
     private let tabWidth: CGFloat = 500
 
+    /// Opens Settings on its About tab: the status menu's About item. An accessory app has no
+    /// application menu to hold About, so it lives here and the menu points at it.
+    func showAbout() {
+        showWindow()
+        // Found by what it is, not by where it sits, so a tab added before it cannot misdirect.
+        guard let tabs = tabController,
+              let index = tabs.tabViewItems.firstIndex(where: { $0.label == L10n.settingsTabAbout })
+        else { return }
+        tabs.selectedTabViewItemIndex = index
+    }
+
     func showWindow() {
         if let window {
             window.makeKeyAndOrderFront(nil)
@@ -34,6 +46,7 @@ final class SettingsWindowController {
         }
 
         let tabVC = NSTabViewController()
+        tabController = tabVC
         tabVC.tabStyle = .toolbar
         // Tab order per W1: General / Auto-fix / Advanced / About.
         tabVC.addTabViewItem(makeTab(title: L10n.settingsTabGeneral, symbol: "gearshape",
@@ -45,10 +58,12 @@ final class SettingsWindowController {
         tabVC.addTabViewItem(makeTab(title: L10n.settingsTabAbout, symbol: "info.circle",
                                      view: buildAboutTab()))
 
-        let win = NSWindow(contentViewController: tabVC)
+        // Closes on Esc and Cmd+W. The title is the selected tab's name, as in System Settings:
+        // the tab view controller takes it from the selected controller's title.
+        let win = KeyClosableWindow(contentViewController: tabVC)
         win.styleMask = [.titled, .closable]
         win.toolbarStyle = .preference
-        win.title = L10n.settingsTitle
+        win.title = L10n.settingsTabGeneral
         win.center()
         win.isReleasedWhenClosed = false
         win.makeKeyAndOrderFront(nil)
@@ -64,7 +79,7 @@ final class SettingsWindowController {
         vc.view = view
         // NSTabViewController in the toolbar style takes the window title from the title
         // of the selected controller — without it the window is called "Untitled".
-        vc.title = L10n.settingsTitle
+        vc.title = title
         view.layoutSubtreeIfNeeded()
         vc.preferredContentSize = NSSize(width: tabWidth, height: view.fittingSize.height)
         let item = NSTabViewItem(viewController: vc)
@@ -124,7 +139,7 @@ final class SettingsWindowController {
         statusSwitch = sw
         let statusRow = FormUI.row(title: settings.autoSwitchEnabled ? L10n.settingsStatusOn : L10n.settingsStatusOff,
                                    subtitle: L10n.settingsHotkey, titleBold: true, control: sw)
-        statusTitleLabel = findTitleLabel(in: statusRow)
+        statusTitleLabel = FormUI.titleLabel(in: statusRow)
         statusBox.addRow(statusRow)
 
         // "Trigger" section
@@ -179,15 +194,6 @@ final class SettingsWindowController {
         ])
     }
 
-    /// Extracts the bold title from a FormUI.row row (for the status card).
-    private func findTitleLabel(in row: NSView) -> NSTextField? {
-        func walk(_ v: NSView) -> NSTextField? {
-            if let tf = v as? NSTextField, tf.font == NSFont.boldSystemFont(ofSize: 13) { return tf }
-            for sub in v.subviews { if let hit = walk(sub) { return hit } }
-            return nil
-        }
-        return walk(row)
-    }
 
     // MARK: - Auto-fix tab (W2)
 
@@ -237,19 +243,19 @@ final class SettingsWindowController {
 
     private func buildAboutTab() -> NSView {
         let titleLabel = NSTextField(labelWithString: "Switcher3way")
-        titleLabel.font = .boldSystemFont(ofSize: 20)
+        titleLabel.font = AppFont.appName
         titleLabel.alignment = .center
 
         let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?"
         let devTag = Bundle.main.infoDictionary?["RSDevTag"] as? String ?? ""
         let versionLabel = NSTextField(labelWithString: "v\(version)\(devTag)")
-        versionLabel.font = .systemFont(ofSize: 12)
+        versionLabel.font = AppFont.callout
         versionLabel.textColor = .secondaryLabelColor
         versionLabel.alignment = .center
 
         // Tagline under the version.
         let taglineLabel = NSTextField(labelWithString: L10n.settingsVersion)
-        taglineLabel.font = .systemFont(ofSize: 12)
+        taglineLabel.font = AppFont.callout
         taglineLabel.textColor = .secondaryLabelColor
         taglineLabel.alignment = .center
 

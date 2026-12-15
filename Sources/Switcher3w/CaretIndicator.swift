@@ -39,15 +39,16 @@ final class CaretIndicator {
         panel.collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary, .ignoresCycle]
         panel.isExcludedFromWindowsMenu = true
 
-        // Semi-transparent rounded backdrop — flag readability on any background.
+        // A dark rounded backdrop that decides the badge's legibility by itself. It used to be
+        // black at 28%, so light text over a light document washed out; see `applyBackdrop`.
         let backdrop = NSView(frame: NSRect(x: 0, y: 0, width: 30, height: 24))
         backdrop.wantsLayer = true
-        backdrop.layer?.backgroundColor = NSColor.black.withAlphaComponent(0.28).cgColor
         backdrop.layer?.cornerRadius = 5
         panel.contentView = backdrop
+        self.backdrop = backdrop
 
         label = NSTextField(labelWithString: "")
-        label.font = .systemFont(ofSize: 14)
+        label.font = Style.flagFont
         label.alignment = .center
         label.isBezeled = false
         label.isEditable = false
@@ -58,6 +59,52 @@ final class CaretIndicator {
             label.centerXAnchor.constraint(equalTo: backdrop.centerXAnchor),
             label.centerYAnchor.constraint(equalTo: backdrop.centerYAnchor),
         ])
+
+        // Decoration, and gone in under two seconds: kept out of the accessibility tree, where
+        // it would be read as a struck word, an arrow and another word. The conversion itself
+        // is in the document, which is where VoiceOver already is.
+        panel.setAccessibilityElement(false)
+        backdrop.setAccessibilityElement(false)
+        label.setAccessibilityElement(false)
+
+        applyBackdrop()
+        // Reduce Transparency can change while the app runs; Reduce Motion is read at each fade.
+        displayOptionsObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification,
+            object: nil, queue: .main) { [weak self] _ in
+                Task { @MainActor in self?.applyBackdrop() }
+            }
+    }
+
+    private let backdrop: NSView
+    private var displayOptionsObserver: NSObjectProtocol?
+
+    /// Sizes and colours of the badge, in one place. A compact overlay keeps fixed sizes: it is
+    /// sized around its text next to the caret and must not grow over what the user is typing.
+    /// The text is light on a backdrop that is dark in both appearances, so the colours are
+    /// fixed too, and chosen against that backdrop rather than against the document.
+    @MainActor private enum Style {
+        static let flagFont = NSFont.systemFont(ofSize: 14)
+        static let textFont = NSFont.systemFont(ofSize: 13)
+        static let resultFont = NSFont.systemFont(ofSize: 13, weight: .medium)
+        static let hintFont = NSFont.systemFont(ofSize: 11)
+        static let noticeFont = NSFont.systemFont(ofSize: 12)
+
+        static let result = NSColor.white
+        /// The struck original and the arrow: secondary, still readable on the backdrop.
+        static let secondary = NSColor.white.withAlphaComponent(0.72)
+        /// The undo hint: the quietest text on the badge.
+        static let hint = NSColor.white.withAlphaComponent(0.62)
+
+        /// Opaque enough that the document behind cannot decide whether the text reads.
+        static let backdropAlpha: CGFloat = 0.82
+    }
+
+    /// Fully opaque when the user has asked the system to reduce transparency.
+    private func applyBackdrop() {
+        let alpha: CGFloat = NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency
+            ? 1 : Style.backdropAlpha
+        backdrop.layer?.backgroundColor = NSColor.black.withAlphaComponent(alpha).cgColor
     }
 
     // MARK: - Entry points (called from AppDelegate)
@@ -137,8 +184,8 @@ final class CaretIndicator {
         }
         label.attributedStringValue = NSAttributedString(
             string: message,
-            attributes: [.font: NSFont.systemFont(ofSize: 12),
-                         .foregroundColor: NSColor.secondaryLabelColor])
+            attributes: [.font: Style.noticeFont,
+                         .foregroundColor: Style.result])
         lastFlag = ""
         sizeToFit()
         present(at: rect)
@@ -164,8 +211,8 @@ final class CaretIndicator {
         guard !flag.isEmpty else { hide(); return }
         if flag != lastFlag {
             label.attributedStringValue = NSAttributedString(
-                string: flag, attributes: [.font: NSFont.systemFont(ofSize: 14),
-                                           .foregroundColor: NSColor.white])
+                string: flag, attributes: [.font: Style.flagFont,
+                                           .foregroundColor: Style.result])
             lastFlag = flag
             sizeToFit()
         }
@@ -186,43 +233,43 @@ final class CaretIndicator {
 
     /// `ghbdsn → привіт   ⌥` — the typed form struck through, the result, and the undo keycap.
     private func chipText(original: String, converted: String) -> NSAttributedString {
-        let font = NSFont.systemFont(ofSize: 13)
+        let font = Style.textFont
         let out = NSMutableAttributedString()
         if original == converted {
             // Nothing was rewritten — the word is spelled the same in both languages and only the
             // layout moved. Striking the word through and writing it again would say the opposite,
             // so the chip shows the word once and the flag of the layout it is now on.
             out.append(NSAttributedString(string: converted, attributes: [
-                .font: NSFont.systemFont(ofSize: 13, weight: .medium), .foregroundColor: NSColor.white,
+                .font: Style.resultFont, .foregroundColor: Style.result,
             ]))
             out.append(NSAttributedString(string: "  →  ", attributes: [
-                .font: font, .foregroundColor: NSColor.white.withAlphaComponent(0.55),
+                .font: font, .foregroundColor: Style.secondary,
             ]))
-            out.append(NSAttributedString(string: flagProvider(), attributes: [.font: NSFont.systemFont(ofSize: 14)]))
+            out.append(NSAttributedString(string: flagProvider(), attributes: [.font: Style.flagFont]))
             let hint = L10n.chipUndoHint(L10n.triggerSymbol(SettingsManager.shared.triggerKey))
             out.append(NSAttributedString(string: "   \(hint)", attributes: [
-                .font: NSFont.systemFont(ofSize: 11),
-                .foregroundColor: NSColor.white.withAlphaComponent(0.45),
+                .font: Style.hintFont,
+                .foregroundColor: Style.hint,
             ]))
             return out
         }
         out.append(NSAttributedString(string: original, attributes: [
             .font: font,
-            .foregroundColor: NSColor.white.withAlphaComponent(0.55),
+            .foregroundColor: Style.secondary,
             .strikethroughStyle: NSUnderlineStyle.single.rawValue,
-            .strikethroughColor: NSColor.white.withAlphaComponent(0.55),
+            .strikethroughColor: Style.secondary,
         ]))
         out.append(NSAttributedString(string: "  →  ", attributes: [
-            .font: font, .foregroundColor: NSColor.white.withAlphaComponent(0.55),
+            .font: font, .foregroundColor: Style.secondary,
         ]))
         out.append(NSAttributedString(string: converted, attributes: [
-            .font: NSFont.systemFont(ofSize: 13, weight: .medium), .foregroundColor: NSColor.white,
+            .font: Style.resultFont, .foregroundColor: Style.result,
         ]))
         // Names the key the user actually configured, not a hard-coded ⌥.
         let hint = L10n.chipUndoHint(L10n.triggerSymbol(SettingsManager.shared.triggerKey))
         out.append(NSAttributedString(string: "   \(hint)", attributes: [
-            .font: NSFont.systemFont(ofSize: 11),
-            .foregroundColor: NSColor.white.withAlphaComponent(0.45),
+            .font: Style.hintFont,
+            .foregroundColor: Style.hint,
         ]))
         return out
     }
@@ -342,6 +389,12 @@ final class CaretIndicator {
     }
 
     private func fade(to alpha: CGFloat, duration: TimeInterval) {
+        // Reduce Motion: appear and disappear at once. Asked each time, so a change of the
+        // setting takes effect at the next badge.
+        if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+            panel.alphaValue = alpha
+            return
+        }
         NSAnimationContext.runAnimationGroup { ctx in
             ctx.duration = duration
             panel.animator().alphaValue = alpha

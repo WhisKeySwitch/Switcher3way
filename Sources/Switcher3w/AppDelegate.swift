@@ -72,6 +72,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, @preconcurrency UNUser
     // References to the live labels of the menu status header (updated by icon polling)
     private weak var headerBadgeLabel: NSTextField?
     private weak var headerNameLabel: NSTextField?
+    private weak var menuHeaderView: NSView?
+    private weak var menuHeaderHintLabel: NSTextField?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NWay.installLogSink()   // the core logs through rslog; wire it before anything evaluates
@@ -1310,6 +1312,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, @preconcurrency UNUser
         // "Support Development", "Star on GitHub" removed in the Switcher3way fork.
         menu.addItem(NSMenuItem.separator())
 
+        // About: the status menu is this app's only command surface.
+        let aboutItem = NSMenuItem(title: L10n.menuAbout, action: #selector(openAbout), keyEquivalent: "")
+        aboutItem.target = self
+        menu.addItem(aboutItem)
+
         let quitItem = NSMenuItem(title: L10n.menuQuit, action: #selector(quit), keyEquivalent: "q")
         quitItem.target = self
         menu.addItem(quitItem)
@@ -1329,7 +1336,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, @preconcurrency UNUser
         badge.layer?.borderWidth = 1.5
         badge.layer?.borderColor = NSColor.tertiaryLabelColor.cgColor
         let badgeLabel = NSTextField(labelWithString: currentLayoutBadge())
-        badgeLabel.font = .boldSystemFont(ofSize: 11)
+        badgeLabel.font = AppFont.smallBold
         badgeLabel.alignment = .center
         badgeLabel.frame = NSRect(x: 0, y: 7, width: 28, height: 14)
         badge.addSubview(badgeLabel)
@@ -1337,7 +1344,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, @preconcurrency UNUser
         headerBadgeLabel = badgeLabel
 
         let nameLabel = NSTextField(labelWithString: LayoutSwitcher.currentLayoutName())
-        nameLabel.font = .boldSystemFont(ofSize: 13)
+        nameLabel.font = AppFont.headline
         nameLabel.lineBreakMode = .byTruncatingTail
         nameLabel.frame = NSRect(x: 52, y: 25, width: 196, height: 17)
         container.addSubview(nameLabel)
@@ -1346,11 +1353,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, @preconcurrency UNUser
         let ver = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?"
         let devTag = Bundle.main.infoDictionary?["RSDevTag"] as? String ?? ""
         let hintLabel = NSTextField(labelWithString: "\(L10n.menuHeaderHint(triggerSymbol())) · v\(ver)\(devTag)")
-        hintLabel.font = .systemFont(ofSize: 11)
+        hintLabel.font = AppFont.small
         hintLabel.textColor = .secondaryLabelColor
         hintLabel.lineBreakMode = .byTruncatingTail
         hintLabel.frame = NSRect(x: 52, y: 8, width: 196, height: 14)
         container.addSubview(hintLabel)
+
+        // One element for assistive technology; the three labels inside are its parts.
+        for part in [badgeLabel, nameLabel, hintLabel] { part.setAccessibilityElement(false) }
+        container.setAccessibilityElement(true)
+        container.setAccessibilityRole(.staticText)
+        menuHeaderView = container
+        menuHeaderHintLabel = hintLabel
+        updateMenuHeaderAccessibility()
 
         return container
     }
@@ -1397,10 +1412,38 @@ final class AppDelegate: NSObject, NSApplicationDelegate, @preconcurrency UNUser
         let changed = lastFlagShown != flag
         lastFlagShown = flag
         statusItem.button?.title = title
+        // The same state in words, for VoiceOver and for a hover. The title is emoji, and a
+        // pause or a fault is carried by a glyph alone, which VoiceOver reads as the emoji's name.
+        let spoken = statusDescription()
+        statusItem.button?.setAccessibilityLabel(spoken)
+        statusItem.button?.toolTip = spoken
         if changed { caretIndicator?.layoutChanged() }
         // Live menu header: the layout may have changed since the last menu rebuild.
         headerBadgeLabel?.stringValue = currentLayoutBadge()
         headerNameLabel?.stringValue = LayoutSwitcher.currentLayoutName()
+        updateMenuHeaderAccessibility()
+    }
+
+    /// App, state and active layout in words, in the same order of precedence as the icon:
+    /// a fault, then on, then paused or switched off.
+    private func statusDescription() -> String {
+        let state: String
+        if let fault = monitoringFault {
+            state = "Switcher3Way: " + L10n.menuMonitoringStopped(faultName(fault))
+        } else if SettingsManager.shared.effectivelyEnabled {
+            state = L10n.settingsStatusOn
+        } else {
+            state = L10n.settingsStatusOff
+        }
+        return "\(state) — \(LayoutSwitcher.currentLayoutName())"
+    }
+
+    /// The menu header is one thing to VoiceOver, with one sentence: layout, then the hint and
+    /// version. Its badge, name and hint were three loose static texts.
+    private func updateMenuHeaderAccessibility() {
+        guard let header = menuHeaderView else { return }
+        let parts = [LayoutSwitcher.currentLayoutName(), menuHeaderHintLabel?.stringValue ?? ""]
+        header.setAccessibilityLabel(parts.filter { !$0.isEmpty }.joined(separator: ", "))
     }
 
     private var lastFlagShown = ""
@@ -1518,6 +1561,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, @preconcurrency UNUser
 
     @objc private func openSettings() {
         settingsController.showWindow()
+    }
+
+    @objc private func openAbout() {
+        settingsController.showAbout()
     }
 
     @objc private func openHelp() {

@@ -280,7 +280,8 @@ as you typed it — after which that word is left alone until you restart the ap
 **Settings → Auto-fix → Exceptions** manages all three lists in one place. Use the segmented
 filter to switch between them (counts shown live), the search field to find entries, and the
 **+ Add** button to add an app (file picker) or a word (text prompt). Select an entry and press
-**−** to remove it.
+**−** or the Delete key to remove it, or right-click it and choose **Remove**. Cmd-click and
+Shift-click select several entries at once.
 
 - **Apps** — applications where Auto-fix never runs. Ships with sensible defaults (terminals,
   IDEs, password managers). Password managers are marked **🔒 always off** and cannot be
@@ -325,7 +326,9 @@ default), and the exception lists.
 
 ### About
 
-App name and version.
+App name and version. **About Switcher3Way** in the menu opens this tab directly.
+
+Settings, Help and the setup window close with Esc or Cmd+W.
 
 ## Pausing the app
 

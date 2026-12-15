@@ -30,7 +30,7 @@ final class PurchaseWindowController {
     }
 
     private func build() {
-        let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 460, height: 340),
+        let w = KeyClosableWindow(contentRect: NSRect(x: 0, y: 0, width: 460, height: 340),
                          styleMask: [.titled, .closable], backing: .buffered, defer: false)
         w.title = L10n.purchaseWindowTitle
         w.isReleasedWhenClosed = false
@@ -43,11 +43,11 @@ final class PurchaseWindowController {
         stack.translatesAutoresizingMaskIntoConstraints = false
 
         let heading = NSTextField(labelWithString: L10n.purchaseWindowHeading)
-        heading.font = .systemFont(ofSize: 17, weight: .semibold)
+        heading.font = AppFont.title
         stack.addArrangedSubview(heading)
 
         let status = NSTextField(labelWithString: "")
-        status.font = .systemFont(ofSize: 12)
+        status.font = AppFont.callout
         status.textColor = .secondaryLabelColor
         status.lineBreakMode = .byWordWrapping
         status.preferredMaxLayoutWidth = 400
@@ -107,9 +107,9 @@ final class PurchaseWindowController {
         text.alignment = .leading
         text.spacing = 2
         let name = NSTextField(labelWithString: product.displayName)
-        name.font = .systemFont(ofSize: 13, weight: .medium)
+        name.font = AppFont.headline
         let detail = NSTextField(labelWithString: product.description)
-        detail.font = .systemFont(ofSize: 11)
+        detail.font = AppFont.small
         detail.textColor = .secondaryLabelColor
         text.addArrangedSubview(name)
         text.addArrangedSubview(detail)
