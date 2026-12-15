@@ -380,8 +380,8 @@ permission state. `rslog(...)` is the logger; auto-convert decisions log as `aut
 
 ## Current state
 
-- **macOS 1.7.11, released 15 December 2026: the 27.3 permission split** (
-  `openspec/changes/follow-the-27-3-permission-split`). macOS 27.3 split the Accessibility list in
+- **macOS 1.7.11, released 15 December 2026: the 27.3 permission split**
+  (`openspec/changes/follow-the-27-3-permission-split`). macOS 27.3 split the Accessibility list in
   two: "System & App Protection Override", where this app lands, and an "Accessibility" list for
   apps with an Accessibility designation only. Adding an app offers two buttons and **the default
   one, Choose Apps, does not work for this app.** Measured in the installed app, TextEdit chosen
@@ -457,7 +457,8 @@ permission state. `rslog(...)` is the logger; auto-convert decisions log as `aut
   nothing (5 of 17 triggers). Same-text steps now follow the ones that change the screen
   (`NWayResolver.visibleChangesFirst`, keystroke and selection paths), unless the evidence points at
   them. They are moved, never dropped. Windows needs neither: it logs the word and de-duplicates
-  the cycle by text. In the 1.7.10 image; not yet run in the installed app.
+  the cycle by text. Released in 1.7.10. The `nway: win` line is in the installed app's log (20 of them by 15
+  December 2026); the reordered trigger step has not been looked at there.
 
 - **macOS — 1.7.10, released 11 December 2026** (1.7.11 above is the current one; 1.7.9 was built twice as a candidate
   and never published, so its number is not reused): one build carrying everything since
@@ -537,7 +538,7 @@ permission state. `rslog(...)` is the logger; auto-convert decisions log as `aut
   macOS app has had one run in Word only. One gap that run showed: `привіт` typed first on the
   Russian layout stays `привыт`, because Russian holds `привык` one ordinary letter away, and a word
   kept as a typo is not revisited once the phrase settles.
-- **macOS — 1.7.6, not yet released** (December 2026): 1.7.5 below, plus a dictionary warm-up, from
+- **macOS — 1.7.6, never released under that number; shipped in 1.7.10** (December 2026): 1.7.5 below, plus a dictionary warm-up, from
   checking the four Windows 0.7.3 fixes against the Mac. Three cannot occur here: the Mac never reads
   the text back after a rewrite, so there is no verification to be fooled by a no-break space or by a
   reader looking at the wrong element; and macOS has one current layout, read through TIS, not one per
