@@ -24,6 +24,12 @@ final class OnboardingWindowController: NSObject, NSWindowDelegate {
     var onRequestRestart: (() -> Void)?
     /// The user pressed Reset Permissions — AppDelegate clears the app's TCC entries.
     var onRequestReset: (() -> Void)?
+    /// Whether the keyboard monitor is actually running. The permission readings alone are not
+    /// evidence of that (see `AppDelegate.startMonitoring`), and this window must not say
+    /// "working" on their word.
+    var monitoringIsRunning: (() -> Bool)?
+    private var noticeLabel: NSTextField?
+    private var resetButton: NSButton?
 
     private var accGranted: Bool { Permissions.accessibility }
     private var inpGranted: Bool { Permissions.inputMonitoring }
@@ -74,6 +80,8 @@ final class OnboardingWindowController: NSObject, NSWindowDelegate {
             notice.font = .systemFont(ofSize: 11)
             notice.textColor = .systemOrange
             notice.alignment = .center
+            notice.preferredMaxLayoutWidth = 400
+            noticeLabel = notice
             headerViews.append(notice)
         }
 
@@ -112,9 +120,12 @@ final class OnboardingWindowController: NSObject, NSWindowDelegate {
         box.addRow(FormUI.row(title: L10n.settingsLaunchAtLogin, control: loginSwitch))
 
         // Footer: step on the left, Continue on the right
-        let step = NSTextField(labelWithString: "")
+        // The status line wraps and has its own row: with a third button beside it, the
+        // all-granted sentence was cut off and the buttons were squeezed to nothing.
+        let step = NSTextField(wrappingLabelWithString: "")
         step.font = .systemFont(ofSize: 11)
         step.textColor = .tertiaryLabelColor
+        step.preferredMaxLayoutWidth = 400
         stepLabel = step
 
         let continueBtn = NSButton(title: L10n.onboardingContinue, target: self, action: #selector(continueTapped))
@@ -123,13 +134,14 @@ final class OnboardingWindowController: NSObject, NSWindowDelegate {
 
         // Reset sits beside the step label and only with the notice: it is the answer to "System
         // Settings shows the switch on and the app still says missing", and nothing else.
-        var footerViews: [NSView] = [step, NSView()]
+        var footerViews: [NSView] = []
         if showLostNotice {
             let resetBtn = NSButton(title: L10n.onboardingReset, target: self, action: #selector(resetTapped))
             resetBtn.bezelStyle = .rounded
+            resetButton = resetBtn
             footerViews.append(resetBtn)
         }
-        footerViews.append(continueBtn)
+        footerViews += [NSView(), continueBtn]
         let footer = NSStackView(views: footerViews)
         footer.orientation = .horizontal
         footer.translatesAutoresizingMaskIntoConstraints = false
@@ -143,20 +155,22 @@ final class OnboardingWindowController: NSObject, NSWindowDelegate {
             belowBox.append(hint)
         }
 
-        let stack = NSStackView(views: headerViews + [box] + belowBox + [footer])
+        let stack = NSStackView(views: headerViews + [box] + belowBox + [step, footer])
         stack.orientation = .vertical
         stack.alignment = .centerX
         stack.spacing = 10
         stack.setCustomSpacing(16, after: subtitle)
         stack.setCustomSpacing(belowBox.isEmpty ? 14 : 8, after: box)
         if let hint = belowBox.last { stack.setCustomSpacing(14, after: hint) }
+        stack.setCustomSpacing(12, after: step)
         stack.translatesAutoresizingMaskIntoConstraints = false
 
         let content = NSView()
         content.translatesAutoresizingMaskIntoConstraints = false
         content.addSubview(stack)
         NSLayoutConstraint.activate([
-            content.widthAnchor.constraint(equalToConstant: 420),
+            content.widthAnchor.constraint(equalToConstant: 460),
+            step.widthAnchor.constraint(equalTo: stack.widthAnchor, constant: -8),
             stack.topAnchor.constraint(equalTo: content.topAnchor, constant: 18),
             stack.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -20),
             stack.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 24),
@@ -175,6 +189,10 @@ final class OnboardingWindowController: NSObject, NSWindowDelegate {
         win.delegate = self
         return win
     }
+
+    /// Width left for a row's text: the 460-point window less its margins, the row's insets, the
+    /// number bubble and the widest trailing control (the "Open Settings" button).
+    private static let rowTextWidth: CGFloat = 240
 
     /// Checklist row: number bubble, title + explanation, status/button on the right.
     private func makeChecklistRow(number: Int, title: String, subtitle: String,
@@ -195,11 +213,18 @@ final class OnboardingWindowController: NSObject, NSWindowDelegate {
             bubbleLabel.centerYAnchor.constraint(equalTo: bubble.centerYAnchor),
         ])
 
-        let titleLabel = NSTextField(labelWithString: title)
+        // Both labels wrap at a stated width. Without one, a wrapping label reports the height
+        // of a single line while it is drawn on two, and the row below is laid over it: seen
+        // with "System & App Protection Override", whose row ran into "Input Monitoring". The
+        // list's name is longer still in German and Greek, so the title wraps too.
+        let titleLabel = NSTextField(wrappingLabelWithString: title)
         titleLabel.font = .boldSystemFont(ofSize: 13)
+        titleLabel.textColor = .labelColor
+        titleLabel.preferredMaxLayoutWidth = Self.rowTextWidth
         let subLabel = NSTextField(wrappingLabelWithString: subtitle)
         subLabel.font = .systemFont(ofSize: 11)
         subLabel.textColor = .secondaryLabelColor
+        subLabel.preferredMaxLayoutWidth = Self.rowTextWidth
         let textStack = NSStackView(views: [titleLabel, subLabel])
         textStack.orientation = .vertical
         textStack.alignment = .leading
@@ -258,7 +283,14 @@ final class OnboardingWindowController: NSObject, NSWindowDelegate {
 
         let total = steps
         let granted = (accGranted ? 1 : 0) + (Permissions.asksForInputMonitoring && inpGranted ? 1 : 0)
-        if granted == total {
+        // "Working" is said only when the monitor runs. Granted-but-not-running is its own
+        // state and gets its own sentence; the notice and Reset stay for it.
+        let running = monitoringIsRunning?() ?? true
+        noticeLabel?.isHidden = granted == total && running
+        resetButton?.isHidden = granted == total && running
+        if granted == total && !running {
+            stepLabel?.stringValue = L10n.onboardingGrantedNotRunning
+        } else if granted == total {
             stepLabel?.stringValue = L10n.permissionsOkText
             SettingsManager.shared.permissionsWereGranted = true
         } else {

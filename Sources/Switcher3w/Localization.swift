@@ -176,6 +176,9 @@ enum L10n {
         String(format: s("onboarding.accessibility.hint273"), onboardingAccessibilityWholeMac)
     }
     static var onboardingReset: String { s("onboarding.reset") }
+    /// Shown where "working" would be, when the permissions read as granted and the keyboard
+    /// monitor still cannot start. English only so far: `s()` falls back to it.
+    static var onboardingGrantedNotRunning: String { s("onboarding.grantedNotRunning") }
     /// The App Store build's single permission: what it lets the app do.
     static var onboardingOnePermissionText: String { s("onboarding.onePermission.text") }
     static var onboardingSubtitleOne: String { s("onboarding.subtitle.one") }
@@ -381,6 +384,7 @@ enum L10n {
             "onboarding.accessibility.wholeMac": "Control Your Entire Mac and All Apps",
             "onboarding.accessibility.hint273": "In System Settings, turn on “%@” for Switcher3Way. macOS will warn that the app overrides system protections and ask for your password. That dialog is expected.",
             "onboarding.reset": "Reset Permissions",
+            "onboarding.grantedNotRunning": "macOS reports the permissions as granted, but Switcher3Way cannot see the keyboard yet. If this does not clear in a minute, press Reset Permissions and grant them again.",
             "onboarding.inputMonitoring.title": "Input Monitoring",
             "onboarding.inputMonitoring.text": "Sees what you type, to catch the wrong layout · app restarts itself after granting",
             "onboarding.onePermission.text": "Lets Switcher3Way see what you type and replace a word typed in the wrong layout. Nothing you type leaves your Mac.",
