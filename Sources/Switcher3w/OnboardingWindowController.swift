@@ -49,7 +49,9 @@ final class OnboardingWindowController: NSObject, NSWindowDelegate {
         // Onboarding replaces the old one-time launch-at-login alert — clear its flag.
         SettingsManager.shared.launchAtLoginAsked = true
 
-        if window == nil { window = buildWindow() }
+        // A new window starts with its hint showing and its own size, whatever the last one
+        // was told: forget that, or a rebuild that finds the same state skips its first layout.
+        if window == nil { window = buildWindow(); lastDone = nil }
         refresh()
         window?.center()
         window?.makeKeyAndOrderFront(nil)
