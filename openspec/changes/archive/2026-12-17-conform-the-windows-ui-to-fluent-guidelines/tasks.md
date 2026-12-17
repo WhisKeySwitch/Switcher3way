@@ -31,8 +31,8 @@
     window; the second opening worked. Focus is now also asked for when the contents load. And
     the flyout's Settings row had no name at all (two text blocks inside the button); it is
     labelled by its text now.
-  - **Found on the way, not in the audit: the Help window's contents rail was blank.** Its twelve
-    buttons bound to `Title` and `Anchor` of a tuple, and a binding cannot see a tuple's fields,
+  - **Found on the way, not in the audit: the Help window's contents rail was blank.** Its
+    buttons (twelve in the English guide, thirteen in the Bulgarian) bound to `Title` and `Anchor` of a tuple, and a binding cannot see a tuple's fields,
     so every button was empty and unnamed. The shipped source is the same, so 0.8.1 has it too;
     that was read from the code, not looked at on a Store build. `HelpSection` is a record now
     and the rail shows the section names.
@@ -83,8 +83,9 @@
 - [x] 5.3 Esc closes `HelpWindow` and `SettingsWindow`; in Settings it must not fire while the app
   picker, an open combo box or a text box is handling Esc.
 - [x] 5.4 Enter invokes Next in `OnboardingWindow`, except while `TryBox` has focus. No Esc there.
-  - Keys pressed in each on the installed test build (7.5). Every close is queued
-    with `DispatcherQueue.TryEnqueue`, not called from inside the key handler.
+  - Keys pressed in each on the installed test build (7.5). Every close of a window
+    is queued with `DispatcherQueue.TryEnqueue`, not called from inside the key handler. The
+    flyout is hidden, not closed, and its Esc hides it directly in the handler.
   - 5.1: both prompts now park focus on a sizeless element when they appear, so no button holds
     focus and a stray Enter or Space presses nothing. Whether WinUI focused the first button
     before this was not checked. On the update prompt UI Automation reports focus on the window,
