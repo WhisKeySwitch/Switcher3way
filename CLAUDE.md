@@ -245,7 +245,7 @@ legible side by side.
   the Windows port, which shares this algorithm.
 - **`PhraseTracker.swift`** — phrase memory and retro-corrections; takes a renderer closure.
 
-`Tests/Switcher3wCoreTests/` covers it (207 cases, `swift test`): soft gates, evaluate outcomes,
+`Tests/Switcher3wCoreTests/` covers it (207 cases, `swift test`; five more in `LoneLetterTests.swift` have never been run): soft gates, evaluate outcomes,
 manual plan, phrase tracking, the typo guard, and a **dictionary-quality** test measuring the real
 NSSpellChecker against `WordFixture.swift`. Everything except that last file is Foundation-only and
 guarded with `#if canImport(AppKit)`, so the decision core can be built — and its logic exercised —
@@ -473,7 +473,8 @@ permission state. `rslog(...)` is the logger; auto-convert decisions log as `aut
 - **Windows 0.9.0, built 17 December 2026, not submitted.** The first Windows build of the Fluent
   UI change above and of the two "unreleased, both ports" entries below (a word's length, held
   words following an ambiguous conversion; `Engine.cs` for the second is now compiled and was run:
-  `,enb p nj,j.` gives `бути з тобою`, `[jxe` gives `хочу`, `he[[` is kept). It also carries
+  `,enb p nj,j.` gives `бути з тобою`, `[jxe` gives `хочу`, `he[[` is kept, by scripted keys into a
+  plain test window that exposes no text, so no rewrite was read back). It also carries
   **lone letters following the word after them**
   (`openspec/changes/carry-lone-letters-with-the-word-after`): `я з тобою` typed on the English
   layout came out as `z p тобою`, because a single letter is filed as unrecognised and an
@@ -504,7 +505,8 @@ permission state. `rslog(...)` is the logger; auto-convert decisions log as `aut
   (74 and 91 before), typo rows unchanged; on this Mac's NSSpellChecker 13 of 13 against 0.
   Counting every typed symbol was measured and converts typos (uk 4 of 1,399 against 1). One corpus
   phrase changes: an ambiguous word (`было`/`біло`) now acts at once on the preference where it
-  used to wait for the next word. Not run in either app.
+  used to wait for the next word. Run in the Windows app on 17 December 2026 (0.9.0 entry above);
+  not in the Mac app.
 
 - **Unreleased, both ports: held words follow an ambiguous conversion** (December 2026,
   `openspec/changes/carry-held-words-with-an-ambiguous-conversion`). `бути з тобою` typed on the
@@ -519,7 +521,8 @@ permission state. `rslog(...)` is the logger; auto-convert decisions log as `aut
   times in 87,843 phrases of a writer fumbling their own language. **That damage run is wider than
   the older gate** (one fumble anywhere, three letters and up) **and shows 30 phrases changed today,
   rule off or on**: `пшиу` → `gibe`, `ifne` → `шату`, and one that takes the rest of the sentence.
-  Open. Windows `Engine.cs` is written and not compiled; neither app has been run with this.
+  Open. Windows `Engine.cs` was compiled and run on 17 December 2026 (0.9.0 entry above); the Mac
+  app has not been run with this.
 
 - **macOS, unreleased: the winning word is logged, and a trigger step that changes nothing goes
   last** (December 2026, `openspec/changes/explain-wins-and-skip-unchanged-cycle-steps`). From three

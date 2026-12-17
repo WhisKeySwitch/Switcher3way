@@ -24,5 +24,5 @@
 ## 4. Record
 
 - [x] 4.1 Both suites, counts as printed. Windows core 359 passed, 0 failed. Swift 206 tests, 1 skipped, 0 failures, plus the new real-dictionary case.
-- [ ] 4.2 Windows packaged build, Notepad: `[jxe ` on the English layout.
+- [ ] 4.2 Windows packaged build, Notepad: `[jxe ` on the English layout. Part done, 17 December 2026: Developer-signed sideload 0.9.0, scripted keys into a plain Tk text window, `[jxe ` read `хочу ` and `he[[ ` stayed. Not Notepad, and the rewrite was not read back there.
 - [x] 4.3 `openspec validate short-words-that-open-a-phrase`. Valid, one length warning.
