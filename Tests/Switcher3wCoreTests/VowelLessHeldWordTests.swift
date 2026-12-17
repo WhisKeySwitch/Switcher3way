@@ -138,13 +138,12 @@ final class VowelLessHeldWordMeasurement: XCTestCase {
         // Zero is now true by construction and is not a reason to switch the rule on: the fixture
         // missed `шт`, which the Windows rule then converted in the field. See the constant.
         print("vowel-less rule: \(wouldConvert.count)/\(measured) legitimate abbreviations would convert: \(wouldConvert)")
-        if NWayResolver.vowelLessHeldWordEnabled {
-            XCTAssertEqual(wouldConvert.count, 0,
-                           "the vowel-less held-word rule converts real abbreviations: \(wouldConvert)")
-        } else {
-            XCTAssertLessThanOrEqual(wouldConvert.count, 2,
-                "this port measured 2/76 on 2026-09-09; a higher number means something regressed: \(wouldConvert)")
-        }
+        // Asserted whether the rule is on or off. While it is off nothing a user sees depends on
+        // this, but the fixture's tokens are the table the predicate consults, so anything above
+        // zero means that lookup broke. Until December 2026 the off branch allowed 2, the number
+        // measured before the table existed, and a slip back to 1 or 2 would have passed.
+        XCTAssertEqual(wouldConvert.count, 0,
+                       "the vowel-less held-word rule converts abbreviations its own table lists: \(wouldConvert)")
     }
 }
 #endif
