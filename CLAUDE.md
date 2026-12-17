@@ -440,7 +440,8 @@ permission state. `rslog(...)` is the logger; auto-convert decisions log as `aut
   whether any system setting resizes the app's text (macOS has no Bold Text setting; the Text size
   slider was not tried). `menu.about` and `common.remove` are new in all 16 languages and unread by
   a native speaker in be/bg/hy/ka. `/Applications` on the development Mac holds test build
-  `1.7.11-hig-test-4`, the merged code under a test version, not the published 1.7.11.
+  `1.7.11-main-test-1` (17 December 2026, `main` at `ef71090`, so with the lone-letter rule of
+  #166), not the published 1.7.11.
 
 - **Windows, unreleased: the UI against the Fluent guidelines** (17 December 2026,
   `openspec/changes/archive/2026-12-17-conform-the-windows-ui-to-fluent-guidelines`). No decision code changed; the
@@ -496,7 +497,7 @@ permission state. `rslog(...)` is the logger; auto-convert decisions log as `aut
   new ones among them). **It has not been run in the Mac app.** A scripted typing test should put a sentinel word first: the first key
   after taking focus can be lost, and a wrong erase count would otherwise look the same.
 
-- **Unreleased, both ports: a word's length is the letters it becomes** (December 2026,
+- **Both ports, macOS 1.7.10 and Windows 0.9.0: a word's length is the letters it becomes** (December 2026,
   `openspec/changes/short-words-that-open-a-phrase`). `хочу` typed on the English layout is `[jxe`:
   three letters as typed, so it was held as too short and a one-word message of it needed the
   trigger. Every Cyrillic word with х, ъ, ж, э, б or ю did this: 15 of the 180 corpus words of four
@@ -507,10 +508,11 @@ permission state. `rslog(...)` is the logger; auto-convert decisions log as `aut
   (74 and 91 before), typo rows unchanged; on this Mac's NSSpellChecker 13 of 13 against 0.
   Counting every typed symbol was measured and converts typos (uk 4 of 1,399 against 1). One corpus
   phrase changes: an ambiguous word (`было`/`біло`) now acts at once on the preference where it
-  used to wait for the next word. Run in the Windows app on 17 December 2026 (0.9.0 entry above);
-  not in the Mac app.
+  used to wait for the next word. Run in the Windows app on 17 December 2026 (0.9.0 entry above).
+  On macOS it is in the `v1.7.10` and `v1.7.11` tags (#146, merged 11 December; read from the
+  tags, not from the published images) and has not been looked at in the Mac app.
 
-- **Unreleased, both ports: held words follow an ambiguous conversion** (December 2026,
+- **Both ports, macOS 1.7.10 and Windows 0.9.0: held words follow an ambiguous conversion** (December 2026,
   `openspec/changes/carry-held-words-with-an-ambiguous-conversion`). `бути з тобою` typed on the
   English layout came out as `,enb p тобою`: the last word, valid in Ukrainian and Russian, was
   converted on the preference, and only a single-winner word went back for held words. Now a held
@@ -523,8 +525,9 @@ permission state. `rslog(...)` is the logger; auto-convert decisions log as `aut
   times in 87,843 phrases of a writer fumbling their own language. **That damage run is wider than
   the older gate** (one fumble anywhere, three letters and up) **and shows 30 phrases changed today,
   rule off or on**: `пшиу` → `gibe`, `ifne` → `шату`, and one that takes the rest of the sentence.
-  Open. Windows `Engine.cs` was compiled and run on 17 December 2026 (0.9.0 entry above); the Mac
-  app has not been run with this.
+  Open. Windows `Engine.cs` was compiled and run on 17 December 2026 (0.9.0 entry above). On
+  macOS it is in the `v1.7.10` and `v1.7.11` tags (#146; read from the tags, not from the
+  published images) and has not been looked at in the Mac app.
 
 - **macOS, unreleased: the winning word is logged, and a trigger step that changes nothing goes
   last** (December 2026, `openspec/changes/explain-wins-and-skip-unchanged-cycle-steps`). From three
@@ -566,7 +569,7 @@ permission state. `rslog(...)` is the logger; auto-convert decisions log as `aut
   first `привыт це нова версія` run in this file's history passed its last three words that way.
   Windows 11 Notepad autocorrects typed words itself (`програмаа` became `програма` with the app
   logging "kept"), so a Notepad result that differs from the log is not always the app.
-- **Unreleased, both ports: the typo guard and the uk/ru sibling letters** (December 2026,
+- **Both ports, macOS 1.7.10 and Windows 0.8.0: the typo guard and the uk/ru sibling letters** (December 2026,
   `openspec/changes/guard-sibling-layout-typos`). Ukrainian typed on the Russian layout differs from
   what was meant only at the keys the two layouts type differently (і/ы, є/э, ї/ъ), and a word
   with one of those is the only evidence that the layout is wrong. The typo guard discarded it:
@@ -581,7 +584,7 @@ permission state. `rslog(...)` is the logger; auto-convert decisions log as `aut
   (`клавиатурі` beside `клавіатурі`: и for і, the same key on both layouts), which is spelling, not
   layout. That is open. A Russian corpus (`PrecisionRecallCorpus.Ru`) now exists; before this
   change nothing in the suite measured a Russian writer.
-- **Unreleased, both ports: four- and five-letter words against the phrase** (December 2026). A
+- **Both ports, macOS 1.7.10 and Windows 0.8.0: four- and five-letter words against the phrase** (December 2026). A
   word under six letters whose only reading is another language was refused outright once the
   phrase had settled in the active layout's language, so `hello` typed after a Ukrainian word
   stayed `руддщ`: 0 of 63 corpus words of that length were fixed. Lowering the band to under four
@@ -592,7 +595,7 @@ permission state. `rslog(...)` is the logger; auto-convert decisions log as `aut
   fixed, 0 of 665 typos converted, every other number unchanged. Either half alone is worse: the
   near miss alone fixes 31, the shape alone 15. Measured by
   `PrecisionRecallTests.Against_the_phrase_four_and_five_letters`; rerun it before touching this.
-- **Unreleased on `main`, both ports: two capitals at the start of a word** (December 2026). A
+- **Both ports, macOS 1.7.10 and Windows 0.8.0: two capitals at the start of a word** (December 2026). A
   Windows 0.7.3 field log had one user type every greeting with Shift held a letter too long
   (`ВІтаю`, 16 of 16). The five in the wrong layout were vetoed as camelCase and reported as "not a
   word in any installed language". Now (#134) a word of five letters or more that starts with two
