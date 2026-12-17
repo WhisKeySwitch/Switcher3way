@@ -104,7 +104,7 @@
   runs are 13 of 39,385 as before. Every other line of the suite's output is identical before
   and after (compared line by line).
 - [x] 4.4 Unit cases: `A_lone_letter_follows_a_conversion_across_a_lock` (C#, six assertions and
-  the switch) and seven in `LoneLetterTests.swift`. Windows core suite 363 passed, 0 failed (361
+  the switch) and six in `LoneLetterTests.swift`. Windows core suite 363 passed, 0 failed (361
   before). `swift test` 218 tests, 1 skipped, 0 failures (212 before).
 - [x] 4.5 Mac: `test z p nj,j.` in the installed app. Typed by the user into test build
   `1.7.12-lock-test-1`, English layout, 17 December 2026: `test я з тобою`; `test a nj,j.` and
@@ -112,7 +112,8 @@
   `ambiguous → uk (preference; lock en not a candidate)`, then `convert 5 keys … + held words
   (2 word(s), erase 10)`, ten being `z p nj,j.` and its space, so `test` was not erased; then
   `cycle restore → …USInternational-PC`. Not tried: a single-winner word after the opener, a
-  browser text box, Russian as the target.
+  browser text box, Russian as the target. The build was made eight minutes before commit
+  `e84a52c`; only records changed in between.
 - [ ] 4.6 Windows: build. The two changed lines in `Engine.cs` were written on the Mac and have
   **not been compiled**; `Switcher3way.App` cannot be built there.
 
