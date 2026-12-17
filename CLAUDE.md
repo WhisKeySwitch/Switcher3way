@@ -443,7 +443,7 @@ permission state. `rslog(...)` is the logger; auto-convert decisions log as `aut
   `1.7.11-hig-test-4`, the merged code under a test version, not the published 1.7.11.
 
 - **Windows, unreleased: the UI against the Fluent guidelines** (17 December 2026,
-  `openspec/changes/conform-the-windows-ui-to-fluent-guidelines`). No decision code changed; the
+  `openspec/changes/archive/2026-12-17-conform-the-windows-ui-to-fluent-guidelines`). No decision code changed; the
   Core suite is 359 as before. Settings and first-run setup sit on Mica and the tray flyout on
   Acrylic. Every switch, combo and glyph button has a name for a screen reader (the switches are
   tied to their label text, the exceptions row's button is "Remove <name>"), setup shows
