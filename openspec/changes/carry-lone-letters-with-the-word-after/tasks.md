@@ -6,8 +6,8 @@
   `BuildHeldCorrection`, behind `CarriesLoneLetters`. `Correction.LoneLetters` counts what was
   taken, for the measurement.
 - [x] 1.2 Swift `PhraseTracker`: `takeLoneLetters`, behind `carriesLoneLetters`, and
-  `LoneLetterTests.swift` (five cases). **Written on Windows and not compiled:** `swift build` and
-  `swift test` cannot run on this machine.
+  `LoneLetterTests.swift` (five cases). Written on Windows, where `swift build` and
+  `swift test` cannot run; built and tested on the Mac afterwards, unchanged (task 3.4).
 
 ## 2. Measure
 
@@ -52,4 +52,7 @@
 - [ ] 3.2 Windows: the trigger after such a conversion puts all the words back. Not tried.
 - [ ] 3.3 Windows: Notepad and a browser rich-text box. Not tried; the window above exposes no
   readable text, so every rewrite there was `Unverified`.
-- [ ] 3.4 Mac: build, `swift test`, and the sentence in the installed app.
+- [ ] 3.4 Mac: build, `swift test`, and the sentence in the installed app. Part done, 17 December
+  2026, commit 48b6d98: `swift build` completes and `swift test` reads 212 tests, 1 skipped, 0
+  failures, with the five `LoneLetterTests` passing as written. Not done: the sentence in the
+  installed app; no Mac app was built from this branch.

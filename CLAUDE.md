@@ -245,7 +245,7 @@ legible side by side.
   the Windows port, which shares this algorithm.
 - **`PhraseTracker.swift`** — phrase memory and retro-corrections; takes a renderer closure.
 
-`Tests/Switcher3wCoreTests/` covers it (207 cases, `swift test`; five more in `LoneLetterTests.swift` have never been run): soft gates, evaluate outcomes,
+`Tests/Switcher3wCoreTests/` covers it (212 cases, `swift test`): soft gates, evaluate outcomes,
 manual plan, phrase tracking, the typo guard, and a **dictionary-quality** test measuring the real
 NSSpellChecker against `WordFixture.swift`. Everything except that last file is Foundation-only and
 guarded with `#if canImport(AppKit)`, so the decision core can be built — and its logic exercised —
@@ -491,8 +491,9 @@ permission state. `rslog(...)` is the logger; auto-convert decisions log as `aut
   on, and the rule took a letter 0 times there. 361 tests. Store and sideload packages read back
   as 0.9.0.0; the sideload one was run with scripted keys into a plain test window. Not done: the
   trigger undoing such a conversion, Notepad, a browser rich-text box, and anything by hand.
-  **The Swift port (`takeLoneLetters`, `LoneLetterTests.swift`) was written on Windows and has
-  never been compiled.** A scripted typing test should put a sentinel word first: the first key
+  The Swift port (`takeLoneLetters`, `LoneLetterTests.swift`) was written on Windows; on the Mac
+  it built and passed as written on 17 December 2026 (212 tests, 1 skipped, 0 failures, the five
+  new ones among them). **It has not been run in the Mac app.** A scripted typing test should put a sentinel word first: the first key
   after taking focus can be lost, and a wrong erase count would otherwise look the same.
 
 - **Unreleased, both ports: a word's length is the letters it becomes** (December 2026,
