@@ -502,7 +502,10 @@ permission state. `rslog(...)` is the logger; auto-convert decisions log as `aut
   171 of 171 instead of 137 (uk on en), 219 of 251 instead of 173 (ru on en), 155 of 157 instead
   of 123 (en on uk, en on ru), 121 of 171 instead of 115 (uk on ru), 170 of 251 unchanged (ru on
   uk); a writer fumbling their own language has 13 of 39,385 phrases changed with the rule off and
-  on, and the rule took a letter 0 times there. 361 tests. Store and sideload packages read back
+  on, and the rule took a letter 0 times there. 361 tests. **Those are the 0.9.0 build's figures.
+  On `main` since #172** (lone letters across a lock, Known issues) the same measurement reads 122
+  of 171 for uk on ru and 3 letters taken in the damage runs, each putting back a letter an
+  earlier wrong conversion had displaced; 13 of 39,385 is unchanged, and the suite is 363. Store and sideload packages read back
   as 0.9.0.0; the sideload one was run with scripted keys into a plain test window. Not done: the
   trigger undoing such a conversion, Notepad, a browser rich-text box, and anything by hand.
   The Swift port (`takeLoneLetters`, `LoneLetterTests.swift`) was written on Windows; on the Mac
