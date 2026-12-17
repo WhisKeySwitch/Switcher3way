@@ -190,7 +190,51 @@ public sealed class PhraseTracker
             plan[i] = shown;
             if (first < 0) first = i;
         }
-        return Assemble(plan, first, lang);
+        first = TakeLoneLetters(plan, first, lang, layoutId, out var lone);
+        return Assemble(plan, first, lang, lone);
+    }
+
+    /// <summary>
+    /// Whether a lone letter typed straight before a converting word follows it. A switch so the
+    /// measurement can print both columns (<c>Lone_letters_follow_the_word_after_them</c>); rerun
+    /// it before changing this.
+    /// </summary>
+    public static bool CarriesLoneLetters { get; set; } = true;
+
+    /// <summary>
+    /// "я з тобою" typed on the English layout came out as "z p тобою" (17 December 2026). A single
+    /// letter is never judged alone and is filed as unrecognised, and an unrecognised word joins a
+    /// correction that already spans it but never starts one; here nothing before the letters
+    /// started one.
+    ///
+    /// So the span is extended backwards over lone letters, from where it starts, or from the word
+    /// being converted when there is no span. Each letter must be touching the span (the first
+    /// word that is anything else ends the walk), must become a one-letter word of
+    /// <paramref name="lang"/>, and must not be a one-letter word where it was typed: "a" and "I"
+    /// before an English word typed on a Cyrillic layout stay. The letters convert nothing on
+    /// their own. They follow a conversion that is happening anyway, so they add no conversions,
+    /// only letters to one. Without a word check nothing is taken.
+    /// </summary>
+    private int TakeLoneLetters(string?[] plan, int first, string lang, string layoutId, out int taken)
+    {
+        taken = 0;
+        if (!CarriesLoneLetters || _isWord is null) return first;
+        for (var i = (first >= 0 ? first : _words.Count) - 1; i >= 0; i--)
+        {
+            var w = _words[i];
+            if (w.Kind is not WordKind.Unrecognised u || u.Lang == lang) break;
+            if (SoftGates.LetterCore(w.ShownText).Length != 1) break;
+            if (_isWord(w.ShownText, u.Lang)) break;
+            var rerendered = _render(w.Keys, layoutId);
+            if (rerendered is null) break;
+            var shown = SoftGates.KeepingRepair(rerendered, w.ShownText);
+            if (shown == w.ShownText || !_isWord(shown, lang)) break;
+            if (_neverConvert?.Invoke(w.ShownText, shown) == true) break;
+            plan[i] = shown;
+            first = i;
+            taken++;
+        }
+        return first;
     }
 
     /// <summary>An extra space arrived after the last word (no new word between) — keeps the segment
@@ -203,7 +247,11 @@ public sealed class PhraseTracker
     /// <summary>A planned retro-correction: the on-screen segment to erase, its replacement, the index
     /// it starts at, and the updated word records to store once the replacement succeeded.</summary>
     public sealed record Correction(string OldSegment, string NewSegment, int FirstIndex,
-                                    IReadOnlyList<PhraseWord> CorrectedWords);
+                                    IReadOnlyList<PhraseWord> CorrectedWords)
+    {
+        /// <summary>How many lone letters the span was extended over (<see cref="CarriesLoneLetters"/>).</summary>
+        public int LoneLetters { get; init; }
+    }
 
     /// <summary>
     /// Builds the correction toward <paramref name="lang"/> (rendered through <paramref name="layoutId"/>):
@@ -249,10 +297,11 @@ public sealed class PhraseTracker
             plan[i] = shown;
             if (first < 0) first = i;
         }
-        return Assemble(plan, first, lang);
+        first = TakeLoneLetters(plan, first, lang, layoutId, out var lone);
+        return Assemble(plan, first, lang, lone);
     }
 
-    private Correction? Assemble(string?[] plan, int first, string lang)
+    private Correction? Assemble(string?[] plan, int first, string lang, int loneLetters = 0)
     {
         if (first < 0) return null;
 
@@ -271,7 +320,7 @@ public sealed class PhraseTracker
                                            HeldReads = plan[index] is null ? w.HeldReads : null });
         }
         if (old.Length > MaxCorrectionLength) return null;
-        return new Correction(old, neo, first, corrected);
+        return new Correction(old, neo, first, corrected) { LoneLetters = loneLetters };
     }
 
     /// <summary>Commits a successful correction to the memory (with the generation captured when the

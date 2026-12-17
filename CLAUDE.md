@@ -30,7 +30,7 @@ Windows terms (Win32/WinUI constraints, what the user sees), not by what macOS d
 pwsh windows/build-msi.ps1 -Version 0.4.0           # direct-download installer (WiX)
 pwsh windows/build-msix.ps1 -Version 0.4.0          # Store package → windows/dist/
 pwsh windows/build-msix.ps1 -Sideload -Sign         # a package you can actually install locally
-dotnet test windows/tests/Switcher3way.Core.Tests   # 359 tests, no app or permissions needed
+dotnet test windows/tests/Switcher3way.Core.Tests   # 361 tests, no app or permissions needed
 python windows/tools/verify-typo-guard.py           # drives the installed app, reads its own log
 ```
 
@@ -469,6 +469,29 @@ permission state. `rslog(...)` is the logger; auto-convert decisions log as `aut
   Kit was not run; the maintainer left that to the Store. A state shown by colour is one element
   per state with its brushes in XAML, switched by visibility: a brush fetched in code does not
   follow a theme change while the window is open.
+
+- **Windows 0.9.0, built 17 December 2026, not submitted.** The first Windows build of the Fluent
+  UI change above and of the two "unreleased, both ports" entries below (a word's length, held
+  words following an ambiguous conversion; `Engine.cs` for the second is now compiled and was run:
+  `,enb p nj,j.` gives `бути з тобою`, `[jxe` gives `хочу`, `he[[` is kept). It also carries
+  **lone letters following the word after them**
+  (`openspec/changes/carry-lone-letters-with-the-word-after`): `я з тобою` typed on the English
+  layout came out as `z p тобою`, because a single letter is filed as unrecognised and an
+  unrecognised word never starts a correction. Now a conversion also takes the single letters
+  typed straight before it, when each becomes a one-letter word of the target language and is not
+  one where it was typed (`PhraseTracker.TakeLoneLetters`, switch `CarriesLoneLetters`). `a` and
+  `x` before a Ukrainian word stay; `z plan` before one stays. The rule only follows a conversion
+  that is happening anyway. Measured by `TypingSimulationTests.Lone_letters_follow_the_word_after_them`,
+  the one measurement that keeps one-letter words: six-word phrases holding one come out exact
+  171 of 171 instead of 137 (uk on en), 219 of 251 instead of 173 (ru on en), 155 of 157 instead
+  of 123 (en on uk, en on ru), 121 of 171 instead of 115 (uk on ru), 170 of 251 unchanged (ru on
+  uk); a writer fumbling their own language has 13 of 39,385 phrases changed with the rule off and
+  on, and the rule took a letter 0 times there. 361 tests. Store and sideload packages read back
+  as 0.9.0.0; the sideload one was run with scripted keys into a plain test window. Not done: the
+  trigger undoing such a conversion, Notepad, a browser rich-text box, and anything by hand.
+  **The Swift port (`takeLoneLetters`, `LoneLetterTests.swift`) was written on Windows and has
+  never been compiled.** A scripted typing test should put a sentinel word first: the first key
+  after taking focus can be lost, and a wrong erase count would otherwise look the same.
 
 - **Unreleased, both ports: a word's length is the letters it becomes** (December 2026,
   `openspec/changes/short-words-that-open-a-phrase`). `хочу` typed on the English layout is `[jxe`:
