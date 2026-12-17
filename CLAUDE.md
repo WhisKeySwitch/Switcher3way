@@ -380,6 +380,20 @@ permission state. `rslog(...)` is the logger; auto-convert decisions log as `aut
 
 ## Current state
 
+- **macOS 1.7.12, released 17 December 2026: lone letters, and the UI against Apple's guidelines.**
+  The first Mac build of the lone-letter rule (#166, Windows 0.9.0 entry below) and of the
+  guidelines change (#162, entry below). No other code since 1.7.11. Built from `87c839b`, tagged
+  `v1.7.12` at `df8c911` (#170), published to `switcher3way-releases` only; the release read back
+  anonymously gives the image and `version.json` with matching checksums
+  (`7ae54df6…6220b`), Notarized Developer ID. Test build `1.7.11-main-test-1` on the development
+  Mac found it, checked the signature, installed it and came back with both permissions and the
+  key-hold tap (`update: installed 1.7.12 … relaunching`), driven by clicks, not by hand.
+  Before the release the user typed the rule's cases into that test build, in TextEdit and a
+  Gmail compose box (task 3.4 of `carry-lone-letters-with-the-word-after`). **Not done:** the
+  published 1.7.12 has not been typed into, the rule had no day of ordinary use first, and the
+  uk and ru release notes were read by nobody else. The notes name the open gap (lone letters
+  after an opening English word, Known issues).
+
 - **macOS 1.7.11, released 15 December 2026: the 27.3 permission split**
   (`openspec/changes/follow-the-27-3-permission-split`). macOS 27.3 split the Accessibility list in
   two: "System & App Protection Override", where this app lands, and an "Accessibility" list for
@@ -420,7 +434,7 @@ permission state. `rslog(...)` is the logger; auto-convert decisions log as `aut
   development Mac, found it, checked its signature, installed it and came back with both
   permissions and the key-hold tap.
 
-- **macOS, unreleased on `main`: the UI against Apple's guidelines** (15 December 2026, #162,
+- **macOS, released in 1.7.12: the UI against Apple's guidelines** (15 December 2026, #162,
   `openspec/changes/archive/2026-12-15-conform-the-macos-ui-to-apple-guidelines`). No decision code
   changed. The status item has a spoken name and a tooltip ("Switcher3Way is On — <layout>"); the
   menu has "About Switcher3Way" before Quit, which opens Settings on the About tab; the Settings
@@ -439,9 +453,8 @@ permission state. `rslog(...)` is the logger; auto-convert decisions log as `aut
   item, Help reloading after a failed load, the 22 pt About title, any language but English, and
   whether any system setting resizes the app's text (macOS has no Bold Text setting; the Text size
   slider was not tried). `menu.about` and `common.remove` are new in all 16 languages and unread by
-  a native speaker in be/bg/hy/ka. `/Applications` on the development Mac holds test build
-  `1.7.11-main-test-1` (17 December 2026, `main` at `ef71090`, so with the lone-letter rule of
-  #166), not the published 1.7.11.
+  a native speaker in be/bg/hy/ka. `/Applications` on the development Mac holds the published
+  1.7.12, installed by its own updater on 17 December 2026.
 
 - **Windows, unreleased: the UI against the Fluent guidelines** (17 December 2026,
   `openspec/changes/archive/2026-12-17-conform-the-windows-ui-to-fluent-guidelines`). No decision code changed; the
@@ -543,7 +556,7 @@ permission state. `rslog(...)` is the logger; auto-convert decisions log as `aut
   the cycle by text. Released in 1.7.10. The `nway: win` line is in the installed app's log (20 of them by 15
   December 2026); the reordered trigger step has not been looked at there.
 
-- **macOS — 1.7.10, released 11 December 2026** (1.7.11 above is the current one; 1.7.9 was built twice as a candidate
+- **macOS — 1.7.10, released 11 December 2026** (1.7.12 above is the current one; 1.7.9 was built twice as a candidate
   and never published, so its number is not reused): one build carrying everything since
   1.7.4, namely the key hold, the dictionary warm-up and the redrawn installer window (the 1.7.5 and
   1.7.6 entries below), the two-capitals fix and its optional setting, the four- and five-letter
