@@ -4,8 +4,14 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     Title="Switcher3way">
 
-    <Grid x:Name="Root" Padding="4" RowSpacing="2"
-          Background="{ThemeResource SolidBackgroundFillColorSecondaryBrush}">
+    <!-- Acrylic, the material for a transient surface. Where it is unavailable (transparency
+         effects off, high contrast, battery saver) the system draws its own solid fallback, so the
+         root grid carries no fill of its own: an opaque one would hide the material. -->
+    <Window.SystemBackdrop>
+        <DesktopAcrylicBackdrop />
+    </Window.SystemBackdrop>
+
+    <Grid x:Name="Root" Padding="4" RowSpacing="2" KeyDown="Root_KeyDown" Loaded="Root_Loaded">
         <Grid.Resources>
             <!-- Flat, full-width menu row: hover/press/focus from the standard button states. -->
             <Style x:Key="Row" TargetType="Button">
@@ -22,10 +28,12 @@
         <StackPanel Spacing="2">
             <!-- Status header: flag + current layout + what's on -->
             <Grid Padding="10,8" ColumnSpacing="10" ColumnDefinitions="Auto,*">
-                <Image x:Name="Flag" Width="24" Height="17" VerticalAlignment="Center" />
+                <!-- Decorative: the layout's name is the text beside it. -->
+                <Image x:Name="Flag" Width="24" Height="17" VerticalAlignment="Center"
+                       AutomationProperties.AccessibilityView="Raw" />
                 <StackPanel Grid.Column="1">
                     <TextBlock x:Name="LayoutName" FontSize="13" FontWeight="SemiBold" />
-                    <TextBlock x:Name="StatusSub" FontSize="11"
+                    <TextBlock x:Name="StatusSub" FontSize="11" TextWrapping="Wrap"
                                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                 </StackPanel>
             </Grid>
@@ -33,18 +41,21 @@
 
             <!-- Quick toggles -->
             <Grid Padding="10,0" MinHeight="36" ColumnDefinitions="*,Auto">
-                <TextBlock x:Name="T_Enable" VerticalAlignment="Center" />
+                <TextBlock x:Name="T_Enable" VerticalAlignment="Center" TextWrapping="Wrap" />
                 <ToggleSwitch x:Name="EnableSwitch" Grid.Column="1" OnContent="" OffContent=""
+                              AutomationProperties.LabeledBy="{Binding ElementName=T_Enable}"
                               MinWidth="0" Toggled="EnableSwitch_Toggled" />
             </Grid>
             <Grid Padding="10,0" MinHeight="36" ColumnDefinitions="*,Auto">
-                <TextBlock x:Name="T_AutoFix" VerticalAlignment="Center" />
+                <TextBlock x:Name="T_AutoFix" VerticalAlignment="Center" TextWrapping="Wrap" />
                 <ToggleSwitch x:Name="AutoFixSwitch" Grid.Column="1" OnContent="" OffContent=""
+                              AutomationProperties.LabeledBy="{Binding ElementName=T_AutoFix}"
                               MinWidth="0" Toggled="AutoFixSwitch_Toggled" />
             </Grid>
             <Grid Padding="10,0" MinHeight="36" ColumnDefinitions="*,Auto">
-                <TextBlock x:Name="T_PerApp" VerticalAlignment="Center" />
+                <TextBlock x:Name="T_PerApp" VerticalAlignment="Center" TextWrapping="Wrap" />
                 <ToggleSwitch x:Name="PerAppSwitch" Grid.Column="1" OnContent="" OffContent=""
+                              AutomationProperties.LabeledBy="{Binding ElementName=T_PerApp}"
                               MinWidth="0" Toggled="PerAppSwitch_Toggled" />
             </Grid>
 
@@ -53,10 +64,20 @@
                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
             <Grid x:Name="PauseButtons" Padding="10,0,10,4" ColumnSpacing="4"
                   ColumnDefinitions="*,*,*">
-                <Button x:Name="Pause30" Content="30 min" FontSize="12" HorizontalAlignment="Stretch" Click="Pause30_Click" />
-                <Button x:Name="Pause60" Grid.Column="1" Content="1 h" FontSize="12" HorizontalAlignment="Stretch" Click="Pause60_Click" />
-                <Button x:Name="PauseRestart" Grid.Column="2" Content="Until restart" FontSize="12"
-                        HorizontalAlignment="Stretch" Click="PauseRestart_Click" />
+                <!-- Labels wrap: a third of the flyout is about 85 px and "Until restart" is longer than
+                     that in most languages. The buttons stretch so the row stays one height. -->
+                <Button x:Name="Pause30" Padding="4,5" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+                        Click="Pause30_Click">
+                    <TextBlock x:Name="T_Pause30" FontSize="12" TextWrapping="Wrap" TextAlignment="Center" />
+                </Button>
+                <Button x:Name="Pause60" Grid.Column="1" Padding="4,5" HorizontalAlignment="Stretch"
+                        VerticalAlignment="Stretch" Click="Pause60_Click">
+                    <TextBlock x:Name="T_Pause60" FontSize="12" TextWrapping="Wrap" TextAlignment="Center" />
+                </Button>
+                <Button x:Name="PauseRestart" Grid.Column="2" Padding="4,5" HorizontalAlignment="Stretch"
+                        VerticalAlignment="Stretch" Click="PauseRestart_Click">
+                    <TextBlock x:Name="T_PauseRestart" FontSize="12" TextWrapping="Wrap" TextAlignment="Center" />
+                </Button>
             </Grid>
             <Button x:Name="ResumeButton" Style="{StaticResource Row}" Click="Resume_Click" Visibility="Collapsed">
                 <TextBlock x:Name="T_Resume" VerticalAlignment="Center" />
@@ -65,7 +86,9 @@
             <Border Height="1" Margin="6,2" Background="{ThemeResource CardStrokeColorDefaultBrush}" />
 
             <!-- Commands -->
-            <Button Style="{StaticResource Row}" Click="Settings_Click">
+            <!-- Two text blocks inside, so the button gets no name of its own. -->
+            <Button Style="{StaticResource Row}" Click="Settings_Click"
+                    AutomationProperties.LabeledBy="{Binding ElementName=T_Settings}">
                 <Grid ColumnDefinitions="*,Auto">
                     <TextBlock x:Name="T_Settings" VerticalAlignment="Center" />
                     <TextBlock Grid.Column="1" Text="Ctrl+," FontFamily="Consolas" FontSize="11"

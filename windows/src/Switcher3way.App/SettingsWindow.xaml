@@ -5,7 +5,14 @@
     xmlns:app="using:Switcher3way.App"
     Title="Switcher3way">
 
-    <Grid RowDefinitions="Auto,*,Auto" Background="{ThemeResource ApplicationPageBackgroundThemeBrush}">
+    <!-- Mica, the material for a long-lived window. Where it is unavailable (Windows 10,
+         transparency effects off, high contrast) the system draws its own solid fallback, so the
+         root grid carries no fill of its own: an opaque one would hide the material. -->
+    <Window.SystemBackdrop>
+        <MicaBackdrop />
+    </Window.SystemBackdrop>
+
+    <Grid RowDefinitions="Auto,*,Auto" KeyDown="Root_KeyDown">
         <Grid.Resources>
             <!-- Hand-built SettingsCard: title + description on the left, control on the right. -->
             <Style x:Key="Card" TargetType="Border">
@@ -30,8 +37,11 @@
                     <TextBlock Grid.Column="3" Text="{Binding LockedText}" FontSize="12" VerticalAlignment="Center"
                                Visibility="{Binding LockedVisibility}"
                                Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
+                    <!-- A glyph is not a name: without one a screen reader says only "button". -->
                     <Button Grid.Column="3" Content="&#xE711;" FontFamily="Segoe Fluent Icons" FontSize="12"
                             Padding="8,4" Tag="{Binding Value}" Click="RemoveRow_Click"
+                            AutomationProperties.Name="{Binding RemoveName}"
+                            ToolTipService.ToolTip="{Binding RemoveName}"
                             Visibility="{Binding RemoveVisibility}" />
                 </Grid>
             </DataTemplate>
@@ -70,11 +80,28 @@
                                 <TextBlock x:Name="StatusSub" FontSize="12"
                                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                             </StackPanel>
-                            <Border x:Name="StatusPill" Grid.Column="1" CornerRadius="999" Padding="10,3"
-                                    Background="{ThemeResource SystemFillColorSuccessBackgroundBrush}">
-                                <TextBlock x:Name="StatusPillText" Text="Active" FontSize="12"
-                                           Foreground="{ThemeResource SystemFillColorSuccessBrush}" />
-                            </Border>
+                            <!-- One pill per state, shown one at a time, so each keeps its own theme
+                                 brushes: green for active, amber for paused, neutral for off. The
+                                 colours are declared here, not set from code, so they follow a theme
+                                 or contrast change while the window is open. -->
+                            <Grid Grid.Column="1" VerticalAlignment="Center">
+                                <Border x:Name="StatusPillActive" CornerRadius="999" Padding="10,3"
+                                        Background="{ThemeResource SystemFillColorSuccessBackgroundBrush}">
+                                    <TextBlock x:Name="StatusPillActiveText" FontSize="12"
+                                               Foreground="{ThemeResource SystemFillColorSuccessBrush}" />
+                                </Border>
+                                <Border x:Name="StatusPillPaused" CornerRadius="999" Padding="10,3" Visibility="Collapsed"
+                                        Background="{ThemeResource SystemFillColorCautionBackgroundBrush}">
+                                    <TextBlock x:Name="StatusPillPausedText" FontSize="12"
+                                               Foreground="{ThemeResource SystemFillColorCautionBrush}" />
+                                </Border>
+                                <Border x:Name="StatusPillOff" CornerRadius="999" Padding="10,3" Visibility="Collapsed"
+                                        Background="{ThemeResource ControlFillColorDefaultBrush}"
+                                        BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}" BorderThickness="1">
+                                    <TextBlock x:Name="StatusPillOffText" FontSize="12"
+                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                </Border>
+                            </Grid>
                         </Grid>
                     </Border>
 
@@ -82,34 +109,37 @@
                         <Border Style="{StaticResource Card}">
                             <Grid ColumnDefinitions="*,Auto" VerticalAlignment="Center">
                                 <StackPanel Spacing="2">
-                                    <TextBlock x:Name="T_Enable" Text="{app:Loc Key=settings.autoSwitch}" />
+                                    <TextBlock x:Name="T_Enable" TextWrapping="Wrap" Text="{app:Loc Key=settings.autoSwitch}" />
                                     <TextBlock x:Name="D_Enable"
                                                FontSize="12" TextWrapping="Wrap"
                                                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                                 </StackPanel>
-                                <ToggleSwitch x:Name="EnableToggle" Grid.Column="1" Toggled="EnableToggle_Toggled" />
+                                <ToggleSwitch x:Name="EnableToggle" Grid.Column="1" AutomationProperties.LabeledBy="{Binding ElementName=T_Enable}"
+                                              Toggled="EnableToggle_Toggled" />
                             </Grid>
                         </Border>
                         <Border Style="{StaticResource Card}">
                             <Grid ColumnDefinitions="*,Auto" VerticalAlignment="Center">
                                 <StackPanel Spacing="2">
-                                    <TextBlock x:Name="T_PerApp" Text="{app:Loc Key=settings.perAppLayout}" />
+                                    <TextBlock x:Name="T_PerApp" TextWrapping="Wrap" Text="{app:Loc Key=settings.perAppLayout}" />
                                     <TextBlock x:Name="D_PerApp"
                                                FontSize="12" TextWrapping="Wrap"
                                                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                                 </StackPanel>
-                                <ToggleSwitch x:Name="PerAppToggle" Grid.Column="1" Toggled="PerAppToggle_Toggled" />
+                                <ToggleSwitch x:Name="PerAppToggle" Grid.Column="1" AutomationProperties.LabeledBy="{Binding ElementName=T_PerApp}"
+                                              Toggled="PerAppToggle_Toggled" />
                             </Grid>
                         </Border>
                         <Border Style="{StaticResource Card}">
                             <Grid ColumnDefinitions="*,Auto" VerticalAlignment="Center">
                                 <StackPanel Spacing="2">
-                                    <TextBlock x:Name="T_Startup" />
+                                    <TextBlock x:Name="T_Startup" TextWrapping="Wrap" />
                                     <TextBlock x:Name="D_Startup"
                                                FontSize="12" TextWrapping="Wrap"
                                                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                                 </StackPanel>
-                                <ToggleSwitch x:Name="StartupToggle" Grid.Column="1" Toggled="StartupToggle_Toggled" />
+                                <ToggleSwitch x:Name="StartupToggle" Grid.Column="1" AutomationProperties.LabeledBy="{Binding ElementName=T_Startup}"
+                                              Toggled="StartupToggle_Toggled" />
                             </Grid>
                         </Border>
                     </StackPanel>
@@ -119,23 +149,25 @@
                         <Border Style="{StaticResource Card}">
                             <Grid ColumnDefinitions="*,Auto" VerticalAlignment="Center">
                                 <StackPanel Spacing="2">
-                                    <TextBlock x:Name="T_Trigger" Text="{app:Loc Key=settings.trigger}" />
+                                    <TextBlock x:Name="T_Trigger" TextWrapping="Wrap" Text="{app:Loc Key=settings.trigger}" />
                                     <TextBlock x:Name="D_Trigger"
                                                FontSize="12" TextWrapping="Wrap"
                                                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                                 </StackPanel>
-                                <ComboBox x:Name="TriggerCombo" Grid.Column="1" MinWidth="170"
+                                <ComboBox x:Name="TriggerCombo" Grid.Column="1" AutomationProperties.LabeledBy="{Binding ElementName=T_Trigger}"
+                                          MinWidth="170"
                                           SelectionChanged="TriggerCombo_SelectionChanged" />
                             </Grid>
                         </Border>
                         <Border Style="{StaticResource Card}">
                             <Grid ColumnDefinitions="*,Auto" VerticalAlignment="Center">
                                 <StackPanel Spacing="2">
-                                    <TextBlock x:Name="T_Language" Text="{app:Loc Key=settings.language}" />
+                                    <TextBlock x:Name="T_Language" TextWrapping="Wrap" Text="{app:Loc Key=settings.language}" />
                                     <TextBlock x:Name="D_Language" FontSize="12"
                                                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                                 </StackPanel>
-                                <ComboBox x:Name="LanguageCombo" Grid.Column="1" MinWidth="200"
+                                <ComboBox x:Name="LanguageCombo" Grid.Column="1" AutomationProperties.LabeledBy="{Binding ElementName=T_Language}"
+                                          MinWidth="200"
                                           SelectionChanged="LanguageCombo_SelectionChanged" />
                             </Grid>
                         </Border>
@@ -148,34 +180,37 @@
                         <Border Style="{StaticResource Card}">
                             <Grid ColumnDefinitions="*,Auto" VerticalAlignment="Center">
                                 <StackPanel Spacing="2">
-                                    <TextBlock x:Name="T_AutoFix" Text="{app:Loc Key=settings.autofix.title}" />
+                                    <TextBlock x:Name="T_AutoFix" TextWrapping="Wrap" Text="{app:Loc Key=settings.autofix.title}" />
                                     <TextBlock x:Name="D_AutoFix"
                                                FontSize="12" TextWrapping="Wrap"
                                                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                                 </StackPanel>
-                                <ToggleSwitch x:Name="AutoFixToggle" Grid.Column="1" Toggled="AutoFixToggle_Toggled" />
+                                <ToggleSwitch x:Name="AutoFixToggle" Grid.Column="1" AutomationProperties.LabeledBy="{Binding ElementName=T_AutoFix}"
+                                              Toggled="AutoFixToggle_Toggled" />
                             </Grid>
                         </Border>
                         <Border Style="{StaticResource Card}">
                             <Grid ColumnDefinitions="*,Auto" VerticalAlignment="Center">
                                 <StackPanel Spacing="2">
-                                    <TextBlock x:Name="T_TwoCapitals" Text="{app:Loc Key=settings.autofix.twoCapitals}" />
+                                    <TextBlock x:Name="T_TwoCapitals" TextWrapping="Wrap" Text="{app:Loc Key=settings.autofix.twoCapitals}" />
                                     <TextBlock x:Name="D_TwoCapitals"
                                                FontSize="12" TextWrapping="Wrap"
                                                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                                 </StackPanel>
-                                <ToggleSwitch x:Name="TwoCapitalsToggle" Grid.Column="1" Toggled="TwoCapitalsToggle_Toggled" />
+                                <ToggleSwitch x:Name="TwoCapitalsToggle" Grid.Column="1" AutomationProperties.LabeledBy="{Binding ElementName=T_TwoCapitals}"
+                                              Toggled="TwoCapitalsToggle_Toggled" />
                             </Grid>
                         </Border>
                         <Border Style="{StaticResource Card}">
                             <Grid ColumnDefinitions="*,Auto" VerticalAlignment="Center">
                                 <StackPanel Spacing="2" MaxWidth="330">
-                                    <TextBlock x:Name="T_Amb" Text="{app:Loc Key=settings.autofix.ambiguousLang}" />
+                                    <TextBlock x:Name="T_Amb" TextWrapping="Wrap" Text="{app:Loc Key=settings.autofix.ambiguousLang}" />
                                     <TextBlock FontSize="12" TextWrapping="Wrap"
                                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                                x:Name="T_AmbHint" Text="{app:Loc Key=settings.autofix.ambiguousLang.hint}" />
                                 </StackPanel>
-                                <ComboBox x:Name="AmbiguousCombo" Grid.Column="1" MinWidth="150"
+                                <ComboBox x:Name="AmbiguousCombo" Grid.Column="1" AutomationProperties.LabeledBy="{Binding ElementName=T_Amb}"
+                                          MinWidth="150"
                                           SelectionChanged="AmbiguousCombo_SelectionChanged" />
                             </Grid>
                         </Border>
@@ -252,23 +287,25 @@
                     <Border Style="{StaticResource Card}">
                         <Grid ColumnDefinitions="*,Auto" VerticalAlignment="Center">
                             <StackPanel Spacing="2">
-                                <TextBlock x:Name="T_Updates" Text="{app:Loc Key=settings.checkUpdates}" />
+                                <TextBlock x:Name="T_Updates" TextWrapping="Wrap" Text="{app:Loc Key=settings.checkUpdates}" />
                                 <TextBlock x:Name="D_Updates"
                                            FontSize="12" TextWrapping="Wrap"
                                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                             </StackPanel>
-                            <ToggleSwitch x:Name="UpdatesToggle" Grid.Column="1" Toggled="UpdatesToggle_Toggled" />
+                            <ToggleSwitch x:Name="UpdatesToggle" Grid.Column="1" AutomationProperties.LabeledBy="{Binding ElementName=T_Updates}"
+                                              Toggled="UpdatesToggle_Toggled" />
                         </Grid>
                     </Border>
                     <Border Style="{StaticResource Card}">
                         <Grid ColumnDefinitions="*,Auto" VerticalAlignment="Center">
                             <StackPanel Spacing="2">
-                                <TextBlock x:Name="T_Debug" Text="{app:Loc Key=settings.debugLog}" />
+                                <TextBlock x:Name="T_Debug" TextWrapping="Wrap" Text="{app:Loc Key=settings.debugLog}" />
                                 <TextBlock x:Name="D_Debug"
                                            FontSize="12" TextWrapping="Wrap"
                                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                             </StackPanel>
-                            <ToggleSwitch x:Name="DebugToggle" Grid.Column="1" Toggled="DebugToggle_Toggled" />
+                            <ToggleSwitch x:Name="DebugToggle" Grid.Column="1" AutomationProperties.LabeledBy="{Binding ElementName=T_Debug}"
+                                              Toggled="DebugToggle_Toggled" />
                         </Grid>
                     </Border>
                     <Border Style="{StaticResource Card}">

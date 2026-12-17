@@ -46,18 +46,18 @@ internal static class HelpContent
     /// The guide's top-level sections (its <c>##</c> headings) with the anchors <see cref="Render"/>
     /// generates for them — the Help window's table of contents.
     /// </summary>
-    public static List<(string Title, string Anchor)> Sections(string lang)
+    public static List<HelpSection> Sections(string lang)
     {
         if (!Resources.TryGetValue(lang, out var res)) res = Resources["en"];
         var md = ReadResource(res) ?? "";
-        var list = new List<(string, string)>();
+        var list = new List<HelpSection>();
         foreach (var raw in md.Replace("\r\n", "\n").Split('\n'))
         {
             var m = Regex.Match(raw.Trim(), @"^##\s+(.*)$");
             if (m.Success)
             {
                 var title = m.Groups[1].Value.Trim();
-                list.Add((title, Slugify(title)));
+                list.Add(new HelpSection(title, Slugify(title)));
             }
         }
         return list;
@@ -258,3 +258,10 @@ li { margin: .25em 0; }
 }
 ").Trim();
 }
+
+/// <summary>
+/// One entry of the Help window's contents rail. A class with properties, not a tuple: the rail's
+/// template binds to Title and Anchor, and a binding cannot see a tuple's fields, so every button
+/// came out blank and unnamed.
+/// </summary>
+public sealed record HelpSection(string Title, string Anchor);

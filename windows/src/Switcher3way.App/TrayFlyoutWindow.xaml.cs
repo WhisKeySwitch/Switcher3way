@@ -71,6 +71,26 @@ public sealed partial class TrayFlyoutWindow : Window
         AppWindow.MoveAndResize(new RectInt32(x, y, w, ph));
         AppWindow.Show();
         SetForegroundWindow(Hwnd());   // a tray-invoked window can't take focus on its own
+
+        // Put keyboard focus on the first control, so arrow keys, Tab and a screen reader start
+        // somewhere. Queued: focus cannot be given until the window has been shown and activated.
+        DispatcherQueue.TryEnqueue(FocusFirst);
+    }
+
+    private void FocusFirst() => EnableSwitch.Focus(FocusState.Programmatic);
+
+    /// <summary>
+    /// The first opening: the contents do not exist until the window has been shown once, and the
+    /// focus request queued by <see cref="ShowNearTray"/> runs before they do and is refused.
+    /// </summary>
+    private void Root_Loaded(object sender, RoutedEventArgs e) => FocusFirst();
+
+    /// <summary>Esc dismisses the flyout, as it does any menu.</summary>
+    private void Root_KeyDown(object sender, Microsoft.UI.Xaml.Input.KeyRoutedEventArgs e)
+    {
+        if (e.Key != global::Windows.System.VirtualKey.Escape) return;
+        e.Handled = true;
+        AppWindow.Hide();
     }
 
     private IntPtr Hwnd() => WinRT.Interop.WindowNative.GetWindowHandle(this);
@@ -83,10 +103,10 @@ public sealed partial class TrayFlyoutWindow : Window
         Flag.Source = FlagIcon.Image(lang);
         LayoutName.Text = LayoutStatus.LangName(lang);
         StatusSub.Text = _s.IsPaused
-            ? "Paused"
+            ? Loc.T("settings.status.paused")
             : _s.Enabled
-                ? $"{(_s.AutoFix ? "Auto-fix on" : "Auto-fix off")} · {_s.TriggerLabel} to convert"
-                : "Off";
+                ? Loc.Tf(_s.AutoFix ? "flyout.status.autofixOn" : "flyout.status.autofixOff", _s.TriggerLabel)
+                : Loc.T("settings.status.off");
 
         T_Enable.Text = Loc.T("menu.autoSwitch");
         T_AutoFix.Text = Loc.T("menu.autofix");
@@ -99,7 +119,9 @@ public sealed partial class TrayFlyoutWindow : Window
         T_Rate.Text = Loc.T("menu.rate");
         RateButton.Visibility = _rate is null ? Visibility.Collapsed : Visibility.Visible;
         T_Quit.Text = Loc.T("menu.quit");
-        PauseRestart.Content = Loc.T("menu.pause.untilRestart");
+        T_Pause30.Text = Loc.T("flyout.pause.30m");
+        T_Pause60.Text = Loc.T("flyout.pause.1h");
+        T_PauseRestart.Text = Loc.T("menu.pause.untilRestart");
 
         EnableSwitch.IsOn = _s.Enabled;
         AutoFixSwitch.IsOn = _s.AutoFix;

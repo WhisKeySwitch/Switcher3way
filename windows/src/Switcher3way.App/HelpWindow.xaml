@@ -5,7 +5,8 @@
     xmlns:controls="using:Microsoft.UI.Xaml.Controls"
     Title="Switcher3way — Help">
 
-    <Grid ColumnDefinitions="172,*" Background="{ThemeResource ApplicationPageBackgroundThemeBrush}">
+    <Grid ColumnDefinitions="172,*" Background="{ThemeResource ApplicationPageBackgroundThemeBrush}"
+          KeyDown="Root_KeyDown">
 
         <!-- Section rail + language pills -->
         <Grid Padding="8,10" RowDefinitions="*,Auto">

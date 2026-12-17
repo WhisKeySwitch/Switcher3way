@@ -442,6 +442,34 @@ permission state. `rslog(...)` is the logger; auto-convert decisions log as `aut
   a native speaker in be/bg/hy/ka. `/Applications` on the development Mac holds test build
   `1.7.11-hig-test-4`, the merged code under a test version, not the published 1.7.11.
 
+- **Windows, unreleased: the UI against the Fluent guidelines** (17 December 2026,
+  `openspec/changes/conform-the-windows-ui-to-fluent-guidelines`). No decision code changed; the
+  Core suite is 359 as before. Settings and first-run setup sit on Mica and the tray flyout on
+  Acrylic. Every switch, combo and glyph button has a name for a screen reader (the switches are
+  tied to their label text, the exceptions row's button is "Remove <name>"), setup shows
+  "Step 1 of 3", and the flyout puts focus on its first switch. The status pill is green, amber or
+  neutral by state. Esc is "Later" on the update and rate prompts, hides the flyout and closes
+  Help and Settings; Enter is Next in setup, not while typing in the try-it box. **Neither prompt
+  binds Enter, and both park focus off their buttons when they appear**: they take the foreground
+  on their own while the user is typing. The caret chip takes a contrast theme's colours
+  (`GetSysColor`, with an outline) and does not fade when Windows animations are off; both are read
+  each time it is shown, through Win32, because it is a Win32 window. Ten new strings, complete
+  in en/uk/ru/bg/de/fr.
+  **Four things only the installed build showed.** The flyout's first opening refused the focus
+  request, because its contents do not exist until it has been shown once. The step dots vanished
+  in high contrast, where the ordinary fill brushes are the window's colour. Two row titles were
+  clipped in French and Ukrainian. And **the Help window's contents rail had always been blank**:
+  its buttons bound to a tuple's fields, which a binding cannot see (`HelpSection` is a record
+  now). Read from the source for 0.8.1, not looked at on a Store build.
+  Checked by script on Developer-signed test packages 0.8.1.1 to 0.8.1.4, dark mode: names and
+  focus through UI Automation, keys by SendInput, the chip's alpha sampled every 15 ms, high
+  contrast and animations switched for the session. **Not seen:** Narrator by ear, light mode,
+  the update prompt with release notes (the Store flavour never offers one), the "Off" pill, the
+  MSI installed. The uk/ru/bg/de/fr wording is unread by a native speaker. The App Certification
+  Kit was not run; the maintainer left that to the Store. A state shown by colour is one element
+  per state with its brushes in XAML, switched by visibility: a brush fetched in code does not
+  follow a theme change while the window is open.
+
 - **Unreleased, both ports: a word's length is the letters it becomes** (December 2026,
   `openspec/changes/short-words-that-open-a-phrase`). `хочу` typed on the English layout is `[jxe`:
   three letters as typed, so it was held as too short and a one-word message of it needed the

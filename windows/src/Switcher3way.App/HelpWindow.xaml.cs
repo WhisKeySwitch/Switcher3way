@@ -42,6 +42,14 @@ public sealed partial class HelpWindow : Window
             core.Settings.AreDevToolsEnabled = false;
             core.Settings.AreDefaultContextMenusEnabled = false;
             core.Settings.IsZoomControlEnabled = true;
+            // Esc pressed while the guide has focus goes to the page, not to this window's XAML,
+            // so the page hands it back. Nothing else is ever posted.
+            await core.AddScriptToExecuteOnDocumentCreatedAsync(
+                "window.addEventListener('keydown',function(e){if(e.key==='Escape')window.chrome.webview.postMessage('esc');});");
+            core.WebMessageReceived += (_, a) =>
+            {
+                if (a.TryGetWebMessageAsString() == "esc") DispatcherQueue.TryEnqueue(Close);
+            };
             _ready = true;
             View.NavigateToString(HelpContent.Render(_lang));
         }
@@ -50,10 +58,20 @@ public sealed partial class HelpWindow : Window
             Diagnostics.Log("help: WebView2 unavailable — " + ex.Message);
             View.Visibility = Visibility.Collapsed;
             FallbackText.Visibility = Visibility.Visible;
-            FallbackText.Text = "The help viewer needs the Microsoft Edge WebView2 runtime, which " +
-                                "isn't available on this system. The same guide is online at " +
-                                "github.com/WhisKeySwitch/Switcher3way (docs/user-guide.md).";
+            FallbackText.Text = Loc.T("help.fallback");
         }
+    }
+
+    /// <summary>
+    /// Esc closes the window when the contents rail has focus (the guide's own Esc arrives as a web
+    /// message, see LoadAsync). Queued: closing a window from inside a key handler of one of its
+    /// own controls can take the process down.
+    /// </summary>
+    private void Root_KeyDown(object sender, Microsoft.UI.Xaml.Input.KeyRoutedEventArgs e)
+    {
+        if (e.Key != global::Windows.System.VirtualKey.Escape) return;
+        e.Handled = true;
+        DispatcherQueue.TryEnqueue(Close);
     }
 
     private void Section_Click(object sender, RoutedEventArgs e)

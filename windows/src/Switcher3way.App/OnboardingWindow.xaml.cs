@@ -1,6 +1,7 @@
 using Microsoft.UI;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
@@ -76,6 +77,11 @@ public sealed partial class OnboardingWindow : Window
         T_TrigRecommended.Text = Loc.T("onboarding.trigger.recommended");
         T_TrigDedicated.Text = Loc.T("onboarding.trigger.dedicated");
         T_TrigFunction.Text = Loc.T("onboarding.trigger.function");
+        // A radio's content is a keycap and a caption in separate blocks; give each one name.
+        AutomationProperties.SetName(TrigCtrlCtrl, "Ctrl Ctrl, " + T_TrigRecommended.Text);
+        AutomationProperties.SetName(TrigPause, "Pause/Break, " + T_TrigDedicated.Text);
+        AutomationProperties.SetName(TrigF9, "F9, " + T_TrigFunction.Text);
+        AutomationProperties.SetLabeledBy(TryBox, TryLabel);
         StartupCheck.Content = Loc.T("settings.startup");
         BackButton.Content = Loc.T("common.back");
     }
@@ -91,11 +97,25 @@ public sealed partial class OnboardingWindow : Window
         BackButton.Visibility = step == 1 ? Visibility.Collapsed : Visibility.Visible;
         NextButton.Content = step switch { 1 => Loc.T("common.getStarted"), 2 => Loc.T("common.next"), _ => Loc.T("common.finish") };
 
-        var on = (Brush)Application.Current.Resources["AccentFillColorDefaultBrush"];
-        var off = new SolidColorBrush(Colors.Gray) { Opacity = 0.45 };
-        Dot1.Fill = step == 1 ? on : off;
-        Dot2.Fill = step == 2 ? on : off;
-        Dot3.Fill = step == 3 ? on : off;
+        static Visibility Vis(bool show) => show ? Visibility.Visible : Visibility.Collapsed;
+        Dot1On.Visibility = Vis(step == 1); Dot1Off.Visibility = Vis(step != 1);
+        Dot2On.Visibility = Vis(step == 2); Dot2Off.Visibility = Vis(step != 2);
+        Dot3On.Visibility = Vis(step == 3); Dot3Off.Visibility = Vis(step != 3);
+        StepText.Text = Loc.Tf("onboarding.stepOf", step, 3);
+    }
+
+    /// <summary>
+    /// Enter is Next, except in the try-it box, where the user is typing test words. A focused
+    /// button answers Enter itself and the key never arrives here. Esc is deliberately not bound:
+    /// leaving setup half-way should take a click. Queued, because the last step closes the window
+    /// and closing one from inside a key handler of its own controls can take the process down.
+    /// </summary>
+    private void Root_KeyDown(object sender, Microsoft.UI.Xaml.Input.KeyRoutedEventArgs e)
+    {
+        if (e.Key != global::Windows.System.VirtualKey.Enter) return;
+        if (e.OriginalSource is TextBox) return;
+        e.Handled = true;
+        DispatcherQueue.TryEnqueue(() => Next_Click(this, new RoutedEventArgs()));
     }
 
     private void Back_Click(object s, RoutedEventArgs e) => ShowStep(Math.Max(1, _step - 1));
@@ -174,6 +194,15 @@ public sealed partial class OnboardingWindow : Window
 
     private void TryBox_TextChanged(object s, TextChangedEventArgs e) => Evaluate();
 
+    /// <summary>Show a conversion (check mark, success colour), "nothing to convert" (plain), or neither.</summary>
+    private void ShowTryResult(string? converted, bool nothing = false)
+    {
+        TryOkText.Text = converted is null ? "" : Loc.Tf("onboarding.try.ok", converted);
+        TryNoneText.Text = nothing ? Loc.T("onboarding.try.none") : "";
+        TryOk.Visibility = converted is null ? Visibility.Collapsed : Visibility.Visible;
+        TryNoneText.Visibility = nothing ? Visibility.Visible : Visibility.Collapsed;
+    }
+
     /// <summary>
     /// Run the real detector over what was typed: map the characters back to keystrokes through the
     /// active layout, then ask the resolver what it would convert them to. This is the same path the
@@ -182,31 +211,29 @@ public sealed partial class OnboardingWindow : Window
     private void Evaluate()
     {
         var text = TryBox.Text.Trim();
-        if (text.Length == 0) { TryResult.Text = ""; return; }
+        if (text.Length == 0) { ShowTryResult(null); return; }
 
         try
         {
             var current = _catalog.InstalledLayouts().FirstOrDefault(l => l.Id == _catalog.CurrentLayoutId());
-            if (current is null) { TryResult.Text = ""; return; }
+            if (current is null) { ShowTryResult(null); return; }
 
             var map = _catalog.ReverseMap(current);
             var keys = new List<TypedKey>(text.Length);
             foreach (var ch in text)
             {
-                if (!map.TryGetValue(ch, out var k)) { TryResult.Text = ""; return; }
+                if (!map.TryGetValue(ch, out var k)) { ShowTryResult(null); return; }
                 keys.Add(k);
             }
 
             var plan = _resolver.ManualPlan(keys, capsLock: false, preferredAmbiguityLang: _s.AmbiguousLang);
             var best = plan?.Candidates.FirstOrDefault();
-            TryResult.Text = best is null
-                ? Loc.T("onboarding.try.none")
-                : Loc.Tf("onboarding.try.ok", best.Converted);
+            ShowTryResult(best?.Converted, nothing: best is null);
         }
         catch (Exception ex)
         {
             Diagnostics.Log("onboarding try-it failed: " + ex.Message);
-            TryResult.Text = "";
+            ShowTryResult(null);
         }
     }
 }

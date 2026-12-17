@@ -23,6 +23,9 @@ public sealed class ExceptionRow
     /// <summary>Localized "always off" marker shown on protected rows.</summary>
     public string LockedText => Loc.T("settings.exceptions.alwaysOff");
 
+    /// <summary>What the row's remove button is called: it shows only a glyph.</summary>
+    public string RemoveName => Loc.Tf("settings.exceptions.remove", Display);
+
     public Visibility LockedVisibility => IsProtected ? Visibility.Visible : Visibility.Collapsed;
     public Visibility RemoveVisibility => IsProtected ? Visibility.Collapsed : Visibility.Visible;
     public Visibility IconVisibility => Icon is null ? Visibility.Collapsed : Visibility.Visible;
