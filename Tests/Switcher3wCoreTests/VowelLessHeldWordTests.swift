@@ -133,7 +133,7 @@ final class VowelLessHeldWordMeasurement: XCTestCase {
         // Always printed, so the number is re-read on every run. History on this port:
         //   2026-09-08  8/76 — with the same-text exclusion; 18/76 without it
         //   2026-09-09  2/76 — after the short-word allow-list removed the junk winners
-        //   2026-12     0/76 expected, not yet run on a Mac — the fixture's tokens became the
+        //   2026-12-17  0/76, run on a Mac — the fixture's tokens became the
         //               production table `VowelLessAbbreviations`, which the predicate consults
         // Zero is now true by construction and is not a reason to switch the rule on: the fixture
         // missed `шт`, which the Windows rule then converted in the field. See the constant.

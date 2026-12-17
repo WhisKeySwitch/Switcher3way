@@ -851,7 +851,8 @@ permission state. `rslog(...)` is the logger; auto-convert decisions log as `aut
   (`openspec/changes/archive/2026-11-13-ask-for-a-store-review`) — an in-app "Rate Switcher3way" entry plus a once-ever
   ask gated on 75 conversions / 5 active days / 14 days installed — and the **vowel-less held-word
   rule switched on**, which had been waiting since 1.6.0 for its fixture to read zero and now does
-  (0/76 on Hunspell; macOS stays off at 2/76, a deliberate divergence recorded on the constant).
+  (0/76 on Hunspell; macOS stayed off at 2/76, a deliberate divergence recorded on the constant;
+  see "Lone short messages" under Known issues for what that number is now).
   **0.7.1** is the Windows half of macOS 1.7.3's `convert-words-left-behind` (#120): a word no
   dictionary knows, a single letter included, now converts when a phrase correction already spans
   it, and `ShortWords.cs` was regenerated with a Bulgarian list for the first time. Corpora identical
@@ -903,9 +904,14 @@ permission state. `rslog(...)` is the logger; auto-convert decisions log as `aut
 - **Lone short messages** ("Hi", "no", "так" as the whole message) still need the trigger: the held
   run wants two short words. The **vowel-less** slice of this is now fixed on Windows — a lone word
   with no vowel of the typed language (`щт`/on) settles on its own since 0.7.0, admitted at the 0/76
-  the rule was always gated behind. Words with vowels still wait. **macOS keeps it off at 2/76**, so
-  the two ports deliberately differ here; `VowelLessHeldWordTests` reprints both numbers every run,
-  and the macOS constant flips the day its fixture reads zero.
+  the rule was always gated behind. Words with vowels still wait. **macOS keeps it off**, so the two
+  ports deliberately differ here. Its fixture read 2/76 in September 2026 and reads 0/76 now
+  (rerun on the Mac, 17 December 2026), and **that zero is not a reason to switch it on**: since
+  the 0.8.1 change the fixture's tokens are the production table the rule consults, so the number
+  is true by construction, and the same fixture read 0 on Windows while the rule was converting
+  `шт`. What the macOS constant waits for is the enumeration of every string the rule can convert
+  (`VowelLessEnumerationTests` on Windows), run against this port's dictionary. That has not been
+  done.
 - **Package size** — 94% of the 46.7 MB Windows package is the bundled .NET + WinUI runtime;
   dictionaries are 5%. Trimming measures at **68% off** (45.9 → 14.5 MB compressed) and breaks three
   things, two of them silently — most seriously browser password-field detection, because
