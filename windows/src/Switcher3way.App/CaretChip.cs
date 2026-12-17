@@ -31,6 +31,61 @@ internal sealed class CaretChip : IDisposable
     private Phase _phase = Phase.Hidden;
     private enum Phase { Hidden, FadeIn, Hold, FadeOut }
 
+    /// <summary>
+    /// The chip's colours. The designed set is fixed and dark on purpose: the chip floats over
+    /// other applications, so it does not follow this app's theme. In a high-contrast theme the
+    /// user has chosen the only colours they can read, and the chip takes all of its colours from
+    /// that theme instead: window and window text, the theme's disabled colour for the struck-out
+    /// original, and its selection pair for the mark. There it also gets an outline, because a
+    /// pill of the window colour over a window of the same colour has no edge.
+    /// </summary>
+    private readonly record struct Palette(
+        Color Background, Color Original, Color Arrow, Color Converted, Color Hint, Color KeyText,
+        Color Message, Color Divider, Color Keycap, Color OkMark, Color OkGlyph, Color WarnMark,
+        Color WarnGlyph, bool Outlined)
+    {
+        public static readonly Palette Designed = new(
+            Background: Color.FromArgb(0x2C, 0x2C, 0x2C), Original: Color.FromArgb(0x9A, 0x9A, 0x9A),
+            Arrow: Color.FromArgb(0x7A, 0x7A, 0x7A), Converted: Color.White,
+            Hint: Color.FromArgb(0xA0, 0xA0, 0xA0), KeyText: Color.FromArgb(0xE0, 0xE0, 0xE0),
+            Message: Color.FromArgb(0xEC, 0xEC, 0xEC), Divider: Color.FromArgb(0x4A, 0x4A, 0x4A),
+            Keycap: Color.FromArgb(0x3D, 0x3D, 0x3D), OkMark: Color.FromArgb(0x6C, 0xCB, 0x5F),
+            OkGlyph: Color.FromArgb(0x14, 0x32, 0x0F), WarnMark: Color.FromArgb(0xE8, 0xB3, 0x39),
+            WarnGlyph: Color.FromArgb(0x3A, 0x2B, 0x08), Outlined: false);
+
+        public static Palette HighContrast()
+        {
+            Color window = Sys(COLOR_WINDOW), text = Sys(COLOR_WINDOWTEXT);
+            Color mark = Sys(COLOR_HIGHLIGHT), glyph = Sys(COLOR_HIGHLIGHTTEXT);
+            return new(
+                Background: window, Original: Sys(COLOR_GRAYTEXT), Arrow: text, Converted: text,
+                Hint: text, KeyText: text, Message: text, Divider: text, Keycap: text,
+                OkMark: mark, OkGlyph: glyph, WarnMark: mark, WarnGlyph: glyph, Outlined: true);
+        }
+
+        private static Color Sys(int index)
+        {
+            uint c = GetSysColor(index);   // 0x00BBGGRR
+            return Color.FromArgb((int)(c & 0xFF), (int)((c >> 8) & 0xFF), (int)((c >> 16) & 0xFF));
+        }
+    }
+
+    // Both are read again each time the chip is shown. It is on screen for under two seconds, so
+    // a change of theme or of the animation setting is picked up by the next chip without this
+    // class having to listen for it.
+    private Palette _palette = Palette.Designed;
+    private bool _animate = true;
+
+    private static bool HighContrastOn()
+    {
+        var hc = new HIGHCONTRASTW { cbSize = (uint)Marshal.SizeOf<HIGHCONTRASTW>() };
+        return SystemParametersInfoW(SPI_GETHIGHCONTRAST, hc.cbSize, ref hc, 0) && (hc.dwFlags & HCF_HIGHCONTRASTON) != 0;
+    }
+
+    /// <summary>Settings, Accessibility, Visual effects, "Animation effects". On when it cannot be read.</summary>
+    private static bool AnimationsOn() =>
+        !SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, out int on, 0) || on != 0;
+
     // Layout metrics (design 1f) at 100% scale; multiplied by the monitor's DPI scale.
     private const int BasePadX = 11, BasePadY = 7, BaseGap = 9, BaseRadius = 6;
     private float _scale = 1f;
@@ -94,6 +149,8 @@ internal sealed class CaretChip : IDisposable
         IntPtr target = GetForegroundWindow();
         uint dpi = target != IntPtr.Zero ? GetDpiForWindow(target) : 96;
         _scale = dpi <= 0 ? 1f : dpi / 96f;
+        _palette = HighContrastOn() ? Palette.HighContrast() : Palette.Designed;
+        _animate = AnimationsOn();
 
         var size = Measure();
         // The caret sits after the corrected word, so shift left by roughly the word's on-screen
@@ -105,12 +162,13 @@ internal sealed class CaretChip : IDisposable
         IntPtr rgn = CreateRoundRectRgn(0, 0, size.Width + 1, size.Height + 1, Radius * 2, Radius * 2);
         SetWindowRgn(_hwnd, rgn, false); // the OS owns the region after this
 
-        SetAlpha(0);
+        // With animations switched off in Windows the chip appears and goes at once, no fade.
+        SetAlpha(_animate ? (byte)0 : (byte)255);
         ShowWindow(_hwnd, SW_SHOWNOACTIVATE);
         InvalidateRect(_hwnd, IntPtr.Zero, true);
 
         _elapsed = 0;
-        _phase = Phase.FadeIn;
+        _phase = _animate ? Phase.FadeIn : Phase.Hold;
         _timer.Start();
     }
 
@@ -131,7 +189,9 @@ internal sealed class CaretChip : IDisposable
                 else SetAlpha((byte)(255 * _elapsed / FadeInMs));
                 break;
             case Phase.Hold:
-                if (_elapsed >= HoldMs) { _phase = Phase.FadeOut; _elapsed = 0; }
+                if (_elapsed < HoldMs) break;
+                if (_animate) { _phase = Phase.FadeOut; _elapsed = 0; }
+                else Hide();
                 break;
             case Phase.FadeOut:
                 if (_elapsed >= FadeOutMs) Hide();
@@ -310,16 +370,25 @@ internal sealed class CaretChip : IDisposable
         g.SmoothingMode = SmoothingMode.AntiAlias;
         g.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
 
-        using var bg = new SolidBrush(Color.FromArgb(0x2C, 0x2C, 0x2C));
+        var p = _palette;
+        using var bg = new SolidBrush(p.Background);
         g.FillRectangle(bg, bounds);
+        if (p.Outlined)
+        {
+            // Follows the window region's rounded corners, drawn just inside them.
+            float w = Math.Max(1f, S(1));
+            using var edge = new Pen(p.Converted, w);
+            using var path = RoundedPath(new RectangleF(w / 2, w / 2, bounds.Width - w - 1, bounds.Height - w - 1), Radius);
+            g.DrawPath(edge, path);
+        }
 
         using var mono = MonoFont; using var strike = MonoStrike;
         using var hint = HintFont; using var key = KeyFont;
-        using var grayB = new SolidBrush(Color.FromArgb(0x9A, 0x9A, 0x9A));
-        using var arrowB = new SolidBrush(Color.FromArgb(0x7A, 0x7A, 0x7A));
-        using var whiteB = new SolidBrush(Color.White);
-        using var hintB = new SolidBrush(Color.FromArgb(0xA0, 0xA0, 0xA0));
-        using var keyB = new SolidBrush(Color.FromArgb(0xE0, 0xE0, 0xE0));
+        using var grayB = new SolidBrush(p.Original);
+        using var arrowB = new SolidBrush(p.Arrow);
+        using var whiteB = new SolidBrush(p.Converted);
+        using var hintB = new SolidBrush(p.Hint);
+        using var keyB = new SolidBrush(p.KeyText);
 
         float mid = bounds.Height / 2f;
         float x = PadX;
@@ -329,9 +398,9 @@ internal sealed class CaretChip : IDisposable
             // An amber dot rather than the green tick: nothing was corrected, so this must not read as
             // a success. Same pill, same place — the difference is the mark and the single line of text.
             float dot = S(12);
-            using (var amber = new SolidBrush(Color.FromArgb(0xE8, 0xB3, 0x39)))
+            using (var amber = new SolidBrush(p.WarnMark))
                 g.FillEllipse(amber, x, mid - dot / 2, dot, dot);
-            using (var pen = new Pen(Color.FromArgb(0x3A, 0x2B, 0x08), 1.6f * _scale))
+            using (var pen = new Pen(p.WarnGlyph, 1.6f * _scale))
             {
                 g.DrawLine(pen, x + dot / 2, mid - dot * 0.22f, x + dot / 2, mid + dot * 0.10f);
                 g.DrawLine(pen, x + dot / 2, mid + dot * 0.24f, x + dot / 2, mid + dot * 0.25f);
@@ -339,16 +408,16 @@ internal sealed class CaretChip : IDisposable
             x += dot + Gap;
             using var msgFont = TextFont;
             var msgSize = g.MeasureString(_message, msgFont);
-            using var msgB = new SolidBrush(Color.FromArgb(0xEC, 0xEC, 0xEC));
+            using var msgB = new SolidBrush(p.Message);
             g.DrawString(_message, msgFont, msgB, x, mid - msgSize.Height / 2f);
             return;
         }
 
         // success tick
         float tick = S(12);
-        using (var green = new SolidBrush(Color.FromArgb(0x6C, 0xCB, 0x5F)))
+        using (var green = new SolidBrush(p.OkMark))
             g.FillEllipse(green, x, mid - tick / 2, tick, tick);
-        using (var pen = new Pen(Color.FromArgb(0x14, 0x32, 0x0F), 1.6f * _scale))
+        using (var pen = new Pen(p.OkGlyph, 1.6f * _scale))
         {
             g.DrawLines(pen, new[]
             {
@@ -374,15 +443,25 @@ internal sealed class CaretChip : IDisposable
         Draw(_converted, mono, whiteB);
         x += Gap;
 
-        using (var div = new SolidBrush(Color.FromArgb(0x4A, 0x4A, 0x4A)))
+        using (var div = new SolidBrush(p.Divider))
             g.FillRectangle(div, x, mid - S(7), S(1), S(14));
         x += S(1) + Gap;
 
         // keycap for the configured trigger, then " undo"
         var keySize = g.MeasureString(_trigger, key);
-        using (var cap = new SolidBrush(Color.FromArgb(0x3D, 0x3D, 0x3D)))
-            FillRounded(g, cap, new RectangleF(x, mid - keySize.Height / 2f - S(2),
-                                               keySize.Width + S(10), keySize.Height + S(4)), S(3));
+        var capRect = new RectangleF(x, mid - keySize.Height / 2f - S(2), keySize.Width + S(10), keySize.Height + S(4));
+        if (p.Outlined)
+        {
+            // A filled cap would need a third colour the theme does not promise; an outline does not.
+            using var capPen = new Pen(p.Keycap, Math.Max(1f, S(1)));
+            using var capPath = RoundedPath(capRect, S(3));
+            g.DrawPath(capPen, capPath);
+        }
+        else
+        {
+            using var cap = new SolidBrush(p.Keycap);
+            FillRounded(g, cap, capRect, S(3));
+        }
         g.DrawString(_trigger, key, keyB, x + S(5), mid - keySize.Height / 2f);
         x += Ceil(keySize.Width) + S(12);
         Draw(" undo", hint, hintB);
@@ -390,14 +469,20 @@ internal sealed class CaretChip : IDisposable
 
     private static void FillRounded(Graphics g, Brush b, RectangleF r, float radius)
     {
-        using var path = new GraphicsPath();
+        using var path = RoundedPath(r, radius);
+        g.FillPath(b, path);
+    }
+
+    private static GraphicsPath RoundedPath(RectangleF r, float radius)
+    {
+        var path = new GraphicsPath();
         float d = radius * 2;
         path.AddArc(r.X, r.Y, d, d, 180, 90);
         path.AddArc(r.Right - d, r.Y, d, d, 270, 90);
         path.AddArc(r.Right - d, r.Bottom - d, d, d, 0, 90);
         path.AddArc(r.X, r.Bottom - d, d, d, 90, 90);
         path.CloseFigure();
-        g.FillPath(b, path);
+        return path;
     }
 
     private IntPtr WndProcImpl(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam)
@@ -488,6 +573,15 @@ internal sealed class CaretChip : IDisposable
     [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr h, out RECT r);
     [DllImport("user32.dll")] private static extern int GetSystemMetrics(int index);
+    [DllImport("user32.dll")] private static extern uint GetSysColor(int index);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern bool SystemParametersInfoW(uint action, uint param, ref HIGHCONTRASTW hc, uint winIni);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern bool SystemParametersInfoW(uint action, uint param, out int value, uint winIni);
+    [StructLayout(LayoutKind.Sequential)]
+    private struct HIGHCONTRASTW { public uint cbSize; public uint dwFlags; public IntPtr lpszDefaultScheme; }
+    private const uint SPI_GETHIGHCONTRAST = 0x0042, SPI_GETCLIENTAREAANIMATION = 0x1042, HCF_HIGHCONTRASTON = 0x1;
+    private const int COLOR_WINDOW = 5, COLOR_WINDOWTEXT = 8, COLOR_HIGHLIGHT = 13, COLOR_HIGHLIGHTTEXT = 14, COLOR_GRAYTEXT = 17;
     [DllImport("user32.dll")] private static extern uint GetDpiForWindow(IntPtr hWnd);
     [DllImport("gdi32.dll")] private static extern IntPtr CreateRoundRectRgn(int l, int t, int r, int b, int w, int h);
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] private static extern IntPtr GetModuleHandleW(string? n);

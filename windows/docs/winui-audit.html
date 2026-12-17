@@ -1,0 +1,393 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Switcher3way — WinUI/Fluent Audit (Windows)</title>
+<style>
+  :root {
+    --bg: #f3f3f3;
+    --panel: rgba(255,255,255,0.7);
+    --panel-solid: #ffffff;
+    --text: #1a1a1a;
+    --text-2: #5f5f5f;
+    --sep: rgba(0,0,0,0.08);
+    --accent: #0067c0;        /* Windows Fluent accent */
+    --high: #c42b1c;
+    --med: #9d5d00;
+    --low: #0f7b0f;
+    --ok: #0f7b0f;
+    --shadow: 0 8px 28px rgba(0,0,0,0.14);
+    --radius: 8px;            /* Fluent uses tighter radii than macOS */
+    --font: "Segoe UI Variable", "Segoe UI", -apple-system, system-ui, sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #202020;
+      --panel: rgba(43,43,43,0.7);
+      --panel-solid: #2b2b2b;
+      --text: #ffffff;
+      --text-2: #a0a0a0;
+      --sep: rgba(255,255,255,0.10);
+      --accent: #60cdff;
+      --high: #ff99a4;
+      --med: #fce100;
+      --low: #6ccb5f;
+      --ok: #6ccb5f;
+      --shadow: 0 8px 28px rgba(0,0,0,0.55);
+    }
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: var(--font);
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.5;
+    padding: 0 0 80px;
+  }
+  /* Title bar (Windows caption-button nod: min/max/close on the right) */
+  .titlebar {
+    position: sticky; top: 0; z-index: 50;
+    background: var(--panel);
+    backdrop-filter: saturate(150%) blur(30px);
+    -webkit-backdrop-filter: saturate(150%) blur(30px);
+    border-bottom: 1px solid var(--sep);
+    padding: 10px 0 10px 20px;
+    display: flex; align-items: center; gap: 12px;
+  }
+  .titlebar .appicon { width: 18px; height: 18px; border-radius: 4px;
+    background: linear-gradient(135deg, var(--accent), #004e8c); flex-shrink: 0; }
+  .titlebar h1 { font-size: 14px; font-weight: 600; }
+  .titlebar .sub { font-size: 12px; color: var(--text-2); font-weight: 400; }
+  .spacer { flex: 1; }
+  .caption { display: flex; height: 100%; }
+  .caption span { width: 46px; height: 34px; display: flex; align-items: center; justify-content: center;
+    color: var(--text-2); font-family: "Segoe MDL2 Assets","Segoe Fluent Icons",monospace; font-size: 10px; }
+  .caption span:last-child:hover { background: #c42b1c; color: #fff; }
+  .caption span:hover { background: rgba(0,0,0,0.06); }
+  @media (prefers-color-scheme: dark){ .caption span:hover{ background: rgba(255,255,255,0.08);} }
+
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 22px; }
+
+  .progress-card {
+    background: var(--panel-solid);
+    border: 1px solid var(--sep);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow);
+    padding: 18px 22px; margin-bottom: 18px;
+    display: flex; align-items: center; gap: 22px; flex-wrap: wrap;
+  }
+  .ring { position: relative; width: 80px; height: 80px; flex-shrink: 0; }
+  .ring svg { transform: rotate(-90deg); }
+  .ring .num { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+    font-size: 19px; font-weight: 700; }
+  .prog-text { flex: 1; min-width: 200px; }
+  .prog-text h2 { font-size: 19px; font-weight: 600; margin-bottom: 2px; }
+  .prog-text p { font-size: 13px; color: var(--text-2); }
+  .counts { display: flex; gap: 8px; flex-wrap: wrap; }
+  .pill { font-size: 12px; font-weight: 600; padding: 5px 11px; border-radius: 4px;
+    display: inline-flex; align-items: center; gap: 6px; background: rgba(0,0,0,0.05); }
+  @media (prefers-color-scheme: dark){ .pill{ background: rgba(255,255,255,0.08);} }
+  .dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+  .d-high{background:var(--high)} .d-med{background:var(--med)} .d-low{background:var(--low)} .d-ok{background:var(--ok)}
+
+  .controls { display: flex; gap: 10px; margin-bottom: 16px; flex-wrap: wrap; align-items: center; }
+  .seg { display: inline-flex; background: rgba(0,0,0,0.05); border-radius: 6px; padding: 2px; }
+  @media (prefers-color-scheme: dark){ .seg{ background: rgba(255,255,255,0.08);} }
+  .seg button { font-family: var(--font); font-size: 12.5px; font-weight: 500; color: var(--text);
+    border: none; background: transparent; padding: 5px 12px; border-radius: 4px; cursor: pointer; }
+  .seg button.active { background: var(--panel-solid); box-shadow: 0 1px 2px rgba(0,0,0,0.18); font-weight: 600;
+    border-bottom: 2px solid var(--accent); border-radius: 4px 4px 2px 2px; }
+  .search { flex: 1; min-width: 180px; font-family: var(--font); font-size: 13px; color: var(--text);
+    background: var(--panel-solid); border: 1px solid var(--sep); border-bottom: 1px solid var(--text-2);
+    border-radius: 4px; padding: 7px 12px; outline: none; }
+  .search:focus { border-bottom: 2px solid var(--accent); }
+  .ghost-btn { font-family: var(--font); font-size: 12.5px; color: var(--accent); font-weight: 600;
+    background: none; border: none; cursor: pointer; padding: 6px 8px; }
+
+  .surface { margin-bottom: 24px; }
+  .surface > h3 { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em;
+    color: var(--text-2); margin: 0 4px 9px; display: flex; align-items: center; gap: 8px; }
+  .surface > h3 .count { font-weight: 500; text-transform: none; letter-spacing: 0; opacity: .85; }
+
+  .card { background: var(--panel-solid); border: 1px solid var(--sep); border-radius: var(--radius);
+    margin-bottom: 9px; overflow: hidden; border-left: 3px solid transparent; }
+  .card:hover { box-shadow: var(--shadow); }
+  .card.sev-high { border-left-color: var(--high); }
+  .card.sev-med { border-left-color: var(--med); }
+  .card.sev-low { border-left-color: var(--low); }
+  .card.sev-ok { border-left-color: var(--ok); }
+  .card.done { opacity: 0.55; }
+  .card.done .ctitle h4 { text-decoration: line-through; }
+
+  .chead { display: flex; align-items: flex-start; gap: 12px; padding: 13px 16px; cursor: pointer; user-select: none; }
+  .check { width: 20px; height: 20px; border-radius: 4px; border: 1.5px solid var(--text-2);
+    flex-shrink: 0; margin-top: 1px; display: flex; align-items: center; justify-content: center;
+    background: var(--panel-solid); }
+  .card.done .check { background: var(--accent); border-color: var(--accent); }
+  .check svg { opacity: 0; }
+  .card.done .check svg { opacity: 1; }
+  .ctitle { flex: 1; min-width: 0; }
+  .ctitle h4 { font-size: 14px; font-weight: 600; margin-bottom: 3px; }
+  .ctitle .where { font-size: 12px; color: var(--text-2); font-family: "Cascadia Code","Consolas",monospace; }
+  .badges { display: flex; gap: 6px; align-items: center; flex-shrink: 0; }
+  .sev { font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em;
+    padding: 3px 8px; border-radius: 4px; color: #fff; }
+  .sev-high .sev { background: var(--high); }
+  .sev-med  .sev { background: var(--med); color:#1a1a1a; }
+  .sev-low  .sev { background: var(--low); }
+  .sev-ok   .sev { background: var(--ok); }
+  .rule { font-size: 11px; color: var(--text-2); font-weight: 500; background: rgba(0,0,0,0.05);
+    padding: 3px 8px; border-radius: 4px; white-space: nowrap; }
+  @media (prefers-color-scheme: dark){ .rule{ background: rgba(255,255,255,0.08);} }
+  .chev { color: var(--text-2); transition: transform .2s; flex-shrink: 0; margin-top: 2px; }
+  .card.open .chev { transform: rotate(90deg); }
+
+  .cbody { display: none; padding: 0 16px 15px 48px; font-size: 13px; }
+  .card.open .cbody { display: block; }
+  .cbody .fix { margin-top: 8px; padding: 10px 12px; background: rgba(0,103,192,0.08); border-radius: 4px;
+    border-left: 2px solid var(--accent); }
+  .cbody .fix b { color: var(--accent); font-size: 11px; text-transform: uppercase; letter-spacing: 0.03em; }
+  .cbody code { font-family: "Cascadia Code","Consolas",monospace; font-size: 12px;
+    background: rgba(0,0,0,0.06); padding: 1px 5px; border-radius: 3px; }
+  @media (prefers-color-scheme: dark){ .cbody code{ background: rgba(255,255,255,0.1);} }
+
+  .empty { text-align: center; color: var(--text-2); padding: 40px; font-size: 13px; }
+  footer { text-align: center; color: var(--text-2); font-size: 11px; margin-top: 28px; }
+</style>
+</head>
+<body>
+  <div class="titlebar">
+    <div class="appicon"></div>
+    <div><h1>Switcher3way <span class="sub">— WinUI / Fluent Design Audit (Windows)</span></h1></div>
+    <div class="spacer"></div>
+    <div class="caption"><span>&#xE921;</span><span>&#xE922;</span><span>&#xE8BB;</span></div>
+  </div>
+
+  <div class="wrap">
+    <div class="progress-card">
+      <div class="ring">
+        <svg width="80" height="80">
+          <circle cx="40" cy="40" r="34" fill="none" stroke="var(--sep)" stroke-width="8"/>
+          <circle id="ringFill" cx="40" cy="40" r="34" fill="none" stroke="var(--accent)" stroke-width="8"
+                  stroke-linecap="round" stroke-dasharray="213.6" stroke-dashoffset="213.6"/>
+        </svg>
+        <div class="num" id="ringNum">0%</div>
+      </div>
+      <div class="prog-text">
+        <h2 id="progTitle">Remediation progress</h2>
+        <p id="progSub">Check off findings as you fix them — saved in your browser.</p>
+      </div>
+      <div class="counts" id="counts"></div>
+    </div>
+
+    <div class="controls">
+      <div class="seg" id="sevFilter">
+        <button data-sev="all" class="active">All</button>
+        <button data-sev="high">High</button>
+        <button data-sev="med">Medium</button>
+        <button data-sev="low">Low</button>
+        <button data-sev="ok">Done well</button>
+      </div>
+      <input class="search" id="search" type="search" placeholder="Search findings, files, criteria…">
+      <button class="ghost-btn" id="toggleAll">Expand all</button>
+      <button class="ghost-btn" id="resetBtn">Reset checks</button>
+    </div>
+
+    <div id="list"></div>
+    <footer>WinUI 3 tray app · generated from a 4-agent parallel Fluent review · progress stored locally</footer>
+  </div>
+
+<script>
+const FINDINGS = [
+  // Tray flyout
+  {surface:"Tray flyout", sev:"high", rule:"Accessibility", title:"ToggleSwitches have no accessible name", where:"TrayFlyoutWindow.xaml:37-48",
+   body:"OnContent/OffContent are blank; labels live in sibling TextBlocks, so Narrator says “on, toggle switch” with no name.",
+   fix:"<code>AutomationProperties.LabeledBy=\"{Binding ElementName=T_Enable}\"</code> on each switch, or set <code>AutomationProperties.Name</code> in Refresh()."},
+  {surface:"Tray flyout", sev:"high", rule:"Localization", title:"Pause buttons & status line are hard-coded English", where:"TrayFlyoutWindow.xaml:56-57 · .cs:85-90",
+   body:"“30 min” / “1 h” are never localized (keys menu.pause.30m / .1h exist); status subtitle builds “Paused / Auto-fix on / Off” inline in English.",
+   fix:"Assign <code>Pause30.Content = Loc.T(\"menu.pause.30m\")</code> etc.; route status strings through Loc keys."},
+  {surface:"Tray flyout", sev:"med", rule:"Material", title:"Transient flyout uses an opaque fill, not Acrylic", where:"TrayFlyoutWindow.xaml:8",
+   body:"A dismiss-on-deactivate context-menu flyout is the canonical Acrylic surface; root uses opaque SolidBackgroundFillColorSecondaryBrush.",
+   fix:"<code>SystemBackdrop = new DesktopAcrylicBackdrop()</code> and drop the opaque root Background (built-in solid fallback)."},
+  {surface:"Tray flyout", sev:"med", rule:"Keyboard", title:"No Esc-to-dismiss, no initial focus", where:"TrayFlyoutWindow.xaml.cs",
+   body:"A context-menu surface should close on Esc; and nothing is focused when it opens, so keyboard/Narrator users tab in blind.",
+   fix:"Handle Esc on the root → AppWindow.Hide(); focus first item after Show()."},
+  {surface:"Tray flyout", sev:"low", rule:"Accessibility", title:"Flag image unnamed (decorative)", where:"TrayFlyoutWindow.xaml:25",
+   body:"Layout flag image has no name; the adjacent TextBlock already carries it.", fix:"Mark decorative: <code>AutomationProperties.AccessibilityView=\"Raw\"</code>."},
+  {surface:"Tray flyout", sev:"ok", rule:"Theming", title:"No hard-coded colors — fully theme-aware", where:"TrayFlyoutWindow.xaml:8,29,53,73",
+   body:"Every brush is a ThemeResource (SolidBackgroundFill…, TextFillColor…, CardStrokeColor…); light/dark/high-contrast safe.", fix:""},
+  {surface:"Tray flyout", sev:"ok", rule:"Dismiss", title:"Light-dismiss on deactivation is correct", where:"TrayFlyoutWindow.xaml.cs:49-52",
+   body:"Hides on Deactivated; reused single instance; CreateForContextMenu presenter. Correct tray-flyout behavior.", fix:""},
+
+  // Settings
+  {surface:"Settings window", sev:"high", rule:"Accessibility", title:"Remove button glyph + combos/switches unnamed", where:"SettingsWindow.xaml:33 · 127,138,178",
+   body:"The Delete-glyph Remove button (&#xE711;) has no name; ComboBoxes/ToggleSwitches get their label only from sibling TextBlocks.",
+   fix:"Add <code>AutomationProperties.Name</code>/<code>.LabeledBy</code> (or migrate to SettingsCard, which labels automatically)."},
+  {surface:"Settings window", sev:"high", rule:"Controls", title:"Reimplements CommunityToolkit SettingsCard by hand", where:"SettingsWindow.xaml:11-285",
+   body:"Every setting row is a custom Border + Grid + title/description stack — exactly what toolkit:SettingsCard provides as the WinUI-standard pattern (and it fixes the labeling gap).",
+   fix:"Replace the Card style/rows with <code>&lt;toolkit:SettingsCard Header=… Description=…&gt;</code>; sections → SettingsExpander."},
+  {surface:"Settings window", sev:"med", rule:"Feedback", title:"Status pill is always green", where:"SettingsWindow.xaml:73 · .cs:106",
+   body:"Pill is hard-wired to the success brushes; RefreshStatus() changes only the text, so Paused/Off still render green.",
+   fix:"Swap both pill brushes with state (caution/neutral for paused/off), like OnboardingWindow does."},
+  {surface:"Settings window", sev:"med", rule:"Material", title:"No Mica on this long-lived window", where:"SettingsWindow.xaml:8",
+   body:"Opaque ApplicationPageBackgroundThemeBrush root, no SystemBackdrop.",
+   fix:"<code>SystemBackdrop = new MicaBackdrop()</code> and clear the opaque root Background."},
+  {surface:"Settings window", sev:"med", rule:"Keyboard", title:"No Esc-to-close / default button", where:"SettingsWindow.xaml.cs:245",
+   body:"Close_Click exists but Escape isn't wired and Close isn't a default button.",
+   fix:"Add <code>KeyboardAccelerator Key=\"Escape\"</code> invoking Close."},
+  {surface:"Settings window", sev:"med", rule:"Localization", title:"Hard-coded English “Add” / “Active”", where:"SettingsWindow.xaml.cs:420,427 · .xaml:75",
+   body:"PrimaryButtonText “Add” and the 0-item arm are literal English (1/N arms are localized); StatusPill “Active” literal until refresh.",
+   fix:"Route through <code>Loc.T(\"common.add\")</code> etc."},
+  {surface:"Settings window", sev:"low", rule:"Surfaces", title:"Outer Border around exceptions list (card-around-cards)", where:"SettingsWindow.xaml:192-247",
+   body:"Card Border wraps a Grid whose rows already draw hairlines and header fills. Acceptable as one framing card; note the layering.", fix:""},
+
+  // Onboarding
+  {surface:"Onboarding window", sev:"high", rule:"Accessibility", title:"Step dots & trigger radios are unnamed and color-only", where:"OnboardingWindow.xaml:135-137,86-109",
+   body:"Progress (“step 2 of 3”) is conveyed purely by Ellipse fill color; RadioButtons concatenate child text unpredictably. Fails Narrator + high contrast.",
+   fix:"Expose progress as text/live-region; set <code>AutomationProperties.Name</code> on each radio; don't rely on color alone."},
+  {surface:"Onboarding window", sev:"med", rule:"Theming", title:"Hard-coded Colors.Gray for inactive dots", where:"OnboardingWindow.xaml.cs:95",
+   body:"The one hard-coded color in the XAML UI; won't map to a system color in high contrast.",
+   fix:"Use <code>{ThemeResource TextFillColorDisabledBrush}</code> / ControlFillColorDisabledBrush."},
+  {surface:"Onboarding window", sev:"med", rule:"Feedback", title:"“Try it” result is green for success AND none", where:"OnboardingWindow.xaml:120",
+   body:"Positive and negative outcomes use the same success brush; green is the only signal.",
+   fix:"Switch brush with outcome or add a glyph/InfoBar."},
+  {surface:"Onboarding window", sev:"med", rule:"Controls", title:"CheckBox used for a boolean toggle", where:"OnboardingWindow.xaml:125",
+   body:"“Start with Windows” uses a CheckBox; Settings uses a ToggleSwitch for the same setting. (Defensible in a wizard, but inconsistent.)",
+   fix:"Use <code>ToggleSwitch</code> for parity; consider <code>RadioButtons</code> for the trigger group."},
+  {surface:"Onboarding window", sev:"ok", rule:"Controls", title:"InfoBar for step status — correct choice", where:"OnboardingWindow.xaml:74",
+   body:"Uses InfoBar for the step-2 status/warning; cards use system surface brushes with no redundant nesting.", fix:""},
+
+  // Caret chip
+  {surface:"Caret chip", sev:"high", rule:"Accessibility", title:"Hard-coded colors — high contrast & reduce-motion ignored", where:"CaretChip.cs:313-383 · :22",
+   body:"GDI+ overlay (correctly chosen for click-through). Every color is a literal Color.FromArgb, ignoring high contrast; the fade ignores reduce-motion.",
+   fix:"Query <code>UISettings.GetColorValue</code> / <code>AccessibilitySettings.HighContrast</code>; skip fade when <code>UISettings.AnimationsEnabled == false</code>; rebuild brushes on ColorValuesChanged."},
+  {surface:"Caret chip", sev:"ok", rule:"Overlay", title:"Click-through / non-activating / no focus steal", where:"CaretChip.cs:55,102,109",
+   body:"WS_EX_LAYERED|TRANSPARENT|NOACTIVATE|TOOLWINDOW|TOPMOST, SW_SHOWNOACTIVATE. Correct and cannot steal focus. Per-monitor DPI handled.", fix:""},
+  {surface:"Caret chip", sev:"ok", rule:"Secure fields", title:"Suppressed over password fields", where:"Engine.cs:304,903",
+   body:"Both auto and manual paths bail on SecureField.IsFocusedPassword before any chip is raised; suppression is transitive and correct.", fix:""},
+
+  // Dialogs + toast
+  {surface:"Dialog windows", sev:"high", rule:"Keyboard", title:"No Esc=cancel / Enter=default in any dialog", where:"UpdatePromptWindow · RateWindow · HelpWindow",
+   body:"Bespoke Windows (justified — a tray app has no XamlRoot for ContentDialog), but they lose the free Esc/Enter that ContentDialog gives.",
+   fix:"Add <code>KeyboardAccelerator</code>s: Escape → Later/Close, Enter → the accent action."},
+  {surface:"Dialog windows", sev:"high", rule:"Localization", title:"Hard-coded English in UpdatePrompt & Help fallback", where:"UpdatePromptWindow.xaml.cs:37,38,52 · HelpWindow.xaml.cs:53-55",
+   body:"“WHAT'S NEW”, “OK”, “ The app restarts itself to finish.” and the WebView2-missing paragraph are literal English.",
+   fix:"Move to Loc resources."},
+  {surface:"Dialog windows", sev:"med", rule:"Theming", title:"Help WebView2 content doesn't follow the theme", where:"HelpWindow.xaml.cs",
+   body:"The rendered HTML (NavigateToString) stays bright white in dark mode; nothing sets PreferredColorScheme.",
+   fix:"Set <code>core.Profile.PreferredColorScheme</code> from app theme, or use prefers-color-scheme CSS."},
+  {surface:"Dialog windows", sev:"low", rule:"DPI", title:"Dialog GetScale() is a no-op", where:"UpdatePromptWindow.xaml.cs:81-84",
+   body:"Returns 1 regardless of DPI, so the window frame ignores scaling (content still auto-scales).",
+   fix:"Use <code>XamlRoot.RasterizationScale</code> or the display DPI."},
+  {surface:"Dialog windows", sev:"ok", rule:"Notifications", title:"Toast uses system AppNotifications, minimal & actionable", where:"Toast.cs",
+   body:"Microsoft.Windows.AppNotifications (not a custom window); only 3 meaningful events incl. an actionable button; no success-spam. Strings localized.", fix:""},
+  {surface:"Dialog windows", sev:"ok", rule:"Links", title:"Help opens external links in the default browser", where:"HelpWindow.xaml.cs:76-85",
+   body:"NavigationStarting cancels http(s) in-window and routes via Launch.Open (LaunchUriAsync / ShellExecute). Correct.", fix:""},
+
+  // Cross-cutting
+  {surface:"Cross-cutting", sev:"high", rule:"Material", title:"No SystemBackdrop anywhere (systemic)", where:"all windows",
+   body:"Not one window sets a backdrop — every root is opaque. Settings/Onboarding should be Mica; the tray flyout should be Acrylic. The biggest Fluent gap.",
+   fix:"Add MicaBackdrop / DesktopAcrylicBackdrop AND clear each opaque root Background, or the material stays hidden."},
+  {surface:"Cross-cutting", sev:"low", rule:"Theming", title:"Styles duplicated per-window", where:"Card/Keycap/Row in each .xaml",
+   body:"Hand-built Card/Keycap/Row styles live in local Grid.Resources rather than a shared App.xaml dictionary. Correct tokens, just scattered.",
+   fix:"Hoist shared styles into an App.xaml ResourceDictionary."},
+  {surface:"Cross-cutting", sev:"low", rule:"Localization", title:"A few window titles stay English", where:"HelpWindow.xaml:6 · UpdatePrompt · Rate",
+   body:"Settings/Onboarding localize their Title; Help/UpdatePrompt/Rate keep the static English title.", fix:"Set Title via Loc.T(...)."},
+  {surface:"Cross-cutting", sev:"ok", rule:"Title bar", title:"Default system title bar — theme-aware, no drag bugs", where:"all windows",
+   body:"No ExtendsContentIntoTitleBar anywhere → OS-managed caption buttons (light/dark/high-contrast) and working drag regions by construction.", fix:""},
+  {surface:"Cross-cutting", sev:"ok", rule:"Theming", title:"Follows the system theme (no forced RequestedTheme)", where:"App.xaml",
+   body:"App.xaml merges XamlControlsResources; no app-level RequestedTheme; consistent {ThemeResource} tokens → passively high-contrast safe.", fix:""},
+  {surface:"Cross-cutting", sev:"ok", rule:"Localization", title:"16-language Loc table with English fallback", where:"Loc.cs",
+   body:"Custom Loc table (parity with the macOS strings), {local:Loc} markup extension, completeness gate in the language picker. Broad coverage.", fix:""},
+];
+
+const SEV_LABEL = {high:"High", med:"Medium", low:"Low", ok:"OK"};
+const SEV_ORDER = {high:0, med:1, low:2, ok:3};
+const STORE_KEY = "s3w-winui-audit-v1";
+let done = JSON.parse(localStorage.getItem(STORE_KEY) || "{}");
+let sevFilter = "all", query = "", allOpen = false;
+
+const idOf = f => (f.surface + "|" + f.title).replace(/\s+/g,"_");
+function actionable(){ return FINDINGS.filter(f => f.sev !== "ok"); }
+
+function render(){
+  const list = document.getElementById("list");
+  list.innerHTML = "";
+  let shown = FINDINGS.filter(f=>{
+    if (sevFilter !== "all" && f.sev !== sevFilter) return false;
+    if (query){
+      const hay = (f.surface+f.title+f.where+f.rule+f.body).toLowerCase();
+      if (!hay.includes(query)) return false;
+    }
+    return true;
+  });
+  const order = [], groups = {};
+  shown.forEach(f=>{ if(!groups[f.surface]){groups[f.surface]=[];order.push(f.surface);} groups[f.surface].push(f); });
+  if (!shown.length) list.innerHTML = '<div class="empty">No findings match.</div>';
+
+  order.forEach(surface=>{
+    const items = groups[surface].sort((a,b)=>SEV_ORDER[a.sev]-SEV_ORDER[b.sev]);
+    const sec = document.createElement("div");
+    sec.className = "surface";
+    const openCount = items.filter(f=>f.sev!=="ok" && !done[idOf(f)]).length;
+    sec.innerHTML = `<h3>${surface} <span class="count">· ${items.length} finding${items.length>1?"s":""}${openCount?` · ${openCount} open`:""}</span></h3>`;
+    items.forEach(f=>{
+      const id = idOf(f), isDone = !!done[id];
+      const card = document.createElement("div");
+      card.className = `card sev-${f.sev}${isDone?" done":""}${allOpen?" open":""}`;
+      card.innerHTML = `
+        <div class="chead">
+          <div class="check" role="checkbox" aria-checked="${isDone}" tabindex="0" data-id="${id}">
+            <svg width="12" height="12" viewBox="0 0 12 12"><path d="M2 6.5l2.5 2.5L10 3" stroke="#fff" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </div>
+          <div class="ctitle"><h4>${f.title}</h4><div class="where">${f.where}</div></div>
+          <div class="badges">
+            ${f.sev!=="ok" ? `<span class="sev">${SEV_LABEL[f.sev]}</span>` : `<span class="sev">Good</span>`}
+            <span class="rule">${f.rule}</span>
+          </div>
+          <svg class="chev" width="14" height="14" viewBox="0 0 14 14"><path d="M5 3l4 4-4 4" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </div>
+        <div class="cbody"><div>${f.body}</div>${f.fix ? `<div class="fix"><b>Fix</b><br>${f.fix}</div>` : ""}</div>`;
+      card.querySelector(".chead").addEventListener("click", e=>{ if (e.target.closest(".check")) return; card.classList.toggle("open"); });
+      const chk = card.querySelector(".check");
+      const toggle = ()=>{ if (f.sev==="ok") return; done[id]=!done[id]; localStorage.setItem(STORE_KEY, JSON.stringify(done)); render(); updateProgress(); };
+      chk.addEventListener("click", e=>{ e.stopPropagation(); toggle(); });
+      chk.addEventListener("keydown", e=>{ if(e.key===" "||e.key==="Enter"){e.preventDefault(); toggle();} });
+      sec.appendChild(card);
+    });
+    list.appendChild(sec);
+  });
+}
+
+function updateProgress(){
+  const act = actionable();
+  const fixed = act.filter(f=>done[idOf(f)]).length;
+  const pct = act.length ? Math.round(fixed/act.length*100) : 0;
+  const circ = 213.6;
+  document.getElementById("ringFill").style.strokeDashoffset = circ - circ*pct/100;
+  document.getElementById("ringNum").textContent = pct + "%";
+  document.getElementById("progTitle").textContent = `${fixed} of ${act.length} findings resolved`;
+  document.getElementById("progSub").textContent = pct===100 ? "🎉 All actionable findings addressed." : "Check off findings as you fix them — saved in your browser.";
+  const by = {high:0,med:0,low:0,ok:0};
+  FINDINGS.forEach(f=>{ if(f.sev==="ok"||!done[idOf(f)]) by[f.sev]++; });
+  document.getElementById("counts").innerHTML = `
+    <span class="pill"><span class="dot d-high"></span>${by.high} High</span>
+    <span class="pill"><span class="dot d-med"></span>${by.med} Medium</span>
+    <span class="pill"><span class="dot d-low"></span>${by.low} Low</span>
+    <span class="pill"><span class="dot d-ok"></span>${by.ok} Good</span>`;
+}
+
+document.getElementById("sevFilter").addEventListener("click", e=>{
+  const b = e.target.closest("button"); if(!b) return;
+  document.querySelectorAll("#sevFilter button").forEach(x=>x.classList.remove("active"));
+  b.classList.add("active"); sevFilter = b.dataset.sev; render();
+});
+document.getElementById("search").addEventListener("input", e=>{ query = e.target.value.toLowerCase().trim(); render(); });
+document.getElementById("toggleAll").addEventListener("click", e=>{ allOpen=!allOpen; e.target.textContent = allOpen?"Collapse all":"Expand all"; render(); });
+document.getElementById("resetBtn").addEventListener("click", ()=>{ if(confirm("Clear all checked findings?")){ done={}; localStorage.removeItem(STORE_KEY); render(); updateProgress(); } });
+
+render(); updateProgress();
+</script>
+</body>
+</html>

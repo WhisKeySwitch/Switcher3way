@@ -103,8 +103,13 @@ public sealed partial class SettingsWindow : Window
         StatusLine.Text = Loc.Tf("settings.status.currentLayout", LayoutStatus.LangName(lang));
         StatusSub.Text = Loc.Tf("settings.status.layoutsInstalled", count);
         bool on = _s.EffectivelyEnabled;
-        StatusPillText.Text = _s.IsPaused ? Loc.T("settings.status.paused")
-                                          : (on ? Loc.T("settings.status.active") : Loc.T("settings.status.off"));
+        bool paused = _s.IsPaused;
+        StatusPillActiveText.Text = Loc.T("settings.status.active");
+        StatusPillPausedText.Text = Loc.T("settings.status.paused");
+        StatusPillOffText.Text = Loc.T("settings.status.off");
+        StatusPillPaused.Visibility = paused ? Visibility.Visible : Visibility.Collapsed;
+        StatusPillActive.Visibility = !paused && on ? Visibility.Visible : Visibility.Collapsed;
+        StatusPillOff.Visibility = !paused && !on ? Visibility.Visible : Visibility.Collapsed;
     }
 
     // ---- immediate-apply handlers ----------------------------------------------------------
@@ -243,6 +248,20 @@ public sealed partial class SettingsWindow : Window
     }
 
     private void Close_Click(object s, RoutedEventArgs e) => this.Close();
+
+    /// <summary>
+    /// Esc closes the window, as the Close button does. It reaches this handler only when nothing
+    /// inside used it: the app picker and an open drop-down live in popups of their own, whose keys
+    /// never arrive here, and a text box keeps Esc for itself. The close is queued because closing a
+    /// window from inside a key handler of one of its own controls can take the process down.
+    /// </summary>
+    private void Root_KeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (e.Key != Windows.System.VirtualKey.Escape) return;
+        if (e.OriginalSource is TextBox) return;
+        e.Handled = true;
+        DispatcherQueue.TryEnqueue(Close);
+    }
 
     private void Rate_Click(object s, RoutedEventArgs e) => _onRate?.Invoke();
 
@@ -417,14 +436,14 @@ public sealed partial class SettingsWindow : Window
                     list,
                 },
             },
-            PrimaryButtonText = "Add",
+            PrimaryButtonText = Loc.T("common.add"),
             CloseButtonText = Loc.T("common.cancel"),
             DefaultButton = ContentDialogButton.Primary,
         };
         list.SelectionChanged += (_, _) =>
             dialog.PrimaryButtonText = list.SelectedItems.Count switch
             {
-                0 => "Add",
+                0 => Loc.T("common.add"),
                 1 => Loc.T("settings.exceptions.picker.add1"),
                 var n => Loc.Tf("settings.exceptions.picker.addN", n),
             };

@@ -52,7 +52,35 @@ public sealed partial class RateWindow : Window
         w.AppWindow.Resize(new SizeInt32(420, 340));
         w.Activate();
         Native.SetForegroundWindow(WinRT.Interop.WindowNative.GetWindowHandle(w));
+        w.RestFocus();
         return w;
+    }
+
+    /// <summary>
+    /// Park focus off the buttons as the window appears (see FocusRest in the XAML). Queued, because
+    /// focus cannot be given before the window is active.
+    /// </summary>
+    private void RestFocus() =>
+        DispatcherQueue.TryEnqueue(() =>
+        {
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(FocusRest, TitleText.Text);
+            FocusRest.Focus(FocusState.Programmatic);
+        });
+
+    private void FocusRest_LostFocus(object s, RoutedEventArgs e) => FocusRest.IsTabStop = false;
+
+    /// <summary>
+    /// Esc is "Not now", never "No thanks": the ask is once-ever and a dismissal is not a refusal.
+    /// Ignored once "Rate it" was pressed, while the Store dialog needs this window as its owner.
+    /// Enter is deliberately not bound to "Rate it". The close is queued because closing a window
+    /// from inside a key handler of one of its own controls can take the process down.
+    /// </summary>
+    private void Root_KeyDown(object sender, Microsoft.UI.Xaml.Input.KeyRoutedEventArgs e)
+    {
+        if (e.Key != global::Windows.System.VirtualKey.Escape) return;
+        e.Handled = true;
+        if (_answered) return;
+        DispatcherQueue.TryEnqueue(() => { if (!_answered) Answer(_onDefer); });
     }
 
     private void Answer(Action? a) { _answered = true; Close(); a?.Invoke(); }

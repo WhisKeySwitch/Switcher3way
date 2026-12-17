@@ -4,17 +4,43 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     Title="Switcher3way">
 
-    <Grid RowDefinitions="*,Auto" Background="{ThemeResource ApplicationPageBackgroundThemeBrush}">
+    <!-- Mica, the material for a long-lived window. Where it is unavailable (Windows 10,
+         transparency effects off, high contrast) the system draws its own solid fallback, so the
+         root grid carries no fill of its own: an opaque one would hide the material. -->
+    <Window.SystemBackdrop>
+        <MicaBackdrop />
+    </Window.SystemBackdrop>
+
+    <Grid RowDefinitions="*,Auto" KeyDown="Root_KeyDown">
         <Grid.Resources>
-            <Style x:Key="Keycap" TargetType="Border">
-                <Setter Property="Background" Value="{ThemeResource ControlFillColorDefaultBrush}" />
-                <Setter Property="BorderBrush" Value="{ThemeResource ControlStrokeColorDefaultBrush}" />
-                <Setter Property="BorderThickness" Value="1" />
-                <Setter Property="CornerRadius" Value="4" />
-                <!-- 9px sides, not 12: with the radio indicator eating into a third of a 560px window,
-                     12 clipped the longest keycap ("Pause/Break") to "Pause/Brea". -->
-                <Setter Property="Padding" Value="9,4" />
-            </Style>
+            <ResourceDictionary>
+                <!-- Step dots. In a contrast theme the ordinary fill brushes come out the colour
+                     of the window and the dots vanish, so there they take the theme's own text
+                     and selection colours. -->
+                <ResourceDictionary.ThemeDictionaries>
+                    <ResourceDictionary x:Key="Default">
+                        <StaticResource x:Key="StepDotOnBrush" ResourceKey="AccentFillColorDefaultBrush" />
+                        <StaticResource x:Key="StepDotOffBrush" ResourceKey="ControlStrongFillColorDefaultBrush" />
+                    </ResourceDictionary>
+                    <ResourceDictionary x:Key="Light">
+                        <StaticResource x:Key="StepDotOnBrush" ResourceKey="AccentFillColorDefaultBrush" />
+                        <StaticResource x:Key="StepDotOffBrush" ResourceKey="ControlStrongFillColorDefaultBrush" />
+                    </ResourceDictionary>
+                    <ResourceDictionary x:Key="HighContrast">
+                        <SolidColorBrush x:Key="StepDotOnBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+                        <SolidColorBrush x:Key="StepDotOffBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+                    </ResourceDictionary>
+                </ResourceDictionary.ThemeDictionaries>
+                <Style x:Key="Keycap" TargetType="Border">
+                    <Setter Property="Background" Value="{ThemeResource ControlFillColorDefaultBrush}" />
+                    <Setter Property="BorderBrush" Value="{ThemeResource ControlStrokeColorDefaultBrush}" />
+                    <Setter Property="BorderThickness" Value="1" />
+                    <Setter Property="CornerRadius" Value="4" />
+                    <!-- 9px sides, not 12: with the radio indicator eating into a third of a 560px window,
+                         12 clipped the longest keycap ("Pause/Break") to "Pause/Brea". -->
+                    <Setter Property="Padding" Value="9,4" />
+                </Style>
+            </ResourceDictionary>
         </Grid.Resources>
 
         <ScrollViewer>
@@ -117,8 +143,19 @@
                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                             <TextBox x:Name="TryBox" FontFamily="Consolas" FontSize="15"
                                      PlaceholderText="ghbdsn" TextChanged="TryBox_TextChanged" />
-                            <TextBlock x:Name="TryResult" FontSize="12" TextWrapping="Wrap"
-                                       Foreground="{ThemeResource SystemFillColorSuccessBrush}" />
+                            <!-- Two results, told apart by more than colour: a conversion carries a
+                                 check mark, "nothing to convert" is plain secondary text. -->
+                            <Grid x:Name="TryOk" ColumnSpacing="6" ColumnDefinitions="Auto,*" Visibility="Collapsed">
+                                <FontIcon Glyph="&#xE73E;" FontSize="12" VerticalAlignment="Top" Margin="0,3,0,0"
+                                          AutomationProperties.AccessibilityView="Raw"
+                                          Foreground="{ThemeResource SystemFillColorSuccessBrush}" />
+                                <TextBlock x:Name="TryOkText" Grid.Column="1" FontSize="12" TextWrapping="Wrap"
+                                           AutomationProperties.LiveSetting="Polite"
+                                           Foreground="{ThemeResource SystemFillColorSuccessBrush}" />
+                            </Grid>
+                            <TextBlock x:Name="TryNoneText" FontSize="12" TextWrapping="Wrap" Visibility="Collapsed"
+                                       AutomationProperties.LiveSetting="Polite"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                         </StackPanel>
                     </Border>
 
@@ -131,10 +168,31 @@
         <Grid Grid.Row="1" Padding="20,14" ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="8"
               Background="{ThemeResource SolidBackgroundFillColorSecondaryBrush}"
               BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="0,1,0,0">
+            <!-- Step progress. The dots are decoration: the current one is longer as well as
+                 accent-coloured, and the text beside them is what a screen reader gets. Each step
+                 has both shapes and shows one, so the brushes stay theme resources and hold in
+                 dark mode and high contrast. -->
             <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                <Ellipse x:Name="Dot1" Width="7" Height="7" />
-                <Ellipse x:Name="Dot2" Width="7" Height="7" />
-                <Ellipse x:Name="Dot3" Width="7" Height="7" />
+                <Rectangle x:Name="Dot1Off" Width="7" Height="7" RadiusX="3.5" RadiusY="3.5"
+                           AutomationProperties.AccessibilityView="Raw"
+                           Fill="{ThemeResource StepDotOffBrush}" />
+                <Rectangle x:Name="Dot1On" Width="18" Height="7" RadiusX="3.5" RadiusY="3.5" Visibility="Collapsed"
+                           AutomationProperties.AccessibilityView="Raw"
+                           Fill="{ThemeResource StepDotOnBrush}" />
+                <Rectangle x:Name="Dot2Off" Width="7" Height="7" RadiusX="3.5" RadiusY="3.5"
+                           AutomationProperties.AccessibilityView="Raw"
+                           Fill="{ThemeResource StepDotOffBrush}" />
+                <Rectangle x:Name="Dot2On" Width="18" Height="7" RadiusX="3.5" RadiusY="3.5" Visibility="Collapsed"
+                           AutomationProperties.AccessibilityView="Raw"
+                           Fill="{ThemeResource StepDotOnBrush}" />
+                <Rectangle x:Name="Dot3Off" Width="7" Height="7" RadiusX="3.5" RadiusY="3.5"
+                           AutomationProperties.AccessibilityView="Raw"
+                           Fill="{ThemeResource StepDotOffBrush}" />
+                <Rectangle x:Name="Dot3On" Width="18" Height="7" RadiusX="3.5" RadiusY="3.5" Visibility="Collapsed"
+                           AutomationProperties.AccessibilityView="Raw"
+                           Fill="{ThemeResource StepDotOnBrush}" />
+                <TextBlock x:Name="StepText" Margin="6,0,0,0" FontSize="12" VerticalAlignment="Center"
+                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
             </StackPanel>
             <Button x:Name="BackButton" Grid.Column="2" Click="Back_Click" Visibility="Collapsed" />
             <Button x:Name="NextButton" Grid.Column="3" Click="Next_Click"

@@ -6,7 +6,13 @@
 
     <Grid Padding="22,20" RowSpacing="10"
           Background="{ThemeResource ApplicationPageBackgroundThemeBrush}"
-          RowDefinitions="Auto,Auto,*,Auto">
+          RowDefinitions="Auto,Auto,*,Auto" KeyDown="Root_KeyDown">
+
+        <!-- Where keyboard focus rests when the window appears. This window takes the foreground on
+             its own while the user is typing, so no button may hold focus then: a stray Enter or
+             Space would press it. It has no size and stops being a tab stop once focus leaves. -->
+        <ContentControl x:Name="FocusRest" Grid.Row="0" Width="0" Height="0" IsTabStop="True"
+                        UseSystemFocusVisuals="False" LostFocus="FocusRest_LostFocus" />
 
         <TextBlock x:Name="TitleText" Grid.Row="0" FontSize="20" FontWeight="SemiBold" TextWrapping="Wrap" />
         <TextBlock x:Name="SubtitleText" Grid.Row="1" FontSize="13" TextWrapping="Wrap"

@@ -33,8 +33,8 @@ public sealed partial class UpdatePromptWindow : Window
             _onSkip = onSkip,
         };
         w.TitleText.Text = Loc.Tf("update.available.title", info.Version);
-        w.SubtitleText.Text = Loc.Tf("update.installed", current) + " " + "The app restarts itself to finish.";
-        w.NotesHeader.Text = "WHAT'S NEW";
+        w.SubtitleText.Text = Loc.Tf("update.installed", current) + " " + Loc.T("update.restartNote");
+        w.NotesHeader.Text = Loc.T("update.whatsNew");
         w.RenderNotes(info.Notes);
         w.InstallButton.Content = Loc.T("update.install");
         w.LaterButton.Content = Loc.T("update.later");
@@ -49,7 +49,7 @@ public sealed partial class UpdatePromptWindow : Window
         w.TitleText.Text = title;
         w.SubtitleText.Text = body;
         w.NotesCard.Visibility = Visibility.Collapsed;
-        w.InstallButton.Content = "OK";
+        w.InstallButton.Content = Loc.T("common.ok");
         w.LaterButton.Visibility = Visibility.Collapsed;
         w.SkipButton.Visibility = Visibility.Collapsed;
         w._onInstall = null;                       // OK just closes
@@ -76,6 +76,32 @@ public sealed partial class UpdatePromptWindow : Window
         AppWindow.Resize(new SizeInt32((int)(width * scale), (int)(height * scale)));
         Activate();
         Native.SetForegroundWindow(WinRT.Interop.WindowNative.GetWindowHandle(this));
+        RestFocus();
+    }
+
+    /// <summary>
+    /// Park focus off the buttons as the window appears (see FocusRest in the XAML). Queued, because
+    /// focus cannot be given before the window is active.
+    /// </summary>
+    private void RestFocus() =>
+        DispatcherQueue.TryEnqueue(() =>
+        {
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(FocusRest, TitleText.Text);
+            FocusRest.Focus(FocusState.Programmatic);
+        });
+
+    private void FocusRest_LostFocus(object s, RoutedEventArgs e) => FocusRest.IsTabStop = false;
+
+    /// <summary>
+    /// Esc is "Later": it closes without installing or skipping. Enter is deliberately not bound to
+    /// Install; a focused button still answers it. The close is queued because closing a window
+    /// from inside a key handler of one of its own controls can take the process down.
+    /// </summary>
+    private void Root_KeyDown(object sender, Microsoft.UI.Xaml.Input.KeyRoutedEventArgs e)
+    {
+        if (e.Key != global::Windows.System.VirtualKey.Escape) return;
+        e.Handled = true;
+        DispatcherQueue.TryEnqueue(Close);
     }
 
     private double GetScale()
