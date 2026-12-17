@@ -111,9 +111,15 @@ public class TypingSimulationTests
 
         private readonly Dictionary<char, char> _map;
 
+        // Resolve an ambiguous word as Engine does (the lock decides only when it is a candidate,
+        // otherwise the preference). The older measurements keep the simpler rule they were taken
+        // with, under which a uk/ru word after an English lock is never converted at all.
+        private readonly bool _ambiguityAsEngine;
+
         public Session(string startLayout, string[] installed, string preferred = "uk",
-                       Dictionary<char, char>? map = null)
+                       Dictionary<char, char>? map = null, bool ambiguityAsEngine = false)
         {
+            _ambiguityAsEngine = ambiguityAsEngine;
             _map = map ?? UkToKey;
             _cat = new MovingCatalog(startLayout, installed);
             _r = new NWayResolver(_cat, Real, new NoAlways());
@@ -121,6 +127,9 @@ public class TypingSimulationTests
             _phrase = new PhraseTracker((keys, layoutId) => _r.Render(keys, layoutId), _r.IsWord);
             _preferred = preferred;
         }
+
+        /// <summary>The writer changes the layout themselves; not a switch the app made.</summary>
+        public void SwitchByHand(string layoutId) => _cat.Current = layoutId;
 
         private void SwitchTo(string layoutId)
         {
@@ -148,10 +157,12 @@ public class TypingSimulationTests
         public int LoneLetters;
 
         /// <summary>Re-render the earlier deferred words into the settled language, as the engine does.</summary>
-        private void Retro(string lang, string layoutId, bool heldOnly = false)
+        private void Retro(string lang, string layoutId, bool heldOnly = false, bool forAWord = false)
         {
             var corr = heldOnly ? _phrase.BuildHeldCorrection(lang, layoutId)
                                 : _phrase.BuildCorrection(lang, layoutId);
+            // As Engine: only for a word that is being converted, never for a held-run settlement.
+            if (forAWord) corr ??= _phrase.BuildLoneLetterCorrection(lang, layoutId);
             if (corr is null) return;
             LoneLetters += corr.LoneLetters;
             // A span made only of lone letters is not the held-word rule firing.
@@ -215,7 +226,7 @@ public class TypingSimulationTests
                 {
                     _heldLang = null; _heldRun = 0; _settledLang = null;
                     var d = conv.Decision;
-                    Retro(d.TargetLayoutId, d.TargetLayoutId);
+                    Retro(d.TargetLayoutId, d.TargetLayoutId, forAWord: true);
                     Apply(keys, d.Converted, d.TargetLayoutId,
                           new PhraseTracker.WordKind.Locked(d.TargetLayoutId), gen);
                     break;
@@ -225,9 +236,11 @@ public class TypingSimulationTests
                 {
                     _heldLang = null; _heldRun = 0; _settledLang = null;
                     var t = _phrase.LockedLang ?? _preferred;
-                    var w = amb.Winners.FirstOrDefault(x => x.Lang == t);
+                    var w = _ambiguityAsEngine
+                        ? NWayResolver.ResolveAmbiguity(amb.Winners, _phrase.LockedLang, _preferred)?.Winner
+                        : amb.Winners.FirstOrDefault(x => x.Lang == t);
                     if (w is null) { Keep(keys, amb.Original, new PhraseTracker.WordKind.Neutral(), gen); break; }
-                    Retro(w.Lang, w.LayoutId, heldOnly: true);
+                    Retro(w.Lang, w.LayoutId, heldOnly: true, forAWord: true);
                     Apply(keys, w.Converted, w.LayoutId, new PhraseTracker.WordKind.Defaulted(w.Lang), gen);
                     break;
                 }
@@ -588,6 +601,39 @@ public class TypingSimulationTests
         Assert.Equal(new[] { "z", "plan", "програміст" }, Typed("en", "z", "plan", "програміст"));
     }
 
+    /// <summary>
+    /// 17 December 2026, the Mac app: "test z p nj,j." came out as "test z p тобою". Both
+    /// correction builders return nothing against a lock, and the lone-letter step sat after that
+    /// return, so an English word earlier in the phrase stopped the letters following.
+    /// </summary>
+    [Fact]
+    public void A_lone_letter_follows_a_conversion_across_a_lock()
+    {
+        var installed = new[] { "en", "uk", "ru" };
+        string[] Typed(params string[] words)
+        {
+            var s = new Session("en", installed, ambiguityAsEngine: true);
+            foreach (var w in words) s.Type(w);
+            return s.Screen.ToArray();
+        }
+        Assert.Equal(new[] { "test", "я", "з", "тобою" }, Typed("test", "я", "з", "тобою"));      // ambiguous word
+        Assert.Equal(new[] { "test", "я", "програміст" }, Typed("test", "я", "програміст"));       // single winner
+        // The same refusals as without a lock.
+        Assert.Equal(new[] { "test", "a", "програміст" }, Typed("test", "a", "програміст"));
+        Assert.Equal(new[] { "test", "x", "програміст" }, Typed("test", "x", "програміст"));
+        Assert.Equal(new[] { "test", "z", "plan", "програміст" }, Typed("test", "z", "plan", "програміст"));
+        // The lock still stops what it stopped: the English word itself is never re-rendered.
+        Assert.Equal("test", Typed("test", "я", "з", "тобою")[0]);
+
+        var was = PhraseTracker.LoneLettersCrossALock;
+        try
+        {
+            PhraseTracker.LoneLettersCrossALock = false;
+            Assert.Equal(new[] { "test", "z", "p", "тобою" }, Typed("test", "я", "з", "тобою"));
+        }
+        finally { PhraseTracker.LoneLettersCrossALock = was; }
+    }
+
     private static string[] WordsWithLetters(string corpus) =>
         corpus.Split(new[] { ' ', '\n', '\r', '\t', ',', '.', '!', '?', ';', ':' },
                      StringSplitOptions.RemoveEmptyEntries)
@@ -703,6 +749,136 @@ public class TypingSimulationTests
         Assert.Equal(damagedWhenOff, damagedWhenOn);
         Assert.True(exactWhenOn > exactWhenOff, $"the rule recovered nothing: {exactWhenOff} -> {exactWhenOn}");
         _out.WriteLine($"LONE letters taken in all damage runs with the rule on: {firedInDamage}");
+    }
+
+    /// <summary>
+    /// Lone letters following a conversion when the phrase is already locked to another language
+    /// (<see cref="PhraseTracker.LoneLettersCrossALock"/>), printed with the switch off and on.
+    /// Sessions resolve an ambiguous word as Engine does; the measurement above does not, and
+    /// under its rule a uk/ru word after an English lock is never converted, so this path could
+    /// not fire there.
+    ///
+    ///   RECOVERY: an English word typed correctly on the English layout, then a six-word phrase
+    ///             holding a one-letter word, typed without switching. Every corpus window, after
+    ///             each of a fixed set of English openers. Phrases exact, lone letters wrong.
+    ///   DAMAGE:   the same damage run as the measurement above (the writer's own language on its
+    ///             own layout, one fumble anywhere, windows holding a one-letter word), with the
+    ///             Engine's ambiguity rule. The count of changed phrases must not move, the count
+    ///             of words differing from what was typed must not rise, and each phrase where a
+    ///             letter was taken across a lock is printed (TAKEN).
+    ///   MIXED:    an English opener, then the writer's own language typed on its own layout with
+    ///             one fumble anywhere: the phrase is locked to English while nothing is in the
+    ///             wrong layout. Same two numbers.
+    /// </summary>
+    [Fact]
+    public void Lone_letters_follow_a_conversion_across_a_lock()
+    {
+        const int Window = 6;
+        var installed = new[] { "en", "uk", "ru" };
+        var openers = new[] { "test", "hello", "today", "please", "microsoft", "update" };
+        var texts = new[]
+        {
+            (Lang: "uk", Words: WordsWithLetters(PrecisionRecallCorpus.Uk), Map: UkToKey),
+            (Lang: "ru", Words: WordsWithLetters(PrecisionRecallCorpus.Ru), Map: RuToKey),
+            (Lang: "en", Words: WordsWithLetters(PrecisionRecallCorpus.En), Map: UkToKey),
+        };
+        var was = PhraseTracker.LoneLettersCrossALock;
+        var exact = new Dictionary<bool, int>(); var damaged = new Dictionary<bool, int>();
+        var wordsOff = new Dictionary<bool, int>();   // words on screen that differ from what was typed
+        var firedInDamage = 0;
+        try
+        {
+            foreach (var on in new[] { false, true })
+            {
+                PhraseTracker.LoneLettersCrossALock = on;
+                var label = on ? "on " : "off";
+                exact[on] = 0; damaged[on] = 0; wordsOff[on] = 0;
+
+                foreach (var t in texts.Where(x => x.Lang != "en"))
+                {
+                    int phrases = 0, ok = 0, lettersWrong = 0, letters = 0, fired = 0, openerChanged = 0;
+                    var examples = new List<string>();
+                    for (int i = 0; i + Window <= t.Words.Length; i++)
+                    {
+                        var meant = t.Words.Skip(i).Take(Window).ToArray();
+                        if (!meant.Any(w => w.Length == 1)) continue;
+                        if (meant.Any(w => KeysFor(w, t.Map) is null)) continue;
+                        foreach (var opener in openers)
+                        {
+                            var s = new Session("en", installed, preferred: t.Lang, map: t.Map, ambiguityAsEngine: true);
+                            s.Type(opener);
+                            foreach (var w in meant) s.Type(w);
+                            phrases++; fired += s.LoneLetters;
+                            if (s.Screen[0] != opener) openerChanged++;
+                            int bad = Enumerable.Range(0, Window).Count(j => s.Screen[j + 1] != meant[j]);
+                            letters += meant.Count(w => w.Length == 1);
+                            lettersWrong += Enumerable.Range(0, Window).Count(j => meant[j].Length == 1 && s.Screen[j + 1] != meant[j]);
+                            if (bad == 0 && s.Screen[0] == opener) ok++;
+                            else if (on && examples.Count < 6) examples.Add($"[{string.Join(" ", s.Screen)}]");
+                        }
+                    }
+                    exact[on] += ok;
+                    _out.WriteLine($"LOCK {label} RECOVERY english opener, then {t.Lang} typed on en: {ok}/{phrases} phrases exact, "
+                                   + $"{lettersWrong}/{letters} lone letters wrong, letters taken {fired}, opener changed {openerChanged}: "
+                                   + string.Join(" | ", examples));
+                }
+
+                foreach (var mixed in new[] { false, true })
+                    foreach (var t in texts)
+                    {
+                        if (mixed && t.Lang == "en") continue;
+                        int phrases = 0, bad = 0, switches = 0, fired = 0;
+                        var examples = new List<string>();
+                        for (int i = 0; i + Window <= t.Words.Length; i++)
+                        {
+                            var window = t.Words.Skip(i).Take(Window).ToArray();
+                            if (!window.Any(w => w.Length == 1)) continue;
+                            for (int at = 0; at < Window; at++)
+                            {
+                                if (window[at].Length < 3) continue;
+                                foreach (var fumble in FumblesOf(window[at]).Distinct())
+                                {
+                                    var typed = (string[])window.Clone();
+                                    typed[at] = fumble;
+                                    if (typed.Any(w => KeysFor(w, t.Map) is null)) continue;
+                                    // Mixed: the opener is typed on the English layout and the writer
+                                    // then switches by hand, as a person does.
+                                    var s = new Session(mixed ? "en" : t.Lang, installed, preferred: t.Lang == "en" ? "uk" : t.Lang,
+                                                        map: t.Map, ambiguityAsEngine: true);
+                                    var expect = typed.ToList();
+                                    if (mixed) { s.Type("test"); s.SwitchByHand(t.Lang); expect.Insert(0, "test"); }
+                                    foreach (var w in typed) s.Type(w);
+                                    phrases++; fired += s.LoneLetters;
+                                    switches += s.LayoutSwitches;
+                                    if (on && s.LoneLetters > 0)
+                                        _out.WriteLine($"LOCK on  TAKEN [{string.Join(" ", expect)}] => [{string.Join(" ", s.Screen)}]");
+                                    if (!s.Screen.SequenceEqual(expect))
+                                    {
+                                        bad++;
+                                        wordsOff[on] += Enumerable.Range(0, expect.Count).Count(j => s.Screen[j] != expect[j]);
+                                        if (examples.Count < 6) examples.Add($"[{string.Join(" ", expect)}] => [{string.Join(" ", s.Screen)}]");
+                                    }
+                                }
+                            }
+                        }
+                        damaged[on] += bad;
+                        if (on) firedInDamage += fired;
+                        _out.WriteLine($"LOCK {label} {(mixed ? "MIXED english opener, then" : "DAMAGE")} {t.Lang} on {t.Lang}, one fumble anywhere: "
+                                       + $"{bad}/{phrases} phrases changed, {switches} layout switches, letters taken {fired}: {string.Join(" | ", examples)}");
+                    }
+            }
+        }
+        finally { PhraseTracker.LoneLettersCrossALock = was; }
+
+        _out.WriteLine($"LOCK letters taken in all damage and mixed runs with the switch on: {firedInDamage}; "
+                       + $"words differing from what was typed, off {wordsOff[false]}, on {wordsOff[true]}");
+        Assert.Equal(damaged[false], damaged[true]);
+        // A letter taken in a damage run is one the app's own earlier mistake displaced: an English
+        // writer's fumble was converted, the layout went with it, and "i" came out as "ш". Taking
+        // it back with the next converted word can only bring the screen closer to what was typed.
+        Assert.True(wordsOff[true] <= wordsOff[false],
+                    $"the switch moved words away from what was typed: {wordsOff[false]} -> {wordsOff[true]}");
+        Assert.True(exact[true] > exact[false], $"the switch recovered nothing: {exact[false]} -> {exact[true]}");
     }
 
     // ------------------------------------------------------------------ kept typos, revisited

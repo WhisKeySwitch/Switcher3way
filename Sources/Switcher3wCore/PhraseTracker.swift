@@ -232,6 +232,33 @@ public final class PhraseTracker {
         return first
     }
 
+    /// Whether lone letters follow a conversion when the phrase is already locked to another
+    /// language. A switch so the measurement can print both columns (the Windows
+    /// `Lone_letters_follow_a_conversion_across_a_lock`); rerun it before changing this.
+    nonisolated(unsafe) public static var loneLettersCrossALock = true
+
+    /// The lone letters straight before the word being converted to `lang`, when the phrase is
+    /// locked to another language: `test z p nj,j.` came out as `test z p тобою` (17 December 2026,
+    /// the Mac app). `correction(toLang:)` and `heldCorrection(toLang:)` both return nothing against
+    /// a lock, and the lone-letter step sat after that return, so an English word anywhere earlier
+    /// in the phrase stopped it.
+    ///
+    /// The lock still stops everything it stopped before: held words and defaulted words are not
+    /// touched. A lone letter is different. It is no word where it was typed, it is a word of
+    /// `lang`, and it touches the word being converted, so it belongs to that word's layout
+    /// mistake and not to the earlier part of the phrase. Same walk and same conditions as
+    /// without a lock.
+    ///
+    /// nil unless the phrase is locked to another language; the two builders above already take
+    /// lone letters otherwise. Only for a word that is being converted anyway: the held-run
+    /// settlement must not call this, or letters alone would move the layout.
+    public func loneLetterCorrection(toLang lang: String, layoutID: String) -> Correction? {
+        guard Self.loneLettersCrossALock, let locked = lockedLang, locked != lang else { return nil }
+        var plan = [String?](repeating: nil, count: words.count)
+        let first = takeLoneLetters(&plan, first: nil, lang: lang, layoutID: layoutID)
+        return assemble(plan, first: first, lang: lang)
+    }
+
     private func assemble(_ plan: [String?], first: Int?, lang: String) -> Correction? {
         guard let first else { return nil }
 

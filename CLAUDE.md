@@ -30,7 +30,7 @@ Windows terms (Win32/WinUI constraints, what the user sees), not by what macOS d
 pwsh windows/build-msi.ps1 -Version 0.4.0           # direct-download installer (WiX)
 pwsh windows/build-msix.ps1 -Version 0.4.0          # Store package → windows/dist/
 pwsh windows/build-msix.ps1 -Sideload -Sign         # a package you can actually install locally
-dotnet test windows/tests/Switcher3way.Core.Tests   # 361 tests, no app or permissions needed
+dotnet test windows/tests/Switcher3way.Core.Tests   # 363 tests, no app or permissions needed
 python windows/tools/verify-typo-guard.py           # drives the installed app, reads its own log
 ```
 
@@ -245,7 +245,7 @@ legible side by side.
   the Windows port, which shares this algorithm.
 - **`PhraseTracker.swift`** — phrase memory and retro-corrections; takes a renderer closure.
 
-`Tests/Switcher3wCoreTests/` covers it (212 cases, `swift test`): soft gates, evaluate outcomes,
+`Tests/Switcher3wCoreTests/` covers it (218 cases, `swift test`): soft gates, evaluate outcomes,
 manual plan, phrase tracking, the typo guard, and a **dictionary-quality** test measuring the real
 NSSpellChecker against `WordFixture.swift`. Everything except that last file is Foundation-only and
 guarded with `#if canImport(AppKit)`, so the decision core can be built — and its logic exercised —
@@ -939,12 +939,21 @@ permission state. `rslog(...)` is the logger; auto-convert decisions log as `aut
 - **Release hosting needs a decision by 31 December 2026.** `switcher3way-releases` is the live
   update source and must stay public and unarchived. The main repo's `latest` is pinned at the
   1.6.1 bridge for old installs; that pin expires at year end (`NOTES-3WAY.md`).
-- **Lone letters stay after an opening English word** (both ports, found on the Mac 17 December
-  2026). `test z p nj,j.` gives `test z p тобою`: the English word settles the phrase, `тобою` is
-  valid in Ukrainian and Russian and is converted on the preference, and `heldCorrection` /
-  `BuildHeldCorrection` return before the lone-letter step when the phrase is settled in another
-  language. A word belonging to one language only goes through `correction(toLang:)` and is not
-  stopped. Letting the letters follow across that boundary is a rule change and is unmeasured.
+- **Lone letters across a lock: fixed on `main`, unreleased** (17 December 2026, section 4 of
+  `openspec/changes/carry-lone-letters-with-the-word-after`). `test z p nj,j.` gave
+  `test z p тобою` in 1.7.12 and Windows 0.9.0: both correction builders return nothing when the
+  phrase is locked to another language, and the lone-letter step sat after that return. It
+  happened before a single-winner word too, not only before one valid in Ukrainian and Russian,
+  which is what the 1.7.12 notes say. Now `BuildLoneLetterCorrection` / `loneLetterCorrection`
+  returns the letters alone in that case (switch `LoneLettersCrossALock`); held and defaulted
+  words still stop at the lock, and the held-run settlement does not call it. Measured by
+  `Lone_letters_follow_a_conversion_across_a_lock`: after an English opener, uk phrases exact 826
+  of 1,026 instead of 701, ru 1,270 of 1,506 instead of 1,045; phrases changed for a writer in
+  their own language unchanged in all five damage rows. **`Engine.cs` has two changed lines that
+  were not compiled** (written on the Mac). Typed by the user into Mac test build
+  `1.7.12-lock-test-1`, which is what `/Applications` on the development Mac now holds:
+  `test я з тобою`, `a` and `x` kept, one trigger tap back to `test z p nj,j.` with the layout
+  restored. Not tried: a single-winner word after the opener, a browser, the Windows app.
 - **Icon optical balance** — S/Э/Є are fine; could optically size-match if desired.
 - **Git:** work happens on feature branches merged into `main` via PRs on
   `WhisKeySwitch/Switcher3way` (origin; the old `yaremenko2205/switcher3w` URL redirects there).

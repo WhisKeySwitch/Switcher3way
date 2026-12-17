@@ -930,11 +930,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, @preconcurrency UNUser
         // A capital correction is not news about the phrase's language: a kept word never starts
         // a phrase correction, and neither does this one.
         if !capitalOnly, case .locked(let lang) = wordKind {
+            // Against a lock to another language there is no correction, but the lone letters
+            // straight before this word still follow it.
             correction = phraseTracker.correction(toLang: lang, layoutID: decision.targetLayoutID)
+                ?? phraseTracker.loneLetterCorrection(toLang: lang, layoutID: decision.targetLayoutID)
         } else if !capitalOnly, case .defaulted(let lang) = wordKind {
             // A word converted on the preference or the lock takes the held words before it that
             // read as the same language; without this `бути з тобою` came out as `,enb p тобою`.
+            // Against a lock to another language no held word is taken, only the lone letters
+            // straight before this word (`test z p nj,j.`).
             correction = phraseTracker.heldCorrection(toLang: lang, layoutID: decision.targetLayoutID)
+                ?? phraseTracker.loneLetterCorrection(toLang: lang, layoutID: decision.targetLayoutID)
             heldCarried = correction != nil
         }
 
