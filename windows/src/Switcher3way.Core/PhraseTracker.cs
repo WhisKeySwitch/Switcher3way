@@ -237,6 +237,40 @@ public sealed class PhraseTracker
         return first;
     }
 
+    /// <summary>
+    /// Whether lone letters follow a conversion when the phrase is already locked to another
+    /// language. A switch so the measurement can print both columns
+    /// (<c>Lone_letters_follow_a_conversion_across_a_lock</c>); rerun it before changing this.
+    /// </summary>
+    public static bool LoneLettersCrossALock { get; set; } = true;
+
+    /// <summary>
+    /// The lone letters straight before the word being converted to <paramref name="lang"/>, when
+    /// the phrase is locked to another language: "test z p nj,j." came out as "test z p тобою"
+    /// (17 December 2026, the Mac app). <see cref="BuildCorrection"/> and
+    /// <see cref="BuildHeldCorrection"/> both return nothing against a lock, and the lone-letter
+    /// step sat after that return, so an English word anywhere earlier in the phrase stopped it.
+    ///
+    /// The lock still stops everything it stopped before: held words and defaulted words are not
+    /// touched, because a conversion is weaker evidence than the lock about words the lock was
+    /// there for. A lone letter is different. It is no word where it was typed, it is a word of
+    /// <paramref name="lang"/>, and it touches the word being converted, so it belongs to that
+    /// word's layout mistake and not to the earlier part of the phrase. Same walk and same
+    /// conditions as without a lock.
+    ///
+    /// Null unless the phrase is locked to another language; the two builders above already take
+    /// lone letters otherwise. Only for a word that is being converted anyway: the held-run
+    /// settlement must not call this, or letters alone would move the layout.
+    /// </summary>
+    public Correction? BuildLoneLetterCorrection(string lang, string layoutId)
+    {
+        if (!LoneLettersCrossALock) return null;
+        if (LockedLang is not string locked || locked == lang) return null;
+        var plan = new string?[_words.Count];
+        var first = TakeLoneLetters(plan, -1, lang, layoutId, out var lone);
+        return Assemble(plan, first, lang, lone);
+    }
+
     /// <summary>An extra space arrived after the last word (no new word between) — keeps the segment
     /// character math exact for multi-space runs.</summary>
     public void NoteExtraSpace()

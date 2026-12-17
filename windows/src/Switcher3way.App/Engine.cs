@@ -438,7 +438,10 @@ internal sealed class Engine
                 var lang = LangOf(d.TargetLayoutId);
                 // A single-winner word locks the phrase. If earlier words were defaulted to a
                 // different language (and no conflicting lock), re-convert the whole segment as one.
-                var corr = _phrase.BuildCorrection(lang, d.TargetLayoutId);
+                // Against a lock to another language there is no correction, but the lone letters
+                // straight before this word still follow it ("test z p ghjuhfvscn").
+                var corr = _phrase.BuildCorrection(lang, d.TargetLayoutId)
+                           ?? _phrase.BuildLoneLetterCorrection(lang, d.TargetLayoutId);
                 if (corr is not null && corr.OldSegment.Length + d.Original.Length + 1 <= PhraseTracker.MaxCorrectionLength)
                     ApplyCorrection(word, d, corr, boundary, lang, gen);
                 else
@@ -490,7 +493,10 @@ internal sealed class Engine
                 // read as the same language: "бути з тобою" on the English layout used to come out as
                 // ",enb p тобою". It does not lock the phrase, so the word is still filed as defaulted.
                 var ambDecision = new Decision(w.LayoutId, amb.Original, w.Converted);
-                var held = _phrase.BuildHeldCorrection(w.Lang, w.LayoutId);
+                // Against a lock to another language no held word is taken, only the lone letters
+                // straight before this word ("test z p nj,j.").
+                var held = _phrase.BuildHeldCorrection(w.Lang, w.LayoutId)
+                           ?? _phrase.BuildLoneLetterCorrection(w.Lang, w.LayoutId);
                 if (held is not null && held.OldSegment.Length + amb.Original.Length + 1 <= PhraseTracker.MaxCorrectionLength)
                     ApplyCorrection(word, ambDecision, held, boundary, w.Lang, gen,
                                     new PhraseTracker.WordKind.Defaulted(w.Lang));
