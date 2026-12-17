@@ -52,7 +52,15 @@
 - [ ] 3.2 Windows: the trigger after such a conversion puts all the words back. Not tried.
 - [ ] 3.3 Windows: Notepad and a browser rich-text box. Not tried; the window above exposes no
   readable text, so every rewrite there was `Unverified`.
-- [ ] 3.4 Mac: build, `swift test`, and the sentence in the installed app. Part done, 17 December
-  2026, commit 48b6d98: `swift build` completes and `swift test` reads 212 tests, 1 skipped, 0
-  failures, with the five `LoneLetterTests` passing as written. Not done: the sentence in the
-  installed app; no Mac app was built from this branch.
+- [x] 3.4 Mac: build, `swift test`, and the sentence in the installed app. 17 December 2026,
+  commit 48b6d98: `swift build` completes and `swift test` reads 212 tests, 1 skipped, 0
+  failures, with the five `LoneLetterTests` passing as written. Then typed by the user into
+  test build `1.7.11-main-test-1` (`main` at `ef71090`), English layout, in TextEdit and in a
+  Gmail compose box: `123 z p nj,j.` gives `123 я з тобою` (log: `+ held words (2 word(s),
+  erase 10)`), `123 a nj,j.` and `123 x nj,j.` keep the letter, `123 a p nj,j.` gives
+  `123 a з тобою`, and one tap of the trigger undid the conversion. Not looked at: whether the
+  undo put the layout back, Russian as the target, and a day of ordinary typing.
+  **Found there:** `test z p nj,j.` gives `test z p тобою`. `test` settles the phrase as
+  English, `тобою` is converted on the preference, and `heldCorrection` returns before the
+  lone-letter step when the phrase is settled in another language. The C# `BuildHeldCorrection`
+  has the same line. Open, both ports.
