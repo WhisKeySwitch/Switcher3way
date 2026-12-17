@@ -470,7 +470,8 @@ permission state. `rslog(...)` is the logger; auto-convert decisions log as `aut
   per state with its brushes in XAML, switched by visibility: a brush fetched in code does not
   follow a theme change while the window is open.
 
-- **Windows 0.9.0, built 17 December 2026, not submitted.** The first Windows build of the Fluent
+- **Windows 0.9.0, built and submitted 17 December 2026; in Store certification** (on the
+  maintainer's word, not read back from the Store here). The first Windows build of the Fluent
   UI change above and of the two "unreleased, both ports" entries below (a word's length, held
   words following an ambiguous conversion; `Engine.cs` for the second is now compiled and was run:
   `,enb p nj,j.` gives `бути з тобою`, `[jxe` gives `хочу`, `he[[` is kept, by scripted keys into a
