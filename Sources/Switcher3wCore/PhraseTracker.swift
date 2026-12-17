@@ -148,6 +148,7 @@ public final class PhraseTracker {
             plan[index] = shown
             if first == nil { first = index }
         }
+        first = takeLoneLetters(&plan, first: first, lang: lang, layoutID: layoutID)
         return assemble(plan, first: first, lang: lang)
     }
 
@@ -190,7 +191,45 @@ public final class PhraseTracker {
             plan[index] = shown
             if first == nil { first = index }
         }
+        first = takeLoneLetters(&plan, first: first, lang: lang, layoutID: layoutID)
         return assemble(plan, first: first, lang: lang)
+    }
+
+    /// Whether a lone letter typed straight before a converting word follows it. A switch so the
+    /// measurement can print both columns (the Windows `Lone_letters_follow_the_word_after_them`);
+    /// rerun it before changing this.
+    nonisolated(unsafe) public static var carriesLoneLetters = true
+
+    /// `я з тобою` typed on the English layout came out as `z p тобою` (Windows, 17 December 2026).
+    /// A single letter is never judged alone and is filed as unrecognised, and an unrecognised word
+    /// joins a correction that already spans it but never starts one; here nothing before the
+    /// letters started one.
+    ///
+    /// So the span is extended backwards over lone letters, from where it starts, or from the word
+    /// being converted when there is no span. Each letter must be touching the span (the first word
+    /// that is anything else ends the walk), must become a one-letter word of `lang`, and must not
+    /// be a one-letter word where it was typed: `a` and `I` before an English word typed on a
+    /// Cyrillic layout stay. The letters convert nothing on their own. They follow a conversion
+    /// that is happening anyway, so they add no conversions, only letters to one. Without a word
+    /// check nothing is taken.
+    private func takeLoneLetters(_ plan: inout [String?], first: Int?, lang: String,
+                                 layoutID: String) -> Int? {
+        guard Self.carriesLoneLetters, let isWord else { return first }
+        var first = first
+        var index = (first ?? words.count) - 1
+        while index >= 0 {
+            let word = words[index]
+            guard case .unrecognised(let typedLang) = word.kind, typedLang != lang,
+                  SoftGates.letterCore(word.shownText).count == 1,
+                  !isWord(word.shownText, typedLang),
+                  let rerendered = render(word.keys, layoutID) else { break }
+            let shown = SoftGates.keepingRepair(rerendered, shown: word.shownText)
+            guard shown != word.shownText, isWord(shown, lang) else { break }
+            plan[index] = shown
+            first = index
+            index -= 1
+        }
+        return first
     }
 
     private func assemble(_ plan: [String?], first: Int?, lang: String) -> Correction? {

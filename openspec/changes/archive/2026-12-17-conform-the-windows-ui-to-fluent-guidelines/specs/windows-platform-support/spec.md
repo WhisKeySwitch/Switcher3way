@@ -48,7 +48,7 @@ Any UI state the app conveys SHALL be distinguishable without colour, so it read
 - **THEN** the Settings status pill SHALL reflect that state rather than remaining in its active (success) colour
 
 ### Requirement: Keep caret feedback legible in high contrast and still under reduced motion
-In a high-contrast theme the on-caret conversion chip SHALL take its colours from the system, and SHALL pick them up again when the theme changes while the app runs. Outside high contrast it SHALL keep its own palette. It SHALL honour the system "show animations" setting, showing and hiding without a fade when animations are off. Its existing click-through, non-activating behaviour and its suppression over password fields SHALL be preserved unchanged.
+In a high-contrast theme the on-caret conversion chip SHALL take its colours from the system, and SHALL read them again each time it is shown, so that a theme changed while the app runs is followed by the next chip; a chip already on screen MAY keep the colours it was drawn with. Outside high contrast it SHALL keep its own palette. It SHALL honour the system "show animations" setting, showing and hiding without a fade when animations are off. Its existing click-through, non-activating behaviour and its suppression over password fields SHALL be preserved unchanged.
 
 #### Scenario: High contrast is on
 - **WHEN** the system is in a high-contrast theme and the conversion chip is shown

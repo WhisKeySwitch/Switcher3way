@@ -29,13 +29,13 @@
 
   The rule fired 22 times in the uk recovery run and 11 in the ru one. It never fired on a writer typing their own language on their own layout with a fumble, which is why damage cannot move. The existing asserting gates pass unchanged (`Fumbling_your_own_language_changes_nothing`, `Typing_a_paragraph_in_the_wrong_layout_still_recovers`, the precision and recall suite): 357 Windows core tests, 0 failures.
 - [x] 3.3 `AppDelegate`: the `.ambiguous` path applies word and correction as one rewrite, single-step cycle, log line `auto: ambiguous → <lang> (…) + held words (N word(s), erase M)`. Done. The log line is the existing conversion line with `+ held words (N word(s), erase M)` in place of `+ phrase correction`.
-- [x] 3.4 `Engine.cs`: the same on `Outcome.Ambiguous`. Cannot be built on the Mac; compile-check what can be isolated and leave the build for the Windows machine. Written, **not compiled**: `Engine.cs` cannot be built on the Mac. `ApplyCorrection` gained an optional word kind so the ambiguous word is filed as defaulted, not locked. Build and run it on the Windows machine.
+- [x] 3.4 `Engine.cs`: the same on `Outcome.Ambiguous`. Cannot be built on the Mac; compile-check what can be isolated and leave the build for the Windows machine. Written, **not compiled**: `Engine.cs` cannot be built on the Mac. `ApplyCorrection` gained an optional word kind so the ambiguous word is filed as defaulted, not locked. Build and run it on the Windows machine. **Built on Windows, 17 December 2026** (0.9.0 packages; 0 errors).
 
 ## 4. Verify and record
 
 - [x] 4.1 `swift test` and the Windows core suite; counts and failures as printed. `swift test`: 205 tests, 1 skipped, 0 failures in two of three runs; the third had one failure, `BulgarianTests.testCanariesHoldAgainstTheRealSpellChecker` ("bg rejects its canary здравей"), which asks the real macOS spelling service and is the intermittent failure seen before without a name. Windows core: 357 passed, 0 failed.
 - [ ] 4.2 Installed Mac app, debug logging on, TextEdit and Telegram: `,enb p nj,j.` on the English layout reads `бути з тобою`; one trigger tap restores all three words and the English layout.
-- [ ] 4.3 Windows, packaged build, Notepad and a browser rich-text box: the same sentence.
+- [ ] 4.3 Windows, packaged build, Notepad and a browser rich-text box: the same sentence. Part done, 17 December 2026: Developer-signed sideload 0.9.0, scripted keys into a plain Tk text window, `,enb p nj,j. ` read `бути з тобою `. That window exposes no readable text, so the rewrite was `Unverified`. Notepad and a rich-text box: not tried.
 - [ ] 4.4 User guides (en/uk/ru) if the shared-word paragraph needs it; `CLAUDE.md` Current state with the measured numbers.
 - [x] 4.5 `openspec validate carry-held-words-with-an-ambiguous-conversion`. Valid, one length warning.
 

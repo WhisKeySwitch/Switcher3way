@@ -117,7 +117,8 @@ public class TypingSimulationTests
             _map = map ?? UkToKey;
             _cat = new MovingCatalog(startLayout, installed);
             _r = new NWayResolver(_cat, Real, new NoAlways());
-            _phrase = new PhraseTracker((keys, layoutId) => _r.Render(keys, layoutId));
+            // With the word check, as Engine builds it: the lone-letter rule asks it.
+            _phrase = new PhraseTracker((keys, layoutId) => _r.Render(keys, layoutId), _r.IsWord);
             _preferred = preferred;
         }
 
@@ -143,6 +144,8 @@ public class TypingSimulationTests
 
         /// <summary>Held words that came along with an ambiguous conversion.</summary>
         public int Carried;
+        /// <summary>Lone letters a correction was extended over.</summary>
+        public int LoneLetters;
 
         /// <summary>Re-render the earlier deferred words into the settled language, as the engine does.</summary>
         private void Retro(string lang, string layoutId, bool heldOnly = false)
@@ -150,7 +153,9 @@ public class TypingSimulationTests
             var corr = heldOnly ? _phrase.BuildHeldCorrection(lang, layoutId)
                                 : _phrase.BuildCorrection(lang, layoutId);
             if (corr is null) return;
-            if (heldOnly) Carried++;
+            LoneLetters += corr.LoneLetters;
+            // A span made only of lone letters is not the held-word rule firing.
+            if (heldOnly && corr.CorrectedWords.Count > corr.LoneLetters) Carried++;
             for (int i = 0; i < corr.CorrectedWords.Count; i++)
             {
                 if (Screen[corr.FirstIndex + i] != corr.CorrectedWords[i].ShownText) RetroFixed++;
@@ -553,6 +558,151 @@ public class TypingSimulationTests
         }
         finally { PhraseTracker.CarriesHeldWordsWithAmbiguous = was; }
         Assert.Equal(damagedWhenOff, damagedWhenOn);
+    }
+
+    // ------------------------------------------------------------------ lone letters
+
+    /// <summary>
+    /// 17 December 2026, the installed app: "я з тобою" typed on the English layout came out as
+    /// "z p тобою". A single letter is never judged alone, and nothing went back for the two.
+    /// </summary>
+    [Fact]
+    public void A_lone_letter_follows_the_word_after_it()
+    {
+        var installed = new[] { "en", "uk", "ru" };
+        string[] Typed(string layout, params string[] words)
+        {
+            var s = new Session(layout, installed);
+            foreach (var w in words) s.Type(w);
+            return s.Screen.ToArray();
+        }
+        Assert.Equal(new[] { "я", "з", "тобою" }, Typed("en", "я", "з", "тобою"));   // before an ambiguous word
+        Assert.Equal(new[] { "я", "хочу" }, Typed("en", "я", "хочу"));
+        Assert.Equal(new[] { "я", "програміст" }, Typed("en", "я", "програміст"));  // before a single winner
+        Assert.Equal(new[] { "a", "keyboard" }, Typed("uk", "a", "keyboard"));       // and the other way
+        // A letter that is a word where it was typed stays: Latin "a" would be "ф".
+        Assert.Equal(new[] { "a", "програміст" }, Typed("en", "a", "програміст"));
+        // A letter that becomes no word stays: "x" would be "ч".
+        Assert.Equal(new[] { "x", "програміст" }, Typed("en", "x", "програміст"));
+        // Only letters touching the conversion: a word between them ends the walk.
+        Assert.Equal(new[] { "z", "plan", "програміст" }, Typed("en", "z", "plan", "програміст"));
+    }
+
+    private static string[] WordsWithLetters(string corpus) =>
+        corpus.Split(new[] { ' ', '\n', '\r', '\t', ',', '.', '!', '?', ';', ':' },
+                     StringSplitOptions.RemoveEmptyEntries)
+              .Select(w => w.Trim().ToLowerInvariant())
+              .Where(w => w.Length >= 1)
+              .ToArray();
+
+    /// <summary>
+    /// Lone letters following the word after them, printed with the rule off and on. The other
+    /// measurements in this file drop one-letter words from the corpus; this one keeps them and
+    /// scores only the six-word phrases that hold one.
+    ///
+    ///   RECOVERY: such a phrase begun in the wrong layout. Phrases exact, words left wrong.
+    ///   DAMAGE:   such a phrase in the writer's own language on its own layout, with one word of
+    ///             three letters or more fumbled, every fumble at every position. The rule adds
+    ///             no conversions, so the count of changed phrases must not move, and the number
+    ///             of times it fired there is printed.
+    ///   EXPOSED:  the closed set the rule can touch, per layout pair: the keys whose letter is no
+    ///             word where it is typed and a one-letter word in the other language.
+    /// </summary>
+    [Fact]
+    public void Lone_letters_follow_the_word_after_them()
+    {
+        const int Window = 6;
+        var installed = new[] { "en", "uk", "ru" };
+        var texts = new[]
+        {
+            (Lang: "uk", Words: WordsWithLetters(PrecisionRecallCorpus.Uk), Map: UkToKey),
+            (Lang: "ru", Words: WordsWithLetters(PrecisionRecallCorpus.Ru), Map: RuToKey),
+            (Lang: "en", Words: WordsWithLetters(PrecisionRecallCorpus.En), Map: UkToKey),
+        };
+        var was = PhraseTracker.CarriesLoneLetters;
+        var damagedWhenOn = 0; var damagedWhenOff = 0; var firedInDamage = 0;
+        var exactWhenOn = 0; var exactWhenOff = 0;
+        try
+        {
+            foreach (var on in new[] { false, true })
+            {
+                PhraseTracker.CarriesLoneLetters = on;
+                var label = on ? "on " : "off";
+
+                foreach (var t in texts)
+                    foreach (var wrong in installed.Where(l => l != t.Lang))
+                    {
+                        int phrases = 0, exact = 0, wrongWords = 0, words = 0, fired = 0, lettersWrong = 0, letters = 0;
+                        for (int i = 0; i + Window <= t.Words.Length; i++)
+                        {
+                            var meant = t.Words.Skip(i).Take(Window).ToArray();
+                            if (!meant.Any(w => w.Length == 1)) continue;
+                            if (meant.Any(w => KeysFor(w, t.Map) is null)) continue;
+                            var s = new Session(wrong, installed, map: t.Map);
+                            foreach (var w in meant) s.Type(w);
+                            phrases++; words += Window; fired += s.LoneLetters;
+                            int bad = Enumerable.Range(0, Window).Count(j => s.Screen[j] != meant[j]);
+                            wrongWords += bad;
+                            letters += meant.Count(w => w.Length == 1);
+                            lettersWrong += Enumerable.Range(0, Window).Count(j => meant[j].Length == 1 && s.Screen[j] != meant[j]);
+                            if (bad == 0) exact++;
+                        }
+                        if (on) exactWhenOn += exact; else exactWhenOff += exact;
+                        _out.WriteLine($"LONE {label} RECOVERY {t.Lang} typed on {wrong}: {exact}/{phrases} phrases exact, "
+                                       + $"{wrongWords}/{words} words wrong, {lettersWrong}/{letters} lone letters wrong, letters taken {fired}");
+                    }
+
+                foreach (var t in texts)
+                {
+                    int phrases = 0, damaged = 0, switches = 0, fired = 0;
+                    var examples = new List<string>();
+                    for (int i = 0; i + Window <= t.Words.Length; i++)
+                    {
+                        var window = t.Words.Skip(i).Take(Window).ToArray();
+                        if (!window.Any(w => w.Length == 1)) continue;
+                        for (int at = 0; at < Window; at++)
+                        {
+                            if (window[at].Length < 3) continue;
+                            foreach (var fumble in FumblesOf(window[at]).Distinct())
+                            {
+                                var typed = (string[])window.Clone();
+                                typed[at] = fumble;
+                                if (typed.Any(w => KeysFor(w, t.Map) is null)) continue;
+                                var s = new Session(t.Lang, installed, map: t.Map);
+                                foreach (var w in typed) s.Type(w);
+                                phrases++; fired += s.LoneLetters;
+                                switches += s.LayoutSwitches;
+                                if (!s.Screen.SequenceEqual(typed))
+                                {
+                                    damaged++;
+                                    if (examples.Count < 12) examples.Add($"[{string.Join(" ", typed)}] => [{string.Join(" ", s.Screen)}]");
+                                }
+                            }
+                        }
+                    }
+                    if (on) { damagedWhenOn += damaged; firedInDamage += fired; } else damagedWhenOff += damaged;
+                    _out.WriteLine($"LONE {label} DAMAGE {t.Lang} on {t.Lang}, one fumble anywhere: {damaged}/{phrases} phrases changed, "
+                                   + $"{switches} layout switches, letters taken {fired}: {string.Join(" | ", examples)}");
+                }
+            }
+        }
+        finally { PhraseTracker.CarriesLoneLetters = was; }
+
+        var r = new NWayResolver(new MovingCatalog("en", installed), Real, new NoAlways());
+        string Row(string lang) => lang switch { "uk" => Uk, "ru" => Ru, _ => Keys };
+        foreach (var from in installed)
+            foreach (var to in installed.Where(l => l != from))
+            {
+                var set = Enumerable.Range(0, Keys.Length)
+                    .Where(k => char.IsLetter(Row(from)[k]) && char.IsLetter(Row(to)[k]) && Row(from)[k] != Row(to)[k]
+                                && !r.IsWord(Row(from)[k].ToString(), from) && r.IsWord(Row(to)[k].ToString(), to))
+                    .Select(k => $"{Row(from)[k]}→{Row(to)[k]}");
+                _out.WriteLine($"LONE EXPOSED typed on {from}, converting to {to}: {string.Join(" ", set)}");
+            }
+
+        Assert.Equal(damagedWhenOff, damagedWhenOn);
+        Assert.True(exactWhenOn > exactWhenOff, $"the rule recovered nothing: {exactWhenOff} -> {exactWhenOn}");
+        _out.WriteLine($"LONE letters taken in all damage runs with the rule on: {firedInDamage}");
     }
 
     // ------------------------------------------------------------------ kept typos, revisited
