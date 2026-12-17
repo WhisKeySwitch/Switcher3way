@@ -494,7 +494,9 @@ permission state. `rslog(...)` is the logger; auto-convert decisions log as `aut
   trigger undoing such a conversion, Notepad, a browser rich-text box, and anything by hand.
   The Swift port (`takeLoneLetters`, `LoneLetterTests.swift`) was written on Windows; on the Mac
   it built and passed as written on 17 December 2026 (212 tests, 1 skipped, 0 failures, the five
-  new ones among them). **It has not been run in the Mac app.** A scripted typing test should put a sentinel word first: the first key
+  new ones among them). Typed by the user into a Mac test build the same day, in TextEdit and a
+  Gmail compose box: `123 z p nj,j.` gives `123 я з тобою`, `a` and `x` stay, `a p` takes only
+  the `p`, and one tap of the trigger undoes it (task 3.4 has the lines). A scripted typing test should put a sentinel word first: the first key
   after taking focus can be lost, and a wrong erase count would otherwise look the same.
 
 - **Both ports, macOS 1.7.10 and Windows 0.9.0: a word's length is the letters it becomes** (December 2026,
@@ -924,6 +926,12 @@ permission state. `rslog(...)` is the logger; auto-convert decisions log as `aut
 - **Release hosting needs a decision by 31 December 2026.** `switcher3way-releases` is the live
   update source and must stay public and unarchived. The main repo's `latest` is pinned at the
   1.6.1 bridge for old installs; that pin expires at year end (`NOTES-3WAY.md`).
+- **Lone letters stay after an opening English word** (both ports, found on the Mac 17 December
+  2026). `test z p nj,j.` gives `test z p тобою`: the English word settles the phrase, `тобою` is
+  valid in Ukrainian and Russian and is converted on the preference, and `heldCorrection` /
+  `BuildHeldCorrection` return before the lone-letter step when the phrase is settled in another
+  language. A word belonging to one language only goes through `correction(toLang:)` and is not
+  stopped. Letting the letters follow across that boundary is a rule change and is unmeasured.
 - **Icon optical balance** — S/Э/Є are fine; could optically size-match if desired.
 - **Git:** work happens on feature branches merged into `main` via PRs on
   `WhisKeySwitch/Switcher3way` (origin; the old `yaremenko2205/switcher3w` URL redirects there).
