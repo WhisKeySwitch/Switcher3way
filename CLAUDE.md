@@ -540,7 +540,11 @@ permission state. `rslog(...)` is the logger; auto-convert decisions log as `aut
   nothing is locked. Measured by `TypingSimulationTests.Held_words_follow_an_ambiguous_conversion`,
   switch `CarriesHeldWordsWithAmbiguous`: six-word phrases of Ukrainian typed on English come out
   exact 340 of 341 instead of 318, Russian on English 345 of 387 instead of 340; the rule fired 0
-  times in 87,843 phrases of a writer fumbling their own language. **That damage run is wider than
+  times in 87,843 phrases of a writer fumbling their own language. **Those are the figures from
+  the day the rule was measured. On `main` the same run reads** 340 instead of 319, and 344
+  instead of 339 (rerun 18 December 2026). The Russian phrase lost is the length change's, entry
+  above: `было хорошо хотя совсем не так`. What moved the two "before" figures by one was not
+  traced. **That damage run is wider than
   the older gate** (one fumble anywhere, three letters and up) **and shows 30 phrases changed today,
   rule off or on**: `пшиу` → `gibe`, `ifne` → `шату`, and one that takes the rest of the sentence.
   Open. Windows `Engine.cs` was compiled and run on 17 December 2026 (0.9.0 entry above). On
