@@ -484,6 +484,29 @@ permission state. `rslog(...)` is the logger; auto-convert decisions log as `aut
   per state with its brushes in XAML, switched by visibility: a brush fetched in code does not
   follow a theme change while the window is open.
 
+- **Windows, unreleased: the hold is logged, and the read-back wait is not what holds the typist**
+  (19 December 2026, `openspec/changes/release-held-keys-before-the-read-back`, closed at its gate).
+  A one-star Store review of 0.8.1 says the app "hangs". The proposal supposed the cause was the
+  0.8.1 wait for a lagging reader (up to 1.2 s) running inside the key hold, and measured before
+  changing anything. `KeyboardMonitor.EndHold` now logs `hold: N ms, K key(s) queued` under debug
+  logging, N being the time until the first held key is sent on; that line is the only code kept.
+  Measured on test package 0.9.0.11 (own Identity/Name, beside the Store build), 20 conversions per
+  target, each followed 150 ms later by the next word: the hold's 90th percentile is 349 ms in
+  Notepad, 354 to 380 in plain and rich-text boxes in Edge and Chrome, 491 and 593 on a heavy page
+  (200 elements rebuilt per key), and 369 over 12 conversions typed by hand in Gmail. **The
+  verification went past its second reading 0 times in those 152**, so the wait cost nothing; the
+  hold is the erase, the retype and two readings. The wait ran only on pages three times heavier
+  (at a 600 ms pause 10 of 20 went past the second reading, 9 of them catching up 50 to 200 ms
+  later in a hold of about 650) and once per browser start, where a single read-back
+  call took 1.5 s. A late, believed, wrong reading: 0 of 199. **Two costs it did show, both open:**
+  every conversion holds the next keys for 300 to 400 ms, and on a heavy page the decision arrives
+  after the next word has begun, so the word is left as typed (9 of 10 at a 150 ms pause, 600
+  rebuilt per key, Edge). The review's "hangs" is not explained. **In a field with under about 80
+  characters before the caret the count is usable and the wait cannot engage**: a browser test of
+  the wait needs a field that already holds a paragraph. The 0.8.1 heavy page was not kept and was
+  rebuilt from its description; it may be lighter than the original, which logged catch-ups up to
+  1,122 ms. The development machine held a Store-signed 0.9.0.0 on this day.
+
 - **Windows 0.9.0, built and submitted 17 December 2026; in Store certification** (on the
   maintainer's word, not read back from the Store here). The first Windows build of the Fluent
   UI change above and of the two "unreleased, both ports" entries below (a word's length, held

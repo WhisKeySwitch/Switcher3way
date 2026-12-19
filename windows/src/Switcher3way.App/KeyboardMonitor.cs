@@ -72,6 +72,8 @@ internal sealed class KeyboardMonitor
     private readonly object _drainLock = new();
     private bool _holding;                     // guarded by _lock
     private Timer? _holdDeadline;
+    private long _holdBegan;                   // Stopwatch timestamp; guarded by _lock
+    private int _heldPresses;                  // key presses queued in this hold; guarded by _lock
     private long _keySeq, _boundarySeq;        // guarded by _lock
     /// <summary>Longest the keyboard is ever held. No rewrite takes this long; a stuck one must not
     /// take the keyboard with it.</summary>
@@ -100,6 +102,8 @@ internal sealed class KeyboardMonitor
             if (_keySeq != boundarySeq) return false;
             if (_holding) return true;
             _holding = true;
+            _holdBegan = System.Diagnostics.Stopwatch.GetTimestamp();
+            _heldPresses = 0;
             _holdDeadline = new Timer(_ =>
             {
                 Diagnostics.LogAlways($"hold: still holding the keyboard after {MaxHoldMs} ms — releasing it");
@@ -115,6 +119,11 @@ internal sealed class KeyboardMonitor
         lock (_drainLock)
         {
             int sent = 0;
+            // What the typist paid: from the moment their keys stopped reaching the screen to the
+            // moment the first of them is sent on. The replay that follows is counted apart, because
+            // it grows with how much they typed and is not time spent waiting for the rewrite.
+            long began, releasing = System.Diagnostics.Stopwatch.GetTimestamp();
+            int presses;
             while (true)
             {
                 HeldKey k;
@@ -128,6 +137,8 @@ internal sealed class KeyboardMonitor
                         _holding = false;
                         _holdDeadline?.Dispose();
                         _holdDeadline = null;
+                        began = _holdBegan;
+                        presses = _heldPresses;
                         break;
                     }
                     k = _held.Dequeue();
@@ -152,6 +163,9 @@ internal sealed class KeyboardMonitor
             }
             // A count, never the keys: this log must not be able to reconstruct what was typed.
             if (sent > 0) Diagnostics.Log($"  hold: sent on {sent} key event(s) typed during the rewrite");
+            long held = (long)System.Diagnostics.Stopwatch.GetElapsedTime(began, releasing).TotalMilliseconds;
+            long replay = (long)System.Diagnostics.Stopwatch.GetElapsedTime(releasing).TotalMilliseconds;
+            Diagnostics.Log($"  hold: {held} ms, {presses} key(s) queued" + (sent > 0 ? $", {replay} ms to send them on" : ""));
         }
     }
 
@@ -242,6 +256,7 @@ internal sealed class KeyboardMonitor
                     if (_holding && data.dwExtraInfo != Native.ReplayInputTag)
                     {
                         _held.Enqueue(new HeldKey(data.vkCode, data.scanCode, data.flags));
+                        if (down) _heldPresses++;
                         return (IntPtr)1;
                     }
                     if (down && KeyClassifier.Classify(data.vkCode) != KeyKind.Modifier) _keySeq++;
