@@ -1,3 +1,5 @@
+> **Closed at the gate, 19 December 2026. Not implemented beyond the hold line.** The hold was measured before anything else was changed (`tasks.md`, section 1): 199 automatic rewrites, 187 scripted and 12 typed by hand in Gmail. The hold is 300 to 400 ms at the 90th percentile in Notepad, in plain and rich-text boxes in Edge and Chrome, and in Gmail, and 490 to 590 ms on the rebuilt heavy test page. On none of those did the verification go past its second reading, so the wait this proposal removes cost nothing there. It ran only on test pages three or more times heavier, where it added 50 to 200 ms to a hold of about 650 ms, and once per browser start, where one read-back call took 1.5 s. The review's "hangs" is not explained by it. What follows is the proposal as written, before the measurement.
+
 ## Why
 
 A Microsoft Store review of 0.8.1 (December 2026, one star, in Russian) says the app "hangs". The tray hangs were fixed in 0.7.2, so this is something else, and the 0.8.1 code holds a likely cause.
