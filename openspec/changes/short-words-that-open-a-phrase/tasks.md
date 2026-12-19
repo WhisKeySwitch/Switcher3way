@@ -13,7 +13,7 @@
 
 - [x] 2.1 The same expression and unit cases in `NWayResolver.swift`. Done: `NWayResolver.lengthByWinner`, `testTheShortWordBandCountsSymbolsThatBecomeLetters`.
 - [x] 2.2 Run the lone words through the real NSSpellChecker on this Mac and record the row. Done for the words that matter, not the whole corpus: the 13 distinct words the Windows run found waiting, against this Mac's NSSpellChecker (`testWordsWithAPunctuationKeyTypedAloneOnEnglishActAtOnce`). Old rule 0 of 13 act at once, new rule 13 of 13. The Mac has no corpus-wide lone-word run.
-- [ ] 2.3 Installed app, TextEdit: `[jxe ` on the English layout becomes `хочу `; `,ekf ` becomes `була `.
+- [ ] 2.3 Installed app, TextEdit: `[jxe ` on the English layout becomes `хочу `; `,ekf ` becomes `була `. **Half seen (checked 19 December 2026). On a Mac test build, 2026-12-17 12:34:59, TextEdit: `nway: ambiguous (ru/uk) [en:'[jxe' …]`, `auto: ambiguous → uk (preference)`, `auto: convert 4 keys (+1 sp)`. `,ekf ` has not been typed since the change: the log's only `,ekf` lines are from October.**
 
 ## 3. Defect 2: record, do not fix
 

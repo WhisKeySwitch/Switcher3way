@@ -395,7 +395,7 @@ permission state. `rslog(...)` is the logger; auto-convert decisions log as `aut
   after an opening English word, Known issues).
 
 - **macOS 1.7.11, released 15 December 2026: the 27.3 permission split**
-  (`openspec/changes/follow-the-27-3-permission-split`). macOS 27.3 split the Accessibility list in
+  (`openspec/changes/archive/2026-12-19-follow-the-27-3-permission-split`). macOS 27.3 split the Accessibility list in
   two: "System & App Protection Override", where this app lands, and an "Accessibility" list for
   apps with an Accessibility designation only. Adding an app offers two buttons and **the default
   one, Choose Apps, does not work for this app.** Measured in the installed app, TextEdit chosen
@@ -485,7 +485,7 @@ permission state. `rslog(...)` is the logger; auto-convert decisions log as `aut
   follow a theme change while the window is open.
 
 - **Windows, unreleased: the hold is logged, and the read-back wait is not what holds the typist**
-  (19 December 2026, `openspec/changes/release-held-keys-before-the-read-back`, closed at its gate).
+  (19 December 2026, `openspec/changes/archive/2026-12-19-release-held-keys-before-the-read-back`, closed at its gate).
   A one-star Store review of 0.8.1 says the app "hangs". The proposal supposed the cause was the
   0.8.1 wait for a lagging reader (up to 1.2 s) running inside the key hold, and measured before
   changing anything. `KeyboardMonitor.EndHold` now logs `hold: N ms, K key(s) queued` under debug

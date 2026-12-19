@@ -703,3 +703,10 @@ The help window SHALL render its guide in the app's current light or dark theme,
 - **WHEN** the system is in dark mode and the user opens the help window
 - **THEN** the rendered guide SHALL be shown in a dark treatment rather than a bright white page
 
+
+### Requirement: Record how long the user's keys were held
+Under debug logging, each hold SHALL record its duration and the number of keys queued during it, so that the cost of a rewrite to the typist can be read from the log.
+
+#### Scenario: A hold with queued keys
+- **WHEN** an automatic rewrite ends and three keys were typed during it
+- **THEN** the log has one line giving the hold's length in milliseconds and the count of three
