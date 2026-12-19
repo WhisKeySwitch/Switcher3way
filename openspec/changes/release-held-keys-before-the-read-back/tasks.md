@@ -14,18 +14,19 @@ All of sections 1, 3 and 4 are done on the Windows machine. Section 2 can be don
     | target | rewrites | result | hold median | 90th pct | longest | went past reading 2 | `caught up after` |
     |---|---|---|---|---|---|---|---|
     | Notepad | 20 | 20 Ok | 303 ms | 349 | 384 | 0 | 0 |
-    | Edge, plain | 20 | 20 Ok | 318 | 374 | 389 | 0 | 0 |
-    | Edge, rich text | 20 | 20 Ok | 319 | 363 | 378 | 0 | 0 |
-    | Edge, heavy (200 per key) | 20 | 20 Ok | 487 | 593 | 725 | 0 | 0 |
-    | Chrome, plain | 20 | 20 Ok | 320 | 354 | 384 | 0 | 0 |
-    | Chrome, rich text | 20 | 20 Ok | 315 | 380 | 399 | 0 | 0 |
-    | Chrome, heavy (200 per key) | 20 | 20 Ok | 447 | 491 | 524 | 0 | 0 |
+    | Edge, plain | 20 | 20 Ok | 319.5 | 374 | 389 | 0 | 0 |
+    | Edge, rich text | 20 | 20 Ok | 320 | 363 | 378 | 0 | 0 |
+    | Edge, heavy (200 per key) | 20 | 20 Ok | 489 | 593 | 725 | 0 | 0 |
+    | Chrome, plain | 20 | 20 Ok | 320.5 | 354 | 384 | 0 | 0 |
+    | Chrome, rich text | 20 | 20 Ok | 316.5 | 380 | 399 | 0 | 0 |
+    | Chrome, heavy (200 per key) | 20 | 20 Ok | 447.5 | 491 | 524 | 0 | 0 |
 
-  - **Gmail compose, typed by the maintainer, Chrome, 19 December 2026** (HoldTest 0.9.0.11; figures from the debug log, 08:57 to 09:03). 12 automatic rewrites, 11 in the compose body (`class='Am aiL Al editable …'`, caret 78 to 82, so saturated), 12 `Ok`. Hold median 315 ms, 90th percentile 369, longest 432. 10 were settled by the first reading and 2 by the second; none went past reading 2 and none logged `caught up after`. Keys were queued in 3 of the 12 (1, 1 and 2 keys), so in most of them the typist had paused anyway. No word was left because the user had typed on. Fewer than the 20 the scripted targets had.
+  - **Gmail compose, typed by the maintainer, Chrome, 19 December 2026** (HoldTest 0.9.0.11; figures from the debug log, first rewrite 08:58, last 09:03). 12 automatic rewrites, 11 in the compose body (`class='Am aiL Al editable …'`, caret 78 to 82, so saturated), 12 `Ok`. Hold median 318.5 ms, 90th percentile 369, longest 432. 10 were settled by the first reading and 2 by the second; none went past reading 2 and none logged `caught up after`. Keys were queued in 3 of the 12 (1, 1 and 2 keys), so in most of them the typist had paused anyway. No word was left because the user had typed on. Fewer than the 20 the scripted targets had.
+  - Medians are the mean of the two middle values. The first version of this table gave the lower middle value; the merge verifier recomputed them from the log on 19 December 2026 and they are corrected here. The 90th percentiles are nearest-rank and were right.
   - All 140 field lines read `<word> друже`. **The wait this change removes did not run once.** The heavy page is slower because each read-back call takes longer there (the first reading arrived 250 to 600 ms after the erase), not because the app waited.
   - Two heavier pages were added to find where the wait starts: "mid" (6,000 static, 600 rebuilt per key) and "max" (10,000 and 1,500). 10 pairs each.
-    - **With the 150 ms pause, the first word was mostly not converted at all** on these pages: the decision arrived after the next word had begun (`the user typed on before the rewrite could start`). Edge mid: 9 of 10 first words left as typed; Chrome max: 0 rewrites in 10 pairs. That is a separate cost from the hold and this change does not touch it.
-    - With a 600 ms pause, mid page, 10 rewrites per browser: Edge 9 Ok and 1 Unverified, hold median 669 ms, 90th 694, longest 1,933; 3 went past reading 2 (`caught up after` 368, 375, 399 ms). Chrome 9 Ok and 1 Unverified, median 635, 90th 741, longest 1,906; 7 past reading 2, 6 caught up (288, 290, 295, 308, 338, 410 ms). The second reading on this page lands about 230 to 250 ms after the erase, so the wait added roughly 50 to 200 ms to a hold of about 600.
+    - **With the 150 ms pause, the first word was mostly not converted at all** on these pages: the decision arrived after the next word had begun (`the user typed on before the rewrite could start`). Edge mid: 9 of 10 first words left as typed; Chrome max: 0 rewrites in 10 pairs. Chrome mid at this pause did convert: 10 rewrites, 9 Ok and 1 Unverified, hold median 648 ms, 90th 872, longest 2,245; 4 went past reading 2 and 3 caught up (283, 438, 472 ms); 8 of its 10 field lines came out as wanted. That is a separate cost from the hold and this change does not touch it.
+    - With a 600 ms pause, mid page, 10 rewrites per browser: Edge 9 Ok and 1 Unverified, hold median 676.5 ms, 90th 694, longest 1,933; 3 went past reading 2 (`caught up after` 368, 375, 399 ms). Chrome 9 Ok and 1 Unverified, median 656, 90th 741, longest 1,906; 7 past reading 2, 6 caught up (288, 290, 295, 308, 338, 410 ms). The second reading on this page lands about 230 to 250 ms after the erase, so the wait added roughly 50 to 200 ms to a hold of about 600.
     - The two holds near 1.9 s were the first rewrite after each browser started: readings 1 and 2 showed the photograph unchanged, and the third single read-back call took 1.5 s to return (`unverified … before and after`). That one would move out of the hold under this change.
     - Max page, 600 ms pause, Edge: 0 rewrites in 10 (typed on before the rewrite could start). With the 150 ms pause it had 8 rewrites of the second word, 5 of them `caught up after` 1,752 to 1,992 ms with holds of 2.4 to 2.6 s: each read-back call there takes several hundred milliseconds, so the 1.2 s budget is overrun by the calls themselves.
 - [x] 1.3 In the same runs, count rewrites whose reading after the second one was believed and wrong (a `MISMATCH` line with a repair, at read 3 or later). These are the repairs this change gives up. Write the count and the lines here.

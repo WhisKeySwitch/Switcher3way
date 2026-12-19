@@ -496,7 +496,8 @@ permission state. `rslog(...)` is the logger; auto-convert decisions log as `aut
   (200 elements rebuilt per key), and 369 over 12 conversions typed by hand in Gmail. **The
   verification went past its second reading 0 times in those 152**, so the wait cost nothing; the
   hold is the erase, the retype and two readings. The wait ran only on pages three times heavier
-  (9 of 20, adding 50 to 200 ms to about 650) and once per browser start, where a single read-back
+  (at a 600 ms pause 10 of 20 went past the second reading, 9 of them catching up 50 to 200 ms
+  later in a hold of about 650) and once per browser start, where a single read-back
   call took 1.5 s. A late, believed, wrong reading: 0 of 199. **Two costs it did show, both open:**
   every conversion holds the next keys for 300 to 400 ms, and on a heavy page the decision arrives
   after the next word has begun, so the word is left as typed (9 of 10 at a 150 ms pause, 600
