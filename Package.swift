@@ -19,6 +19,12 @@ let executableSwiftSettings: [SwiftSetting] = appStoreFlavour ? [.define("SWITCH
 let package = Package(
     name: "Switcher3w",
     platforms: [.macOS(.v13)],
+    products: [
+        // The decision core as a library, so another package can depend on it and there stays one
+        // copy of the rules. Used by the input-method product (WhisKeySwitch/switcher3way-input-method).
+        .library(name: "Switcher3wCore", targets: ["Switcher3wCore"]),
+        .executable(name: "Switcher3w", targets: ["Switcher3w"]),
+    ],
     targets: [
         // The platform-independent decision logic: soft gates, N-way evaluation, phrase tracking.
         // Foundation only — no AppKit, no Carbon — so it is assertable without the app, its
