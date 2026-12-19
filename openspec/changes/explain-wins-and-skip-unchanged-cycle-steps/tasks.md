@@ -18,7 +18,7 @@
 
 - [x] 3.1 `swift test`, and state the count and failures as printed. 199 tests, 1 skipped, 0 failures (2026-12-10).
 - [ ] 3.2 In the installed app, with debug logging on: type `п1` on the Ukrainian layout in TextEdit and tap the trigger once; the text reads `g1` and the log shows English first. Tap again: layout Russian, text `п1`. Tap again: restored.
-- [ ] 3.3 In the installed app: convert one ordinary wrong-layout word automatically and find its `nway: win` line.
+- [x] 3.3 In the installed app: convert one ordinary wrong-layout word automatically and find its `nway: win` line. **Found in the installed app's log (46 `nway: win` lines by 19 December 2026).** For example, 2026-12-18 09:31:01 in VS Code: `nway: win → uk [en:'dsluer' ru:'выдгук' uk:'відгук' VALID]`, then `auto: convert 6 keys (+1 sp) → com.apple.keylayout.Ukrainian-PC`.
 - [x] 3.4 `docs/user-guide.md`, `.uk.md`, `.ru.md`: change the trigger section only if it states the cycle order. No change made. The guides do not state the order this change touches. Found while reading: the section "When two layouts spell a word the same way" says such a word gets one cycle step, not two; the code and the spec have offered two since 1.5.2. That is an older inaccuracy and is left for a decision.
 - [x] 3.5 `CLAUDE.md`: correct "the log never records which key was pressed" to say what the log does hold (rendered words, debug flag on, after the password guard), and add this change under Current state. Done.
 - [x] 3.6 `openspec validate explain-wins-and-skip-unchanged-cycle-steps`. Valid, one warning about the length of the logging requirement.

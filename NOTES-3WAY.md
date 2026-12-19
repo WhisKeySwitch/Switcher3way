@@ -190,7 +190,7 @@ show as ticked and do nothing); the user then grants both again. Until 1.7.11 th
 reset by itself on the first missing reading. It stopped because the first launch after macOS 27.3
 read both permissions as missing three minutes after boot, the app reset them, and a grant Apple
 says survives that update had to be approved again through 27.3's heavier dialog. See
-`openspec/changes/follow-the-27-3-permission-split`.
+`openspec/changes/archive/2026-12-19-follow-the-27-3-permission-split`.
 
 The updater needs no such rescue as long as `signing/developer-id.conf` is filled in **before** the
 last self-signed release is cut — see "Why the Team ID is stamped into the bundle" in
