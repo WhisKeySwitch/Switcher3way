@@ -735,9 +735,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, @preconcurrency UNUser
         updateStatusIcon()
     }
 
+    /// How long a word's decision took, for `convert-a-word-sent-with-enter` task 1.1: an Enter held
+    /// until the decision would wait this long. `total` runs from the key that ended the word to the
+    /// end of the dictionary evaluation; `queued` is the main-thread wait before the auto path began.
+    /// Times only, no text.
+    private func logDecisionTiming(boundaryAt: UInt64, startedAt: UInt64, passwordNs: UInt64, dictionaryNs: UInt64) {
+        let now = DispatchTime.now().uptimeNanoseconds
+        func ms(_ ns: UInt64) -> String { String(format: "%.1f", Double(ns) / 1_000_000) }
+        let queued = boundaryAt > 0 && boundaryAt <= startedAt ? startedAt - boundaryAt : 0
+        let total = boundaryAt > 0 && boundaryAt <= now ? now - boundaryAt : now &- startedAt
+        rslog("auto: decided in \(ms(total)) ms (queued \(ms(queued)), password \(ms(passwordNs)), dictionary \(ms(dictionaryNs)))")
+    }
+
     /// Auto-conversion at the word boundary: detect the wrong layout → convert + switch.
     /// Precision-first: on any uncertainty we do nothing. We don't touch the manual trigger.
     private func handleAutoConvert() {
+        let startedAt = DispatchTime.now().uptimeNanoseconds
         rslog("auto: fired")
         guard SettingsManager.shared.effectivelyEnabled else { rslog("auto: bail master-off"); return }
 #if SWITCHER_APPSTORE
@@ -753,7 +766,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, @preconcurrency UNUser
         // The guard verdict is logged on EVERY word, not only when it fires: "no suppression" and
         // "guard broken" are otherwise the same log, which is how the equivalent Windows guard went
         // four releases without firing once.
+        let passwordFrom = DispatchTime.now().uptimeNanoseconds
         let secure = SecureFieldDetector.verdict()
+        let passwordNs = DispatchTime.now().uptimeNanoseconds &- passwordFrom
         rslog("  secure: \(secure.describe)")
         guard !secure.isPassword else {
             resetPhrase()
@@ -809,8 +824,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, @preconcurrency UNUser
         // ordinary rewrite below, with every protection that has, and moves no layout.
         var capitalOnly = false
         // The phrase's language goes in, because words too short to decide alone are decided by it.
-        switch NWay.resolver.evaluate(keys: keys, capsLock: capsLock,
-                                      phraseLang: phraseTracker.lockedLang ?? settledLang) {
+        let dictionaryFrom = DispatchTime.now().uptimeNanoseconds
+        let outcome = NWay.resolver.evaluate(keys: keys, capsLock: capsLock,
+                                             phraseLang: phraseTracker.lockedLang ?? settledLang)
+        logDecisionTiming(boundaryAt: keyboardMonitor.wordBoundaryAt, startedAt: startedAt,
+                          passwordNs: passwordNs,
+                          dictionaryNs: DispatchTime.now().uptimeNanoseconds &- dictionaryFrom)
+        switch outcome {
         case .keep(let reason):
             forgetHeldRun()
             // Say why. Leaving a word alone is this app's most common decision and its least visible

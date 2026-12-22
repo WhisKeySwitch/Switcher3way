@@ -112,6 +112,9 @@ final class KeyboardMonitor: @unchecked Sendable {
 
     private var onAltTap: (() -> Void)?
     private var onAltReconvert: (() -> Void)?
+    /// When the last word boundary fired (`DispatchTime` nanoseconds), so the auto path can log
+    /// how long a decision took from the key that ended the word, queueing included.
+    private(set) var wordBoundaryAt: UInt64 = 0
     /// Auto-conversion: called (async) at the word boundary when autoConvert is on.
     var onWordBoundary: (() -> Void)?
     /// Holds the user's keys during a rewrite. Created and torn down with the main tap, at the
@@ -277,6 +280,7 @@ final class KeyboardMonitor: @unchecked Sendable {
     /// (async, so we don't block delivery of the current event).
     private func fireWordBoundary() {
         guard SettingsManager.shared.autoConvert else { return }
+        wordBoundaryAt = DispatchTime.now().uptimeNanoseconds
         let cb = onWordBoundary
         DispatchQueue.main.async { cb?() }
     }
