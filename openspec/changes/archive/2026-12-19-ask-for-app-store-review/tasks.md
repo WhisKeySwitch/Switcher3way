@@ -1,3 +1,5 @@
+> **Abandoned, 19 December 2026.** The Mac App Store is closed to this app as designed. The App Store build was rejected twice under guideline 2.4.5 (Accessibility used for a non-accessibility purpose), and the App Review Board denied the appeal (APL632013, received by 10 December 2026). The retype cannot work without Accessibility. FB25336330 asks Apple for a sandbox-safe route. Archived without syncing its specs, so the main specs do not describe an App Store channel that does not exist. None of these tasks were started.
+
 # Tasks
 
 ## 1. The rule

@@ -5,7 +5,7 @@ PROJECT_DIR="$(cd "$(dirname "$0")" && pwd)"
 PRODUCT_NAME="Switcher3w"   # SwiftPM build product / module name (can't start with a digit)
 APP_NAME="Switcher3way"     # user-facing app + bundle name
 
-# Two flavours from one source (see openspec/changes/ship-an-app-store-variant):
+# Two flavours from one source (see openspec/changes/archive/2026-12-19-ship-an-app-store-variant):
 #
 #   bash build_app.sh              direct     unsandboxed, Developer ID, self-updating
 #   bash build_app.sh --appstore   App Store  sandboxed, updater compiled out

@@ -1,3 +1,5 @@
+> **Abandoned, 19 December 2026.** The Mac App Store is closed to this app as designed. The App Store build was rejected twice under guideline 2.4.5 (Accessibility used for a non-accessibility purpose), and the App Review Board denied the appeal (APL632013, received by 10 December 2026). The retype cannot work without Accessibility. FB25336330 asks Apple for a sandbox-safe route. Archived without syncing its specs, so the main specs do not describe an App Store channel that does not exist. The App Store flavour (`SWITCHER_APPSTORE`, `build_app.sh`, `Purchases.swift`, `PurchaseWindowController.swift`) is still in the source; removing it is a separate decision.
+
 ## 1. Build flavour
 
 - [x] 1.1 Add a `SWITCHER_APPSTORE` Swift compilation condition to `Package.swift`, and verify `swift build -c release` still succeeds with and without it
