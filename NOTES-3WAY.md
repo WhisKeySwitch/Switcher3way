@@ -122,7 +122,7 @@ pre-switch layout ID in the conversion state and restore it on undo.
 
 ## Two build flavours
 
-One source, two outputs (see `openspec/changes/ship-an-app-store-variant`):
+One source, two outputs (see `openspec/changes/archive/2026-12-19-ship-an-app-store-variant`):
 
 ```bash
 bash build_app.sh              # direct: unsandboxed, Developer ID, self-updating → ./Switcher3way.app
