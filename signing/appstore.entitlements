@@ -3,7 +3,7 @@
 <plist version="1.0">
 <dict>
 	<!-- Required for the Mac App Store. Measured consequences are recorded in
-	     openspec/changes/ship-an-app-store-variant: keystroke monitoring, CGEventPost,
+	     openspec/changes/archive/2026-12-19-ship-an-app-store-variant: keystroke monitoring, CGEventPost,
 	     layout switching, frontmost-app identity and pasteboard reads all survive;
 	     inspecting another application's Accessibility elements does not. -->
 	<!-- Must match the provisioning profile, which declares
