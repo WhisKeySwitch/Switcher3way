@@ -82,7 +82,8 @@ internal sealed class Tray : IDisposable
         {
             _review.NoteConverted(info);
             if (Diagnostics.NoChip) return;
-            _chip.Show(info.Original, info.Converted, _settings.TriggerLabel);
+            // No trigger label, no undo hint: after an Enter-held conversion there is nothing to undo.
+            _chip.Show(info.Original, info.Converted, info.Undoable ? _settings.TriggerLabel : null);
         });
 
         _tray = new Win32Tray(BuildMenu) { CustomMenu = ShowFlyout };
@@ -125,8 +126,12 @@ internal sealed class Tray : IDisposable
         // Rating is a Store concept: an unpackaged install has no listing to review and the platform
         // call cannot succeed for it, so the row is absent there rather than present and broken.
         if (PackageInfo.IsPackaged)
+        {
             rows.Insert(rows.FindIndex(r => r.Text == Loc.T("menu.quit")) - 1,
                         new Row(Loc.T("menu.rate"), () => _review.RateNow()));
+            // The Store installs updates on its own, so a Store build has nothing to check.
+            rows.RemoveAll(r => r.Text == Loc.T("menu.checkUpdates"));
+        }
         return rows.ToArray();
     }
 
@@ -161,7 +166,7 @@ internal sealed class Tray : IDisposable
         try
         {
             _flyout ??= new TrayFlyoutWindow(_settings, RefreshIcon, OpenSettings, Quit,
-                                             _updater.CheckManually, OpenHelp,
+                                             PackageInfo.IsPackaged ? null : _updater.CheckManually, OpenHelp,
                                              rate: PackageInfo.IsPackaged ? () => _review.RateNow() : null);
             _flyout.ShowNearTray();
             return true;

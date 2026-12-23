@@ -277,7 +277,7 @@ as you typed it — after which that word is left alone until you restart the ap
 
 ## Exceptions
 
-**Settings → Auto-fix → Exceptions** manages all three lists in one place. Use the segmented
+**Settings → Exceptions** manages all three lists in one place. Use the segmented
 filter to switch between them (counts shown live), the search field to find entries, and the
 **+ Add** button to add an app (file picker) or a word (text prompt). Select an entry and press
 **−** or the Delete key to remove it, or right-click it and choose **Remove**. Cmd-click and
@@ -295,7 +295,7 @@ The exception lists apply to **Auto-fix**; the manual trigger always obeys you.
 
 ## Settings reference
 
-Open with **⌘,** from the menu. Four tabs:
+Open with **⌘,** from the menu. Five tabs:
 
 ### General
 
@@ -311,7 +311,12 @@ Open with **⌘,** from the menu. Four tabs:
 The automatic-conversion master switch, the **Language for ambiguous words** popup
 (Ukrainian / Russian / Do not convert, plus Bulgarian when a Bulgarian layout is enabled — see
 *Auto-fix* above), the optional **Fix two capitals at the start of a word** switch (off by
-default), and the exception lists.
+default), and two switches for words that end without a space: **Fix a word sent with Enter**
+(on by default) and **Fix a word ended with Tab** (off by default).
+
+### Exceptions
+
+The three exception lists — apps, never convert, always convert (see *Exceptions* above).
 
 ### Advanced
 
@@ -347,6 +352,9 @@ the app, and relaunches — your permissions are kept. **Later** asks again on t
 automatic check off in **Settings → General → Check for updates automatically**; you can
 always check manually via **menu → Check for Updates…**. Update checks talk only to GitHub
 and send nothing about you or your typing.
+
+The Microsoft Store build on Windows has neither the switch nor the menu command: the Store
+installs its updates and the app checks nothing.
 
 ## Rating the app
 

@@ -63,6 +63,7 @@
         <SelectorBar x:Name="Tabs" Grid.Row="0" Margin="20,12,20,0" SelectionChanged="Tabs_SelectionChanged">
             <SelectorBarItem x:Name="TabGeneral" Text="{app:Loc Key=settings.tab.general}" IsSelected="True" />
             <SelectorBarItem x:Name="TabAutoFix" Text="{app:Loc Key=settings.tab.autofix}" />
+            <SelectorBarItem x:Name="TabExceptions" Text="{app:Loc Key=settings.group.exceptions}" />
             <SelectorBarItem x:Name="TabAdvanced" Text="{app:Loc Key=settings.tab.advanced}" />
             <SelectorBarItem x:Name="TabAbout" Text="{app:Loc Key=settings.tab.about}" />
         </SelectorBar>
@@ -203,6 +204,30 @@
                         </Border>
                         <Border Style="{StaticResource Card}">
                             <Grid ColumnDefinitions="*,Auto" VerticalAlignment="Center">
+                                <StackPanel Spacing="2">
+                                    <TextBlock x:Name="T_OnEnter" TextWrapping="Wrap" Text="{app:Loc Key=settings.autofix.onEnter}" />
+                                    <TextBlock x:Name="D_OnEnter"
+                                               FontSize="12" TextWrapping="Wrap"
+                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                </StackPanel>
+                                <ToggleSwitch x:Name="OnEnterToggle" Grid.Column="1" AutomationProperties.LabeledBy="{Binding ElementName=T_OnEnter}"
+                                              Toggled="OnEnterToggle_Toggled" />
+                            </Grid>
+                        </Border>
+                        <Border Style="{StaticResource Card}">
+                            <Grid ColumnDefinitions="*,Auto" VerticalAlignment="Center">
+                                <StackPanel Spacing="2">
+                                    <TextBlock x:Name="T_OnTab" TextWrapping="Wrap" Text="{app:Loc Key=settings.autofix.onTab}" />
+                                    <TextBlock x:Name="D_OnTab"
+                                               FontSize="12" TextWrapping="Wrap"
+                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                </StackPanel>
+                                <ToggleSwitch x:Name="OnTabToggle" Grid.Column="1" AutomationProperties.LabeledBy="{Binding ElementName=T_OnTab}"
+                                              Toggled="OnTabToggle_Toggled" />
+                            </Grid>
+                        </Border>
+                        <Border Style="{StaticResource Card}">
+                            <Grid ColumnDefinitions="*,Auto" VerticalAlignment="Center">
                                 <StackPanel Spacing="2" MaxWidth="330">
                                     <TextBlock x:Name="T_Amb" TextWrapping="Wrap" Text="{app:Loc Key=settings.autofix.ambiguousLang}" />
                                     <TextBlock FontSize="12" TextWrapping="Wrap"
@@ -215,14 +240,15 @@
                             </Grid>
                         </Border>
                     </StackPanel>
+                </StackPanel>
 
+                <!-- Exceptions: its own tab, so the list is not below the fold of Auto-fix. The tab
+                     is the heading; the line under it wraps, which a line beside a heading did not. -->
+                <StackPanel x:Name="ExceptionsPanel" Visibility="Collapsed" Spacing="14">
                     <StackPanel Spacing="8">
-                        <StackPanel Orientation="Horizontal" Spacing="10">
-                            <TextBlock x:Name="T_Exceptions" Text="{app:Loc Key=settings.group.exceptions}" FontWeight="SemiBold" />
-                            <TextBlock x:Name="D_Exceptions"
-                                       FontSize="12" VerticalAlignment="Center"
-                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                        </StackPanel>
+                        <TextBlock x:Name="D_Exceptions"
+                                   FontSize="12" TextWrapping="Wrap"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
 
                         <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
                                 BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1"
@@ -231,15 +257,16 @@
                                  the Apps list — the picker only offers apps that are running right now. -->
                             <Grid RowDefinitions="Auto,*,Auto" AllowDrop="True"
                                   DragOver="ExcList_DragOver" Drop="ExcList_Drop" Background="Transparent">
-                                <!-- Toolbar: segments + search -->
-                                <Grid Grid.Row="0" Padding="12,10" ColumnDefinitions="*,Auto"
+                                <!-- Toolbar: segments, then search on its own line. Side by side the
+                                     search box covered the third segment in every language. -->
+                                <Grid Grid.Row="0" Padding="12,10" RowDefinitions="Auto,Auto" RowSpacing="8"
                                       BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="0,0,0,1">
                                     <SelectorBar x:Name="ExcSeg" SelectionChanged="ExcSeg_SelectionChanged">
                                         <SelectorBarItem x:Name="SegApps" Text="Apps" IsSelected="True" />
                                         <SelectorBarItem x:Name="SegNever" Text="Never convert" />
                                         <SelectorBarItem x:Name="SegAlways" Text="Always convert" />
                                     </SelectorBar>
-                                    <TextBox x:Name="ExcSearch" Grid.Column="1" Width="150" PlaceholderText="{app:Loc Key=settings.exceptions.search}"
+                                    <TextBox x:Name="ExcSearch" Grid.Row="1" HorizontalAlignment="Stretch" PlaceholderText="{app:Loc Key=settings.exceptions.search}"
                                              TextChanged="ExcSearch_TextChanged" />
                                 </Grid>
 
@@ -284,7 +311,9 @@
                 </StackPanel>
                 <!-- Advanced -->
                 <StackPanel x:Name="AdvancedPanel" Visibility="Collapsed" Spacing="3">
-                    <Border Style="{StaticResource Card}">
+                    <!-- Direct-download builds only. Collapsed in a Store build, where the Store
+                         installs updates and this switch would do nothing. -->
+                    <Border x:Name="UpdatesCard" Style="{StaticResource Card}">
                         <Grid ColumnDefinitions="*,Auto" VerticalAlignment="Center">
                             <StackPanel Spacing="2">
                                 <TextBlock x:Name="T_Updates" TextWrapping="Wrap" Text="{app:Loc Key=settings.checkUpdates}" />

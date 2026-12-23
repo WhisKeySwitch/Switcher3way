@@ -48,15 +48,24 @@ final class SettingsWindowController {
         let tabVC = NSTabViewController()
         tabController = tabVC
         tabVC.tabStyle = .toolbar
-        // Tab order per W1: General / Auto-fix / Advanced / About.
-        tabVC.addTabViewItem(makeTab(title: L10n.settingsTabGeneral, symbol: "gearshape",
-                                     view: buildGeneralTab()))
-        tabVC.addTabViewItem(makeTab(title: L10n.settingsTabAutofix, symbol: "wand.and.stars",
-                                     view: buildAutofixTab()))
+        // Tab order: General / Auto-fix / Exceptions / Advanced / About. Exceptions has its own tab
+        // since the Enter and Tab switches filled Auto-fix (December 2026).
+        // The other tabs are built first: the Exceptions tab is as tall as the tallest of them, so
+        // its list has the window's height to fill instead of leaving it empty below.
+        let general = buildGeneralTab()
+        let autofix = buildAutofixTab()
+        let advanced = buildAdvancedTab()
+        let about = buildAboutTab()
+        let tallest = [general, autofix, advanced, about]
+            .map { v -> CGFloat in v.layoutSubtreeIfNeeded(); return v.fittingSize.height }
+            .max() ?? 0
+        tabVC.addTabViewItem(makeTab(title: L10n.settingsTabGeneral, symbol: "gearshape", view: general))
+        tabVC.addTabViewItem(makeTab(title: L10n.settingsTabAutofix, symbol: "wand.and.stars", view: autofix))
+        tabVC.addTabViewItem(makeTab(title: L10n.settingsGroupExceptions, symbol: "list.bullet.rectangle",
+                                     view: buildExceptionsTab(height: tallest)))
         tabVC.addTabViewItem(makeTab(title: L10n.settingsTabAdvanced, symbol: "slider.horizontal.3",
-                                     view: buildAdvancedTab()))
-        tabVC.addTabViewItem(makeTab(title: L10n.settingsTabAbout, symbol: "info.circle",
-                                     view: buildAboutTab()))
+                                     view: advanced))
+        tabVC.addTabViewItem(makeTab(title: L10n.settingsTabAbout, symbol: "info.circle", view: about))
 
         // Closes on Esc and Cmd+W. The title is the selected tab's name, as in System Settings:
         // the tab view controller takes it from the selected controller's title.
@@ -89,14 +98,18 @@ final class SettingsWindowController {
     }
 
     /// Tab skeleton: a vertical stack of sections with padding, fixed width.
+    /// `fillsHeight`: the content reaches the bottom of the tab, so a section that can grow (the
+    /// exceptions list) takes the height the window has; otherwise it is pinned to the top.
     private func makeTabRoot(_ sections: [NSView],
-                             alignment: NSLayoutConstraint.Attribute = .leading) -> NSView {
+                             alignment: NSLayoutConstraint.Attribute = .leading,
+                             fillsHeight: Bool = false) -> NSView {
         let root = NSView()
         root.translatesAutoresizingMaskIntoConstraints = false
         let stack = NSStackView(views: sections)
         stack.orientation = .vertical
         stack.alignment = alignment
         stack.spacing = 12
+        if fillsHeight { stack.distribution = .fill }
         stack.translatesAutoresizingMaskIntoConstraints = false
         root.addSubview(stack)
         NSLayoutConstraint.activate([
@@ -106,7 +119,9 @@ final class SettingsWindowController {
             // natural tab height (the minimum where root.bottom >= stack.bottom+18),
             // but when the window is stretched to the tallest tab, the extra height goes DOWN
             // as empty space rather than stretching the boxes and centering lone rows.
-            stack.bottomAnchor.constraint(lessThanOrEqualTo: root.bottomAnchor, constant: -18),
+            fillsHeight
+                ? stack.bottomAnchor.constraint(equalTo: root.bottomAnchor, constant: -18)
+                : stack.bottomAnchor.constraint(lessThanOrEqualTo: root.bottomAnchor, constant: -18),
             stack.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 16),
             stack.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -16),
         ])
@@ -215,6 +230,22 @@ final class SettingsWindowController {
         masterBox.addRow(FormUI.row(title: L10n.settingsFixTwoCapitals,
                                     subtitle: L10n.settingsFixTwoCapitalsHint,
                                     control: capitals))
+        // A word ended with Enter (on by default) or Tab (off by default) is held and corrected
+        // before the key goes through (openspec/changes/convert-a-word-sent-with-enter).
+        let onEnter = FormUI.makeSwitch(isOn: settings.convertOnEnter,
+                                        target: self, action: #selector(convertOnEnterChanged))
+        onEnter.isEnabled = settings.autoConvert
+        convertOnEnterSwitch = onEnter
+        masterBox.addRow(FormUI.row(title: L10n.settingsConvertOnEnter,
+                                    subtitle: L10n.settingsConvertOnEnterHint,
+                                    control: onEnter))
+        let onTab = FormUI.makeSwitch(isOn: settings.convertOnTab,
+                                      target: self, action: #selector(convertOnTabChanged))
+        onTab.isEnabled = settings.autoConvert
+        convertOnTabSwitch = onTab
+        masterBox.addRow(FormUI.row(title: L10n.settingsConvertOnTab,
+                                    subtitle: L10n.settingsConvertOnTabHint,
+                                    control: onTab))
 
         // Language for uk/ru-ambiguous words (phrase-aware-ambiguity): Ukrainian (default) /
         // Russian / do not convert. Read live — no restart needed.
@@ -227,16 +258,21 @@ final class SettingsWindowController {
                                        subtitle: L10n.settingsAmbiguousLangHint,
                                        control: ambiguousPopup))
 
-        // Experimental toggles (caret flag, remote desktop) moved to Advanced.
-        var sections: [NSView] = [masterBox, ambiguousBox]
+        // Experimental toggles (caret flag, remote desktop) moved to Advanced; the exceptions list
+        // has its own tab.
+        return makeTabRoot([masterBox, ambiguousBox])
+    }
 
-        // Unified exceptions list with a segmented filter
+    // MARK: - Exceptions tab
+
+    /// The unified exceptions list with its segmented filter, alone on its tab. The window title
+    /// names the tab, so there is no section header above it.
+    private func buildExceptionsTab(height: CGFloat) -> NSView {
         let pane = ExceptionsPane()
         exceptionsPane = pane
-        sections.append(FormUI.sectionHeader(L10n.settingsGroupExceptions))
-        sections.append(pane.makeView())
-
-        return makeTabRoot(sections)
+        let root = makeTabRoot([pane.makeView()], fillsHeight: true)
+        root.heightAnchor.constraint(greaterThanOrEqualToConstant: height).isActive = true
+        return root
     }
 
     // MARK: - About tab
@@ -446,10 +482,23 @@ final class SettingsWindowController {
         NWay.resolver.repairsLayoutOnlySlips = sender.state == .on
     }
 
+    private weak var convertOnEnterSwitch: NSSwitch?
+    private weak var convertOnTabSwitch: NSSwitch?
+
+    @objc private func convertOnEnterChanged(_ sender: NSSwitch) {
+        SettingsManager.shared.convertOnEnter = sender.state == .on
+    }
+
+    @objc private func convertOnTabChanged(_ sender: NSSwitch) {
+        SettingsManager.shared.convertOnTab = sender.state == .on
+    }
+
     @objc private func autoConvertChanged(_ sender: NSSwitch) {
         let enabled = sender.state == .on
         SettingsManager.shared.autoConvert = enabled
         fixTwoCapitalsSwitch?.isEnabled = enabled
+        convertOnEnterSwitch?.isEnabled = enabled
+        convertOnTabSwitch?.isEnabled = enabled
         onAutoConvertChanged?(enabled)
     }
 

@@ -25,7 +25,10 @@ internal sealed class CaretChip : IDisposable
     private readonly WndProc _proc;
     private readonly DispatcherQueueTimer _timer;
 
-    private string _original = "", _converted = "", _trigger = "Ctrl Ctrl";
+    private string _original = "", _converted = "";
+    /// <summary>The trigger shown as the undo hint, or null when this conversion cannot be undone
+    /// (it was sent on with its Enter): the chip then ends after the converted word.</summary>
+    private string? _trigger = "Ctrl Ctrl";
     private string? _message; // set → draw the message pill instead of the conversion one
     private int _elapsed;
     private Phase _phase = Phase.Hidden;
@@ -117,7 +120,7 @@ internal sealed class CaretChip : IDisposable
     }
 
     /// <summary>Show the chip for one conversion. Re-showing while visible restarts it.</summary>
-    public void Show(string original, string converted, string triggerLabel)
+    public void Show(string original, string converted, string? triggerLabel)
     {
         _original = original;
         _converted = converted;
@@ -231,10 +234,11 @@ internal sealed class CaretChip : IDisposable
               + S(12) + Gap                                                 // tick
               + Ceil(g.MeasureString(_original, mono).Width) + Gap          // struck-through original
               + S(12) + Gap                                                 // arrow
-              + Ceil(g.MeasureString(_converted, mono).Width) + Gap         // converted
-              + S(1) + Gap                                                  // divider
-              + Ceil(g.MeasureString(_trigger, key).Width) + S(12)          // keycap (+ padding)
-              + Ceil(g.MeasureString(" undo", hint).Width)
+              + Ceil(g.MeasureString(_converted, mono).Width)               // converted
+              + (_trigger is null ? 0
+                 : Gap + S(1) + Gap                                         // divider
+                 + Ceil(g.MeasureString(_trigger, key).Width) + S(12)       // keycap (+ padding)
+                 + Ceil(g.MeasureString(" undo", hint).Width))
               + PadX;
         int h = Ceil(g.MeasureString("Ay", mono).Height) + PadY * 2;
         return new Size(w, Math.Max(h, (int)(30 * _scale)));
@@ -441,6 +445,7 @@ internal sealed class CaretChip : IDisposable
         Draw("→", text, arrowB);
         x += Gap;
         Draw(_converted, mono, whiteB);
+        if (_trigger is null) return;   // nothing to undo: no divider, no keycap, no hint
         x += Gap;
 
         using (var div = new SolidBrush(p.Divider))

@@ -23,6 +23,14 @@ internal static class Diagnostics
     public static bool NoChip { get; set; }
 
     /// <summary>
+    /// `diagenterstall` — the decision for a word whose Enter is held stalls for three seconds
+    /// before it begins. It exists to show the limit on a held Enter working: the Enter must arrive
+    /// after 1.5 s with a line in the log, and the late decision must then leave the word alone.
+    /// Nothing in ordinary use takes that long, so the path cannot be reached without this.
+    /// </summary>
+    public static bool StallEnterDecision { get; set; }
+
+    /// <summary>
     /// The folder the log is really in. One value for writing, for the path shown in Settings and
     /// for "Open log folder".
     ///

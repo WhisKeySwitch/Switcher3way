@@ -33,7 +33,10 @@ internal enum ConversionSource
 }
 
 /// <summary>A successful conversion, for the on-screen feedback (caret chip / toast).</summary>
-internal sealed record ConversionInfo(string Original, string Converted, string Lang, ConversionSource Source);
+/// <param name="Undoable">False when the trigger can no longer put the text back: the word was sent
+/// on with its Enter. The chip then leaves the undo hint off.</param>
+internal sealed record ConversionInfo(string Original, string Converted, string Lang, ConversionSource Source,
+                                      bool Undoable = true);
 
 /// <summary>Empty override list (used by the self-test).</summary>
 internal sealed class EmptyAlwaysConvert : IAlwaysConvertList
@@ -108,7 +111,8 @@ internal sealed class Engine
     /// <summary>A conversion that reached the screen: what was typed, what replaced it, target language.</summary>
     public event Action<ConversionInfo>? Converted;
     private void RaiseConverted(string original, string converted, string layoutId, ConversionSource source) =>
-        Converted?.Invoke(new ConversionInfo(original.TrimEnd(), converted.TrimEnd(), LangOf(layoutId), source));
+        Converted?.Invoke(new ConversionInfo(original.TrimEnd(), converted.TrimEnd(), LangOf(layoutId), source,
+                                             Undoable: !_enterHeld));
 
     /// <summary>
     /// A conversion the user undid: the text and layout are back to what they typed. Carries the
@@ -208,7 +212,7 @@ internal sealed class Engine
                                     // re-render, held words included. It used to be asked only when a
                                     // word converted on its own.
                                     neverConvert: (shown, rerendered) => _settings.IsNeverConvert(shown, rerendered));
-        _monitor.WordCompleted += (word, boundary) =>
+        _monitor.WordCompleted += (word, boundary, enterHeld) =>
         {
             // Auto-fix gates on the master toggle, not-paused, AND the auto-fix setting.
             if (_settings.EffectivelyEnabled && _settings.AutoFix)
@@ -223,9 +227,18 @@ internal sealed class Engine
                     _boundaryAt = boundaryAt;
                     // The hold a rewrite starts lasts until the layout has been switched too, so the
                     // keys typed meanwhile arrive in the layout the word was converted to.
-                    try { AutoConvert(word, boundary); }
-                    finally { _monitor.EndHold(); }
+                    // It is also what sends a held Enter on, whatever happened to the word: kept,
+                    // converted, refused, or an exception on the way.
+                    try { AutoConvert(word, boundary, enterHeld); }
+                    finally { _enterHeld = false; _monitor.EndHold(seq); }
                 });
+            }
+            // The monitor held the Enter expecting a decision; if the setting changed in between,
+            // there is none to wait for.
+            else if (enterHeld)
+            {
+                long seq = _monitor.LastBoundarySeq;
+                _work.Add(() => _monitor.EndHold(seq));
             }
         };
         _monitor.TriggerPressed += OnTrigger;
@@ -318,10 +331,77 @@ internal sealed class Engine
                         + $"password {Ms(passwordTicks)}, dictionary {Ms(dictionaryTicks)})");
     }
 
-    private void AutoConvert(IReadOnlyList<TypedKey> word, char boundary)
+    /// <summary>
+    /// The word being decided ended with an Enter or a Tab that is still held back (KeyboardMonitor,
+    /// "Holding the Enter that ends a word"). The Enter is not in the text, so a rewrite replaces
+    /// the word alone, with no boundary after it; and once it is sent on the text may be gone (a
+    /// chat message), so nothing is left for the trigger to undo. Worker thread only.
+    /// </summary>
+    private bool _enterHeld;
+
+    /// <summary>What follows the word on screen: its boundary, or nothing while its Enter is held.</summary>
+    private string Tail(char boundary) => _enterHeld ? "" : boundary.ToString();
+
+    /// <summary>
+    /// Could this outcome end in a rewrite? Asked for an Enter-held word before the password check,
+    /// so an Enter that changes nothing waits for the dictionary alone. It only has to be right in
+    /// one direction: a "no" sends the Enter on, after which every rewrite is refused anyway; a
+    /// needless "yes" costs the Enter the password check and nothing else.
+    /// </summary>
+    private bool MightRewrite(Outcome outcome, IReadOnlyList<TypedKey> word, bool caps)
+    {
+        switch (outcome)
+        {
+            case Outcome.Convert or Outcome.Ambiguous or Outcome.Rescued:
+                return true;
+            case Outcome.Keep keep:
+                if (keep.WouldBe is Winner agreed && _phrase.AgreesWithAKeptTypo(agreed.Lang, keep.SameText)) return true;
+                return _settings.FixTwoCapitals
+                       && CapitalCorrection.Decide(_resolver.RenderCurrent(word) ?? "", keep.ValidInCurrent, caps)
+                              is { IsApplicable: true, Corrected: not null };
+            case Outcome.Defer defer:
+                if (defer.Winners.Count != 1) return false;
+                var only = defer.Winners[0];
+                var cur = LangOf(_catalog.CurrentLayoutId() ?? "");
+                var shown = _resolver.RenderCurrent(word) ?? defer.Original;
+                return (only.Lang == _heldLang ? _heldRun + 1 : 1) >= HeldRunSettles
+                       || NWayResolver.HeldWordSettlesAlone(shown, defer.Winners, cur, _dict.Vowels(cur));
+            default:
+                return false;
+        }
+    }
+
+    private void AutoConvert(IReadOnlyList<TypedKey> word, char boundary, bool enterHeld = false)
     {
         long startedAt = System.Diagnostics.Stopwatch.GetTimestamp();
+        _enterHeld = enterHeld;
+        if (enterHeld && Diagnostics.StallEnterDecision) Thread.Sleep(3000);   // `diagenterstall`, see Diagnostics
         if (_settings.IsDeniedApp(LayoutSwitcher.Foreground().Exe)) { ResetPhrase(); return; } // terminals / RDP / pw
+
+        bool caps = word.Any(k => k.Caps);
+        // The capital-correction setting, read live: with it on, a word that only needs its layout
+        // moved ("ЗНову") has its second capital lowered too.
+        _resolver.RepairsLayoutOnlySlips = _settings.FixTwoCapitals;
+
+        // An Enter-held word is decided first, in silence, and its Enter is sent on at once when the
+        // answer changes nothing on screen. The password check below is a call into the focused
+        // application and is nearly the whole cost of a decision here (about 8 ms, over 100 on a
+        // heavy page; the dictionary is about 1); every message sent with Enter would otherwise
+        // wait for it. The check and the log line still follow, in their usual order, and nothing is
+        // written about a password field. Only a word that may be rewritten keeps its Enter waiting.
+        Outcome? early = null;
+        long earlyTicks = 0;
+        if (_enterHeld)
+        {
+            long from = System.Diagnostics.Stopwatch.GetTimestamp();
+            early = _resolver.Evaluate(word, caps, _phrase.LockedLang ?? _settledLang);
+            earlyTicks = System.Diagnostics.Stopwatch.GetTimestamp() - from;
+            if (!MightRewrite(early, word, caps))
+            {
+                _enterHeld = false;                 // from here the word is one whose Enter has gone
+                _monitor.EndHold(_boundarySeq);
+            }
+        }
         // Log what the guard saw, not just when it fires: "no suppression" is indistinguishable from
         // "guard broken" otherwise, which is exactly how the browser case hid for four releases.
         long describeFrom = System.Diagnostics.Stopwatch.GetTimestamp();
@@ -332,19 +412,19 @@ internal sealed class Engine
         if (isPassword)                                                      // never touch a password field
         { Diagnostics.Log("  auto: suppressed — password field"); ResetPhrase(); return; }
 
-        bool caps = word.Any(k => k.Caps);
-        // The capital-correction setting, read live: with it on, a word that only needs its layout
-        // moved ("ЗНову") has its second capital lowered too.
-        _resolver.RepairsLayoutOnlySlips = _settings.FixTwoCapitals;
         // The phrase's language goes in, because words too short to decide alone are decided by it.
         long dictionaryFrom = System.Diagnostics.Stopwatch.GetTimestamp();
-        var outcome = _resolver.Evaluate(word, caps, _phrase.LockedLang ?? _settledLang);
+        var outcome = early ?? _resolver.Evaluate(word, caps, _phrase.LockedLang ?? _settledLang);
         LogDecisionTiming(startedAt, passwordFrom - describeFrom, passwordTo - passwordFrom,
-                          System.Diagnostics.Stopwatch.GetTimestamp() - dictionaryFrom);
+                          early is null ? System.Diagnostics.Stopwatch.GetTimestamp() - dictionaryFrom : earlyTicks);
         int gen = _phrase.Generation;
         bool hardBoundary = boundary != ' '; // Enter/Tab ends the phrase after this word
+        // A boundary that is already in the text and cannot be typed back rules a rewrite out. A
+        // held Enter is not in the text.
+        bool rewritable = !hardBoundary || _enterHeld;
 
-        // A word finished with Enter or Tab cannot be rewritten, and trying is worse than declining.
+        // A word finished with an Enter or a Tab that was not held back (the hold is off, or the key
+        // was typed during another rewrite) cannot be rewritten, and trying is worse than declining.
         // The rewrite erases the word *and its boundary*, then re-types both — and it types every
         // character as a Unicode code point, which is fine for a space and useless for these: a
         // Windows edit control ignores U+000A and U+000D alike, so the replacement always lands one
@@ -356,7 +436,7 @@ internal sealed class Engine
         // is no way to tell those apart before acting, so the app does not act. The user sees no
         // conversion either way; what they no longer see is a rewrite that runs, fails, undoes itself
         // and raises a notification, every single time they finish a line.
-        if (hardBoundary && outcome is Outcome.Convert or Outcome.Ambiguous or Outcome.Rescued)
+        if (!rewritable && outcome is Outcome.Convert or Outcome.Ambiguous or Outcome.Rescued)
         {
             Diagnostics.Log($"  auto: \"{_resolver.RenderCurrent(word) ?? ""}\" not converted — the word ends "
                             + (boundary == '	' ? "with Tab" : "with Enter")
@@ -398,7 +478,7 @@ internal sealed class Engine
                 // A second word kept as a typo that reads as the same other language as an earlier
                 // one. Each alone is a likely fumble; together they are the wrong layout. Convert
                 // this one, and the correction goes back for the first.
-                if (keep.WouldBe is Winner agreed && !hardBoundary && _phrase.AgreesWithAKeptTypo(agreed.Lang, keep.SameText)
+                if (keep.WouldBe is Winner agreed && rewritable && _phrase.AgreesWithAKeptTypo(agreed.Lang, keep.SameText)
                     && !_settings.IsNeverConvert(kept, agreed.Converted))
                 {
                     Diagnostics.Log($"  auto: a second word reads as {agreed.Lang} — not two typos, the wrong layout");
@@ -414,7 +494,7 @@ internal sealed class Engine
                 // Two capitals at the start of a word in the right layout ("ВІтаю"). Optional, off by
                 // default. Asked only here, where the resolver has just said what the word is.
                 if (_settings.FixTwoCapitals && CorrectCapitals(word, kept, keep.ValidInCurrent, caps,
-                                                                boundary, hardBoundary, keptKind, gen))
+                                                                boundary, !rewritable, keptKind, gen))
                     break;
                 _phrase.Record(word, kept, 1, keptKind, gen);
                 break;
@@ -432,7 +512,9 @@ internal sealed class Engine
                 Diagnostics.Log($"  auto: \"{shown}\" reads as " +
                                 string.Join("/", defer.Winners.Select(w => $"{w.Converted} [{w.Lang}]")) +
                                 " — too short to act on, waiting for the phrase");
-                _phrase.Record(word, shown, 1, new PhraseTracker.WordKind.Defaulted(cur), gen,
+                // No space follows a word whose Enter is held, and the segment a settled run
+                // rewrites is counted from these.
+                _phrase.Record(word, shown, _enterHeld ? 0 : 1, new PhraseTracker.WordKind.Defaulted(cur), gen,
                                defer.Winners.Select(w => w.Lang).ToArray());
 
                 // Count the run. Only an unambiguous reading counts: a word that could be two
@@ -445,14 +527,14 @@ internal sealed class Engine
                 // keyboard noise there, and that lets one-word messages settle without the second
                 // held word the run waits for. A known vowel-less abbreviation (шт, кг, пн) is not
                 // noise and waits for the phrase: HeldWordSettlesAlone answers no for it.
-                if (only is not null && !hardBoundary &&
+                if (only is not null && rewritable &&
                     NWayResolver.HeldWordSettlesAlone(shown, defer.Winners, cur, _dict.Vowels(cur)))
                 {
                     Diagnostics.Log($"  auto: \"{shown}\" has no vowel in {cur}, settling -> [{only.Lang}]");
                     SettleHeldRun(only.Lang, only.LayoutId, gen);
                     break;
                 }
-                if (_heldRun >= HeldRunSettles && only is not null && !hardBoundary)
+                if (_heldRun >= HeldRunSettles && only is not null && rewritable)
                     SettleHeldRun(only.Lang, only.LayoutId, gen);
                 break;
             }
@@ -554,7 +636,9 @@ internal sealed class Engine
             return;
         }
         // The boundary char is already on screen; erase word+boundary, re-type converted+boundary.
-        var res = ArmedRewrite(word.Count + 1, d.Converted + boundary, d.Original + boundary);
+        // Unless it is a held Enter: then the word stands alone and is replaced alone.
+        var tail = Tail(boundary);
+        var res = ArmedRewrite(word.Count + tail.Length, d.Converted + tail, d.Original + tail);
         // Unverified counts as applied: it means this target's text cannot be read back, not that the
         // rewrite failed. Anything else unproven would show "couldn't rewrite here" on every browser word.
         if (res is TextRewriter.Result.Ok or TextRewriter.Result.Unverified)
@@ -565,6 +649,7 @@ internal sealed class Engine
             _phrase.Record(word, d.Converted, 1, kind, gen);
             RaiseConverted(d.Original, d.Converted, d.TargetLayoutId, ConversionSource.Auto);
             SeedCancelCycle(d.Original, d.Converted, boundary, d.TargetLayoutId, prevLayout);
+            AfterAnEnterHeldRewrite();
         }
         else if (res == TextRewriter.Result.Aborted)
         {
@@ -622,7 +707,8 @@ internal sealed class Engine
             return false;
         }
 
-        var res = ArmedRewrite(word.Count + 1, repaired + boundary, kept + boundary);
+        var tail = Tail(boundary);
+        var res = ArmedRewrite(word.Count + tail.Length, repaired + tail, kept + tail);
         Diagnostics.Log($"  caps: \"{kept}\" -> \"{repaired}\" : {res}");
         if (res is TextRewriter.Result.Ok or TextRewriter.Result.Unverified)
         {
@@ -630,7 +716,8 @@ internal sealed class Engine
             _phrase.Record(word, repaired, 1, kind, gen);
             RaiseConverted(kept, repaired, layout, ConversionSource.Capitals);
             SeedCancelCycle(kept, repaired, boundary, layout, layout);   // the trigger puts it back as typed
-            _lastCapitalCorrection = kept;
+            _lastCapitalCorrection = _enterHeld ? null : kept;           // nothing to undo once it is sent
+            AfterAnEnterHeldRewrite();
             return true;
         }
         // The screen is no longer what the phrase tracker thinks it is: the same reasoning as a
@@ -690,6 +777,7 @@ internal sealed class Engine
             _heldRun = 0;
             RaiseConverted(corr.OldSegment.TrimEnd(), corr.NewSegment.TrimEnd(), layoutId, ConversionSource.Retro);
             SeedCancelCycle(corr.OldSegment.TrimEnd(), corr.NewSegment.TrimEnd(), ' ', layoutId, prevLayout);
+            AfterAnEnterHeldRewrite();
         }
         else
         {
@@ -703,8 +791,8 @@ internal sealed class Engine
     private void ApplyCorrection(IReadOnlyList<TypedKey> word, Decision d, PhraseTracker.Correction corr,
                                  char boundary, string lang, int gen, PhraseTracker.WordKind? kind = null)
     {
-        var oldSeg = corr.OldSegment + d.Original + boundary;
-        var newSeg = corr.NewSegment + d.Converted + boundary;
+        var oldSeg = corr.OldSegment + d.Original + Tail(boundary);
+        var newSeg = corr.NewSegment + d.Converted + Tail(boundary);
         var res = ArmedRewrite(oldSeg.Length, newSeg, oldSeg);
         if (res is TextRewriter.Result.Ok or TextRewriter.Result.Unverified)
         {
@@ -717,6 +805,7 @@ internal sealed class Engine
             // One trigger tap cancels the whole segment, not just the last word.
             SeedCancelCycle(corr.OldSegment + d.Original, corr.NewSegment + d.Converted, boundary,
                             d.TargetLayoutId, prevLayout);
+            AfterAnEnterHeldRewrite();
         }
         else if (res == TextRewriter.Result.Aborted)
         {
@@ -758,6 +847,19 @@ internal sealed class Engine
         finally { _monitor.DisarmRewrite(); }
     }
 
+    /// <summary>
+    /// After a rewrite whose Enter is still held: the Enter may submit the text, so the trigger must
+    /// find nothing to erase. Both word buffers go, and any cycle. Done while the hold is on, so no
+    /// key of the user's can be buffered between this and the Enter. The phrase ends with the Enter,
+    /// as it always has.
+    /// </summary>
+    private void AfterAnEnterHeldRewrite()
+    {
+        if (!_enterHeld) return;
+        _monitor.ForgetWords();
+        lock (_cycleLock) _cycle = null;
+    }
+
     /// <summary>Friendly language label (en/ru/uk) for a layout id, for logging.</summary>
     private string LangLabel(string layoutId) =>
         _catalog.InstalledLayouts().FirstOrDefault(l => l.Id == layoutId)?.Lang ?? layoutId;
@@ -778,6 +880,8 @@ internal sealed class Engine
     private void SeedCancelCycle(string original, string converted, char boundary,
                                  string targetLayoutId, string previousLayoutId)
     {
+        // The Enter is about to send this text on; there will be nothing left to put back.
+        if (_enterHeld) return;
         var plan = new ManualPlan(original, previousLayoutId,
                                   new[] { new ManualCandidate(targetLayoutId, converted) });
         lock (_cycleLock)

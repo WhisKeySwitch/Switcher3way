@@ -22,14 +22,14 @@ public sealed partial class TrayFlyoutWindow : Window
     private readonly Action _changed;      // settings mutated → refresh tray icon
     private readonly Action _openSettings;
     private readonly Action _quit;
-    private readonly Action _checkUpdates;
+    private readonly Action? _checkUpdates;
     private readonly Action _openHelp;
     /// <summary>Opens the Store rating dialog. Null in an unpackaged build, where the row stays hidden.</summary>
     private readonly Action? _rate;
     private bool _loading;
 
     public TrayFlyoutWindow(SettingsManager s, Action changed, Action openSettings, Action quit,
-                            Action checkUpdates, Action openHelp, Action? rate = null)
+                            Action? checkUpdates, Action openHelp, Action? rate = null)
     {
         _s = s;
         _changed = changed;
@@ -116,6 +116,8 @@ public sealed partial class TrayFlyoutWindow : Window
         T_Settings.Text = Loc.T("menu.settings");
         T_Help.Text = Loc.T("menu.help");
         T_Updates.Text = Loc.T("menu.checkUpdates");
+        // Absent in a Store build: the Store installs updates on its own and the app asks nobody.
+        UpdatesButton.Visibility = _checkUpdates is null ? Visibility.Collapsed : Visibility.Visible;
         T_Rate.Text = Loc.T("menu.rate");
         RateButton.Visibility = _rate is null ? Visibility.Collapsed : Visibility.Visible;
         T_Quit.Text = Loc.T("menu.quit");
@@ -152,7 +154,7 @@ public sealed partial class TrayFlyoutWindow : Window
     private void Help_Click(object s, RoutedEventArgs e) { AppWindow.Hide(); _openHelp(); }
 
     private void Rate_Click(object s, RoutedEventArgs e) { AppWindow.Hide(); _rate?.Invoke(); }
-    private void Updates_Click(object s, RoutedEventArgs e) { AppWindow.Hide(); _checkUpdates(); }
+    private void Updates_Click(object s, RoutedEventArgs e) { AppWindow.Hide(); _checkUpdates?.Invoke(); }
     private void Quit_Click(object s, RoutedEventArgs e) { AppWindow.Hide(); _quit(); }
 
     [StructLayout(LayoutKind.Sequential)] private struct POINT { public int x, y; }

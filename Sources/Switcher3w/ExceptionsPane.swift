@@ -111,14 +111,20 @@ final class ExceptionsPane: NSObject, NSTableViewDataSource, NSTableViewDelegate
         root.orientation = .vertical
         root.alignment = .leading
         root.spacing = 8
+        root.distribution = .fill   // extra height goes to the list, not between the rows
         root.translatesAutoresizingMaskIntoConstraints = false
         NSLayoutConstraint.activate([
             segments.widthAnchor.constraint(equalTo: root.widthAnchor),
             toolbarRow.widthAnchor.constraint(equalTo: root.widthAnchor),
             scroll.widthAnchor.constraint(equalTo: root.widthAnchor),
             footer.widthAnchor.constraint(equalTo: root.widthAnchor),
-            scroll.heightAnchor.constraint(equalToConstant: 190),
+            // At least 190 pt; on its own tab the list takes whatever height the window has.
+            scroll.heightAnchor.constraint(greaterThanOrEqualToConstant: 190),
         ])
+        scroll.setContentHuggingPriority(.defaultLow - 1, for: .vertical)
+        for v in [segments, toolbarRow, footer] {
+            v.setContentHuggingPriority(.defaultHigh, for: .vertical)
+        }
 
         reload()
         return root

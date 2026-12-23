@@ -59,4 +59,34 @@ public class ReadBackJudgeTests
         // Edge: the reader frozen at the photograph for the 300 ms the rewrite took.
         Assert.True(ReadBackJudge.SameTail(", zr yf ajnj/ ", ", zr yf ajnj/ "));
     }
+
+    // A word whose Enter is held back (convert-a-word-sent-with-enter) is rewritten alone: the
+    // Enter is not in the text, so neither the old text nor the new one ends in a boundary, and
+    // the reading the rewrite wants is the prefix and the new word with nothing after it.
+    [Theory]
+    [InlineData("ok, ")]                 // erased, nothing typed yet
+    [InlineData("ok, ghb")]              // the old word half erased
+    [InlineData("ok, при")]              // the new word half typed
+    [InlineData("ok, приві")]            // all but the last letter: no boundary stands in for the end
+    public void With_no_boundary_a_moment_of_the_rewrite_is_passing(string landed) =>
+        Assert.True(ReadBackJudge.IsPassing(landed, "ok, ", "ghbdsn", "привіт"));
+
+    [Theory]
+    [InlineData("ok, привіт")]           // the finished rewrite, which the comparison accepts
+    [InlineData("ok, ghbdsn")]           // untouched: "unchanged", asked separately
+    [InlineData("ok, ghbdsnпривіт")]     // the new word beside the old
+    [InlineData("ok, привіт\n")]         // the Enter got into the text before the reading: not ours to pass
+    public void With_no_boundary_a_wrong_result_is_not_passing(string landed) =>
+        Assert.False(ReadBackJudge.IsPassing(landed, "ok, ", "ghbdsn", "привіт"));
+
+    [Fact]
+    public void With_no_boundary_and_no_text_before_the_word()
+    {
+        // The whole message is the word: an empty chat box. The prefix is empty.
+        Assert.True(ReadBackJudge.IsPassing("ghb", "", "ghbdsn", "привіт"));
+        Assert.True(ReadBackJudge.IsPassing("при", "", "ghbdsn", "привіт"));
+        Assert.False(ReadBackJudge.IsPassing("привіт", "", "ghbdsn", "привіт"));
+        Assert.True(ReadBackJudge.SameTail("ghbdsn", "ghbdsn"));
+        Assert.False(ReadBackJudge.SameTail("ghbdsn", "привіт"));
+    }
 }
