@@ -29,6 +29,61 @@ public struct HeldKeys<Event> {
 
     public var pending: Int { queue.count }
 
+    // MARK: - An Enter that ends a word (openspec/changes/convert-a-word-sent-with-enter)
+    //
+    // The Enter is swallowed before it reaches the application, so the word can still be rewritten
+    // in place; it is delivered once, first, when the word has been decided. Until then nothing
+    // behind it is delivered either. A rewrite started for the word joins the same hold, and the
+    // Enter goes after that rewrite, as a held key always does.
+
+    /// An Enter is held and the word before it has not been decided. Delivery waits for it.
+    public private(set) var isEnterHeld = false
+    /// The decision has claimed the held Enter for a rewrite: from here the rewrite's own limit
+    /// applies, and the Enter's limit may not deliver it into the middle of that rewrite.
+    public private(set) var isEnterClaimed = false
+    private var enterGeneration = 0
+
+    /// An Enter arrived after a word. Starts a hold with the Enter at its head and returns a token
+    /// for `expireEnter`. nil when a hold is already running: an Enter typed during a rewrite is an
+    /// ordinary held key, queued with the others.
+    public mutating func holdEnter(_ event: Event) -> Int? {
+        guard !isHolding else { return nil }
+        isHolding = true
+        heldCount = 1
+        queue = [event]
+        isEnterHeld = true
+        isEnterClaimed = false
+        enterGeneration += 1
+        return enterGeneration
+    }
+
+    /// The decision wants to rewrite the word. True if the Enter is still held, and from now on its
+    /// limit cannot deliver it; false if it has already gone, and then the word must not be touched:
+    /// the line break is in the document after it.
+    public mutating func claimEnter() -> Bool {
+        guard isEnterHeld else { return false }
+        isEnterClaimed = true
+        return true
+    }
+
+    /// The word has been decided (or abandoned). The Enter may go, after a rewrite if one is running.
+    /// False if no Enter was held.
+    @discardableResult
+    public mutating func releaseEnter() -> Bool {
+        guard isEnterHeld else { return false }
+        isEnterHeld = false
+        isEnterClaimed = false
+        return true
+    }
+
+    /// The held Enter returned `token` has waited past its limit with no decision. Releases it,
+    /// unless the decision has claimed it for a rewrite or a later Enter is held.
+    public mutating func expireEnter(_ token: Int) -> Bool {
+        guard isEnterHeld, !isEnterClaimed, token == enterGeneration else { return false }
+        isEnterHeld = false
+        return true
+    }
+
     /// A rewrite is starting. Returns a token for `expire`. A rewrite that starts while an earlier
     /// hold is still draining joins it: the keys already queued stay in order ahead of new ones.
     public mutating func beginRewrite() -> Int {
@@ -67,8 +122,8 @@ public struct HeldKeys<Event> {
     public enum Next {
         /// Deliver this event, then ask again.
         case deliver(Event)
-        /// A rewrite is running. Stop delivering; the hold continues and `next` is asked again
-        /// when the rewrite ends.
+        /// A rewrite is running, or a held Enter awaits its word's decision. Stop delivering; the
+        /// hold continues and `next` is asked again when the rewrite ends or the Enter is released.
         case paused
         /// Nothing left. The hold has ended, in the same step that found the queue empty, so no
         /// key can arrive between "empty" and "no longer holding" and be delivered out of order.
@@ -76,7 +131,7 @@ public struct HeldKeys<Event> {
     }
 
     public mutating func next() -> Next {
-        if isRewriting { return .paused }
+        if isRewriting || isEnterHeld { return .paused }
         if queue.isEmpty {
             isHolding = false
             return .finished

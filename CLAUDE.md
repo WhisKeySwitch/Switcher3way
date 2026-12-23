@@ -507,7 +507,26 @@ permission state. `rslog(...)` is the logger; auto-convert decisions log as `aut
   rebuilt from its description; it may be lighter than the original, which logged catch-ups up to
   1,122 ms. The development machine held a Store-signed 0.9.0.0 on this day.
 
-- **Windows 0.10.0, built 23 December 2026, not submitted.** Three things over 0.9.0. **The Store
+- **Windows 0.10.0, built 23 December 2026, not submitted.** Four things over 0.9.0. **A word
+  ended with Enter or Tab is converted before the key goes through**
+  (`openspec/changes/convert-a-word-sent-with-enter`, still open). The key is swallowed in the
+  keyboard hook when a word is buffered and put at the head of the hold queue; the word is decided
+  and rewritten with no boundary; then the key is sent on once. For a held word the dictionary is
+  asked before the password check, and the key is released early when nothing can be rewritten
+  (1 to 8 ms). A 1.5 s limit delivers an undecided key and forbids the late rewrite, as do a click
+  and a change of window. There is no undo after it: no cycle is seeded and the chip has no
+  trigger hint. Two switches on the Auto-fix tab, `ConvertOnEnter` (on by default) and
+  `ConvertOnTab` (off by default, because form fields often hold logins and codes); the constants
+  `HoldsEnterAfterAWord` and `HoldsTabAfterAWord` in `KeyboardMonitor` are the build's rollback.
+  `diagenterstall` stalls the decision for 3 s to force the limit. Scripted: Enter in Notepad 27
+  of 27 and on a local page in Edge 16 of 16, Tab 13 of 13 and 12 of 12, every held key sent on
+  once, every rewrite `Ok`. By hand, on the maintainer's word: Telegram, Viber, Teams, a web
+  form, an editor's completion list. **Beside a suggestion popup the key picks the suggestion**
+  and sends nothing; a username typed on the Ukrainian layout was converted and sent as a mention
+  once, and the timing was left as it is. Open: after the limit the log says "the user typed on
+  before the rewrite could start", which is not what happened; Tab in a rich-text box, a form
+  that validates on leaving the field, a spreadsheet cell. The four new strings are unread by a
+  native speaker in 15 languages. **The Store
   build has no update check:** "Check for Updates…" is gone from the tray flyout and the fallback
   menu, and "Check for updates automatically" from Settings → Advanced, packaged builds only; the
   direct-download build keeps all three. The 0.8.1 window that pointed to the Store page is still
@@ -524,8 +543,7 @@ permission state. `rslog(...)` is the logger; auto-convert decisions log as `aut
   `test я з тобою`, `test a nj,j.` keeps the `a`, 3 of 3. **Not done:** the direct-download build
   run with any of this, the fallback menu, adding and removing an exception on the new tab, light
   mode, Narrator, and the what's-new text in uk/ru/bg read by anyone else. In Greek "Added by you"
-  and "Add app…" on that tab are in English; they were before. **The Enter and Tab holds are not in
-  this build**: they are in draft #182.
+  and "Add app…" on that tab are in English; they were before.
 
 - **Windows 0.9.0, built and submitted 17 December 2026; in Store certification** (on the
   maintainer's word, not read back from the Store here). The first Windows build of the Fluent

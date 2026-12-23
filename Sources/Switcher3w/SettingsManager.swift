@@ -31,6 +31,8 @@ final class SettingsManager: @unchecked Sendable {
         static let caretFlag = "com.switcher3w.caretFlag"
         static let conversionChip = "com.switcher3w.conversionChip"
         static let fixTwoCapitals = "com.switcher3w.fixTwoCapitals"
+        static let convertOnEnter = "com.switcher3w.convertOnEnter"
+        static let convertOnTab = "com.switcher3w.convertOnTab"
         static let deniedAppsAdded = "com.switcher3w.deniedAppsAdded"
         static let deniedAppsRemoved = "com.switcher3w.deniedAppsRemoved"
         static let deniedWords = "com.switcher3w.deniedWords"
@@ -239,6 +241,21 @@ final class SettingsManager: @unchecked Sendable {
     var fixTwoCapitals: Bool {
         get { defaults.bool(forKey: Keys.fixTwoCapitals) }
         set { defaults.set(newValue, forKey: Keys.fixTwoCapitals) }
+    }
+
+    /// Correct a word sent with Enter before the Enter goes through (openspec/changes/
+    /// convert-a-word-sent-with-enter, decision 9). On unless switched off; read by the keyboard
+    /// monitor on every key, so a change applies at once.
+    var convertOnEnter: Bool {
+        get { defaults.object(forKey: Keys.convertOnEnter) == nil ? true : defaults.bool(forKey: Keys.convertOnEnter) }
+        set { defaults.set(newValue, forKey: Keys.convertOnEnter) }
+    }
+
+    /// The same for a word ended with Tab. Off unless switched on: form fields often hold logins
+    /// and codes, and converting one moves the layout too (the change's form-field risk).
+    var convertOnTab: Bool {
+        get { defaults.bool(forKey: Keys.convertOnTab) }
+        set { defaults.set(newValue, forKey: Keys.convertOnTab) }
     }
 
     var caretFlag: Bool {

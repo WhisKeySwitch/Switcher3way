@@ -19,6 +19,18 @@ public sealed class SettingsManager
     /// existing settings.json has no such key and reads as off.
     /// </summary>
     public bool FixTwoCapitals { get; set; }
+    /// <summary>
+    /// Correct a word sent with Enter: the Enter is held back until the word has been decided
+    /// (openspec/changes/convert-a-word-sent-with-enter). On by default. Off, the Enter goes straight
+    /// through and a word it ends is left as typed, as before 0.10. Rides on <see cref="AutoFix"/>.
+    /// </summary>
+    public bool ConvertOnEnter { get; set; } = true;
+    /// <summary>
+    /// The same for a word ended with Tab. OFF by default: Tab ends form fields, whose values are
+    /// often logins and codes, not words, and they met no word boundary before. Not measured, so
+    /// the user asks for it. An existing settings.json has no such key and reads as off.
+    /// </summary>
+    public bool ConvertOnTab { get; set; }
     /// <summary>Language for wrong-layout words valid in more than one language: "uk" (default),
     /// "ru", or "off" (leave ambiguous words unchanged). Mirrors the macOS ambiguous-language setting.</summary>
     public string AmbiguousLang { get; set; } = "uk";

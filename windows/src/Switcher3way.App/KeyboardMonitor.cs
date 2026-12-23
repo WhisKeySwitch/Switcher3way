@@ -28,8 +28,11 @@ internal sealed class KeyboardMonitor
     private long _lastTapMs;
     private const long DoubleTapMs = 350;
 
-    /// <summary>A word finished at a boundary: the keys + the boundary char (' ', '\n', '\t').</summary>
-    public event Action<IReadOnlyList<TypedKey>, char>? WordCompleted;
+    /// <summary>A word finished at a boundary: the keys, the boundary char (' ', '\n', '\t'), and
+    /// whether that boundary is an Enter this monitor is holding back (see <see cref="HoldsEnterAfterAWord"/>).
+    /// When it is, the Enter is not in the text yet, and the handler must see that
+    /// <see cref="EndHold(long)"/> is called for this word on every path.</summary>
+    public event Action<IReadOnlyList<TypedKey>, char, bool>? WordCompleted;
     /// <summary>The manual trigger (whatever key the settings name) was pressed.</summary>
     public event Action? TriggerPressed;
     /// <summary>Any real keystroke (not the trigger) — used to reset an in-progress manual cycle.</summary>
@@ -67,7 +70,7 @@ internal sealed class KeyboardMonitor
     //
     // Everything is held, key-ups and modifiers included: letting a Shift-up through ahead of the
     // letter it was held for would change what that letter is.
-    private readonly record struct HeldKey(uint Vk, uint Scan, uint Flags);
+    private readonly record struct HeldKey(uint Vk, uint Scan, uint Flags, bool HeldEnter = false, bool Shift = false);
     private readonly Queue<HeldKey> _held = new();
     private readonly object _drainLock = new();
     private bool _holding;                     // guarded by _lock
@@ -75,6 +78,43 @@ internal sealed class KeyboardMonitor
     private long _holdBegan;                   // Stopwatch timestamp; guarded by _lock
     private int _heldPresses;                  // key presses queued in this hold; guarded by _lock
     private long _keySeq, _boundarySeq;        // guarded by _lock
+    private long _holdSeq;                     // the boundary the current hold belongs to; guarded by _lock
+    private int _holdId;                       // counts holds, so an old deadline cannot end a new one; guarded by _lock
+
+    // ---- Holding the Enter that ends a word ---------------------------------------------------
+    //
+    // A word sent with Enter used to be past saving: the Enter had reached the application, the
+    // rewrite cannot type a line break back, and pressing Enter again would send a chat message
+    // twice. So the Enter is not let through. With a word buffered it is swallowed here and put at
+    // the head of the same queue that holds keys during a rewrite; the word is reported, decided,
+    // and rewritten if it needs it, and the Enter is sent on once, by the same drain, ahead of
+    // anything typed behind it. Nothing types a line break and nothing is pressed twice.
+    //
+    // Shift+Enter stays Shift+Enter without any help: the Shift press went through before the hold
+    // and its release is queued behind the Enter, so the system still has Shift down when the
+    // Enter is sent. The recorded Shift state is a second guard for the case where it does not.
+    //
+    // A lost Enter is a message never sent and a doubled one is a message sent twice, so there is
+    // one way out (the drain) and it is bounded: an Enter nobody has started rewriting for is sent
+    // on after EnterCapMs whatever the decision is doing.
+    /// <summary>Off restores the old path exactly: the Enter goes straight through and a word it
+    /// ends is never converted.</summary>
+    internal const bool HoldsEnterAfterAWord = true;
+    /// <summary>
+    /// The same for a Tab that ends a word. Tab leaves the field (or accepts a completion, or
+    /// indents), so a word ended by it was as far past saving as one ended by Enter, and it is held
+    /// by the same queue, the same single way out and the same limit. Everything below that says
+    /// "Enter" in a name means either key. Off restores the old path for Tab alone.
+    /// </summary>
+    internal const bool HoldsTabAfterAWord = true;
+    /// <summary>Longest an Enter waits for a decision. A rewrite that has begun by then keeps
+    /// <see cref="MaxHoldMs"/> instead, and the Enter goes after it.</summary>
+    private const int EnterCapMs = 1500;
+    private bool _enterHold;                   // this hold began with a held Enter; guarded by _lock
+    private bool _enterClaimed;                // a rewrite has begun inside it; guarded by _lock
+    private long _expiredSeq = -1;             // boundary whose Enter was sent on undecided; guarded by _lock
+    private string _enterReason = "decided";   // why the Enter was released; guarded by _lock
+    private bool _heldIsTab;                   // the held key is a Tab, for the log; guarded by _lock
     /// <summary>Longest the keyboard is ever held. No rewrite takes this long; a stuck one must not
     /// take the keyboard with it.</summary>
     private const int MaxHoldMs = 4000;
@@ -99,26 +139,145 @@ internal sealed class KeyboardMonitor
     {
         lock (_lock)
         {
+            // This word's Enter has already been sent on (the limit, a click, a focus change). It
+            // is in the text or on its way there, and erasing the word's length would erase it.
+            if (boundarySeq == _expiredSeq) return false;
             if (_keySeq != boundarySeq) return false;
-            if (_holding) return true;
-            _holding = true;
-            _holdBegan = System.Diagnostics.Stopwatch.GetTimestamp();
-            _heldPresses = 0;
-            _holdDeadline = new Timer(_ =>
+            if (_holding)
             {
-                Diagnostics.LogAlways($"hold: still holding the keyboard after {MaxHoldMs} ms — releasing it");
-                EndHold();
-            }, null, MaxHoldMs, Timeout.Infinite);
+                // A rewrite beginning inside an Enter's hold takes it over: from here the rewrite's
+                // own limit applies, and the Enter goes after the rewrite.
+                if (_enterHold && !_enterClaimed) { _enterClaimed = true; StartDeadlineLocked(MaxHoldMs); }
+                return true;
+            }
+            BeginHoldLocked(boundarySeq);
+            StartDeadlineLocked(MaxHoldMs);
             return true;
         }
     }
 
-    /// <summary>Stop holding and send the queued keys on, in the order they were typed.</summary>
-    public void EndHold()
+    /// <summary>Start a hold. Caller holds <see cref="_lock"/>.</summary>
+    private void BeginHoldLocked(long boundarySeq)
+    {
+        _holding = true;
+        _holdSeq = boundarySeq;
+        _holdId++;
+        _holdBegan = System.Diagnostics.Stopwatch.GetTimestamp();
+        _heldPresses = 0;
+        _enterHold = false;
+        _enterClaimed = false;
+        _enterReason = "decided";
+    }
+
+    /// <summary>(Re)start the limit on the current hold. Caller holds <see cref="_lock"/>.</summary>
+    private void StartDeadlineLocked(int ms)
+    {
+        _holdDeadline?.Dispose();
+        int id = _holdId;
+        _holdDeadline = new Timer(_ =>
+        {
+            lock (_lock)
+            {
+                // A timer that was replaced or outlived its hold must not end somebody else's.
+                if (!_holding || _holdId != id) return;
+                if (ms == EnterCapMs)
+                {
+                    if (_enterClaimed) return;   // a rewrite began; its own limit is running
+                    _expiredSeq = _holdSeq;
+                    _enterReason = "no decision in time";
+                }
+            }
+            Diagnostics.LogAlways(ms == EnterCapMs
+                ? $"enter: no decision after {EnterCapMs} ms — sending the held Enter or Tab on, the word stays as typed"
+                : $"hold: still holding the keyboard after {MaxHoldMs} ms — releasing it");
+            Drain();
+        }, null, ms, Timeout.Infinite);
+    }
+
+    /// <summary>
+    /// Swallow an Enter that ends a buffered word and start its hold. False means the Enter is not
+    /// held and takes the ordinary path: nothing buffered, focus moved, auto-fix off, or the Enter
+    /// is itself a replay of a held key (it was typed during a rewrite and is not held twice).
+    /// </summary>
+    private bool TryHoldEnter(Native.KBDLLHOOKSTRUCT data, bool replayed)
+    {
+        bool tab = data.vkCode == 0x09;
+        if (replayed) return false;
+        // The constant is the build's switch and the setting is the user's (Settings, Auto-fix).
+        if (!(tab ? HoldsTabAfterAWord && _settings.ConvertOnTab
+                  : HoldsEnterAfterAWord && _settings.ConvertOnEnter && data.vkCode == 0x0D)) return false;
+        // Nobody would decide the word, so nobody would release the Enter.
+        if (!(_settings.EffectivelyEnabled && _settings.AutoFix)) return false;
+        // Ctrl+Enter, Alt+Enter, Alt+Tab and Ctrl+Tab never get here (a command chord clears the
+        // buffer); with AltGr both are down at once, and that is nobody's way of sending a message.
+        if ((Native.GetAsyncKeyState((int)Native.VK_CONTROL) & 0x8000) != 0
+            || (Native.GetAsyncKeyState((int)Native.VK_MENU) & 0x8000) != 0) return false;
+        bool shift = (Native.GetAsyncKeyState((int)Native.VK_SHIFT) & 0x8000) != 0;
+
+        List<TypedKey> finished;
+        lock (_lock)
+        {
+            if (_holding || _current.Count == 0) return false;
+            // Focus moved since the word was typed: CompleteWord drops the buffer, as it always has.
+            if (_bufferHwnd != IntPtr.Zero && Native.GetForegroundWindow() != _bufferHwnd) return false;
+            finished = new List<TypedKey>(_current);
+            _prev.Clear(); _prev.AddRange(_current); _current.Clear();
+            _boundarySeq = _keySeq;             // the Enter itself is already counted
+            BeginHoldLocked(_boundarySeq);
+            _enterHold = true;
+            _heldIsTab = tab;
+            _held.Enqueue(new HeldKey(data.vkCode, data.scanCode, data.flags, HeldEnter: true, Shift: shift));
+            _heldPresses = 1;
+            StartDeadlineLocked(EnterCapMs);
+        }
+        Diagnostics.Log($"  {(tab ? "tab" : "enter")}: held until the word is decided");
+        WordCompleted?.Invoke(finished, tab ? '\t' : '\n', true);
+        return true;
+    }
+
+    /// <summary>
+    /// Send a held Enter on now, undecided, because the text it belonged to is no longer where the
+    /// caret is (a click, a focus change). The word is dropped: <see cref="TryBeginHold"/> refuses
+    /// its rewrite from here on. Does nothing once a rewrite has begun; that hold ends with it.
+    /// </summary>
+    private void ReleaseHeldEnter(string reason)
+    {
+        lock (_lock)
+        {
+            if (!_holding || !_enterHold || _enterClaimed) return;
+            _expiredSeq = _holdSeq;
+            _enterReason = reason;
+        }
+        // Not on the hook thread: the drain sleeps between keys.
+        ThreadPool.QueueUserWorkItem(_ => Drain());
+    }
+
+    /// <summary>The finished word cannot be converted by the trigger any more (its Enter has
+    /// submitted it). Call while the hold is still on, so no key can be buffered in between.</summary>
+    public void ForgetWords()
+    {
+        lock (_lock) { _current.Clear(); _prev.Clear(); _bufferHwnd = IntPtr.Zero; }
+    }
+
+    /// <summary>
+    /// Stop holding and send the queued keys on, in the order they were typed, if the hold belongs
+    /// to the word whose boundary <paramref name="boundarySeq"/> names. The decision of an earlier
+    /// word, finishing late, must not send a later word's Enter on before that word is decided.
+    /// Safe to call more than once: the keys are sent once.
+    /// </summary>
+    public void EndHold(long boundarySeq)
+    {
+        lock (_lock) { if (_holding && _holdSeq != boundarySeq) return; }
+        Drain();
+    }
+
+    /// <summary>The one way out of a hold: every path that releases held keys ends here.</summary>
+    private void Drain()
     {
         lock (_drainLock)
         {
             int sent = 0;
+            bool enter, wasTab; string reason;
             // What the typist paid: from the moment their keys stopped reaching the screen to the
             // moment the first of them is sent on. The replay that follows is counted apart, because
             // it grows with how much they typed and is not time spent waiting for the rewrite.
@@ -139,11 +298,17 @@ internal sealed class KeyboardMonitor
                         _holdDeadline = null;
                         began = _holdBegan;
                         presses = _heldPresses;
+                        enter = _enterHold; reason = _enterReason; wasTab = _heldIsTab;
+                        _enterHold = false; _enterClaimed = false;
                         break;
                     }
                     k = _held.Dequeue();
                 }
                 bool up = (k.Flags & Native.LLKHF_UP) != 0;
+                // The held Enter was pressed with Shift and the system no longer has Shift down:
+                // without it this would send a message that was meant to get a new line.
+                bool wrapShift = k.HeldEnter && k.Shift
+                                 && (Native.GetAsyncKeyState((int)Native.VK_SHIFT) & 0x8000) == 0;
                 uint flags = (up ? Native.KEYEVENTF_KEYUP : 0)
                            | ((k.Flags & Native.LLKHF_EXTENDED) != 0 ? Native.KEYEVENTF_EXTENDEDKEY : 0);
                 // VK_PACKET carries a character rather than a key (on-screen keyboards, other tools'
@@ -157,15 +322,29 @@ internal sealed class KeyboardMonitor
                         : new Native.KEYBDINPUT { wVk = (ushort)k.Vk, wScan = (ushort)k.Scan, dwFlags = flags,
                                                   time = 0, dwExtraInfo = Native.ReplayInputTag },
                 };
-                Native.SendInput(1, new[] { input }, Marshal.SizeOf<Native.INPUT>());
+                if (wrapShift)
+                {
+                    // Tagged as our own, so the hook does not read the Shift as a trigger tap.
+                    Native.INPUT ShiftKey(uint f) => new()
+                    {
+                        type = Native.INPUT_KEYBOARD,
+                        ki = new Native.KEYBDINPUT { wVk = (ushort)Native.VK_SHIFT, wScan = 0, dwFlags = f,
+                                                     time = 0, dwExtraInfo = Native.OwnInputTag },
+                    };
+                    Native.SendInput(3, new[] { ShiftKey(0), input, ShiftKey(Native.KEYEVENTF_KEYUP) },
+                                     Marshal.SizeOf<Native.INPUT>());
+                }
+                else Native.SendInput(1, new[] { input }, Marshal.SizeOf<Native.INPUT>());
                 sent++;
                 if (!up) Thread.Sleep(ReplayGapMs);
             }
             // A count, never the keys: this log must not be able to reconstruct what was typed.
-            if (sent > 0) Diagnostics.Log($"  hold: sent on {sent} key event(s) typed during the rewrite");
+            if (sent > 0) Diagnostics.Log($"  hold: sent on {sent} key event(s) typed during the "
+                                          + (enter ? $"hold, the {(wasTab ? "Tab" : "Enter")} first" : "rewrite"));
             long held = (long)System.Diagnostics.Stopwatch.GetElapsedTime(began, releasing).TotalMilliseconds;
             long replay = (long)System.Diagnostics.Stopwatch.GetElapsedTime(releasing).TotalMilliseconds;
             Diagnostics.Log($"  hold: {held} ms, {presses} key(s) queued" + (sent > 0 ? $", {replay} ms to send them on" : ""));
+            if (enter) Diagnostics.Log($"  {(wasTab ? "tab" : "enter")}: sent on after {held} ms ({reason})");
         }
     }
 
@@ -231,6 +410,8 @@ internal sealed class KeyboardMonitor
     {
         Diagnostics.Log($"  buf: cleared ({reason})");
         lock (_lock) { _current.Clear(); _prev.Clear(); _bufferHwnd = IntPtr.Zero; }
+        // The caret may have left the word a held Enter was waiting on.
+        if (reason is "mouse click" or "foreground change") ReleaseHeldEnter(reason);
         Typed?.Invoke();        // also end any in-progress manual cycle
         PhraseReset?.Invoke();  // click / app switch ends the phrase
     }
@@ -262,7 +443,7 @@ internal sealed class KeyboardMonitor
                     if (down && KeyClassifier.Classify(data.vkCode) != KeyKind.Modifier) _keySeq++;
                 }
                 if (msg == Native.WM_KEYDOWN || msg == Native.WM_SYSKEYDOWN)
-                { if (HandleKeyDown(data)) return (IntPtr)1; }          // swallow control keys
+                { if (HandleKeyDown(data, data.dwExtraInfo == Native.ReplayInputTag)) return (IntPtr)1; }   // swallow control keys
                 else if (msg == Native.WM_KEYUP || msg == Native.WM_SYSKEYUP)
                 { HandleKeyUp(data); }
             }
@@ -271,7 +452,7 @@ internal sealed class KeyboardMonitor
     }
 
     /// <summary>Returns true if the key is a control key to swallow.</summary>
-    private bool HandleKeyDown(Native.KBDLLHOOKSTRUCT data)
+    private bool HandleKeyDown(Native.KBDLLHOOKSTRUCT data, bool replayed)
     {
         uint vk = data.vkCode;
 
@@ -342,6 +523,7 @@ internal sealed class KeyboardMonitor
                 Diagnostics.Log($"  buf: +1 (len={n})");
                 break;
             case KeyKind.Boundary:
+                if (TryHoldEnter(data, replayed)) return true;   // Enter or Tab swallowed; sent on after the decision
                 CompleteWord(vk);
                 break;
             case KeyKind.Backspace:
@@ -418,6 +600,6 @@ internal sealed class KeyboardMonitor
         if (finished is null && !focusMoved && boundaryVk != 0x20) { PhraseReset?.Invoke(); return; }
         if (focusMoved || finished is null) return;
         char boundary = boundaryVk switch { 0x0D => '\n', 0x09 => '\t', _ => ' ' };
-        WordCompleted?.Invoke(finished, boundary);
+        WordCompleted?.Invoke(finished, boundary, false);
     }
 }

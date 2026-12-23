@@ -118,7 +118,9 @@ final class CaretIndicator {
     /// A conversion happened → show WHAT changed: the typed form struck through, an arrow, the
     /// converted form, and the configured trigger as an undo hint. Before this, a successful fix
     /// produced no feedback at all — the text simply changed under the user.
-    func conversionApplied(original: String, converted: String) {
+    /// `undoable` false leaves the trigger hint off: after a word sent with Enter the trigger
+    /// cannot take the conversion back, and the hint would promise that it can.
+    func conversionApplied(original: String, converted: String, undoable: Bool = true) {
         // Every refusal is logged. A chip that does not appear is this app's hardest defect to
         // report: the conversion still happened, so from outside it looks like the feature was
         // never on. Four silent guards used to make that indistinguishable from a broken build.
@@ -156,7 +158,7 @@ final class CaretIndicator {
         }
         rslog("chip: shown via \(source) at \(Int(rect.origin.x)),\(Int(rect.origin.y)) " +
               "front=\(frontmostDescription())")
-        label.attributedStringValue = chipText(original: original, converted: converted)
+        label.attributedStringValue = chipText(original: original, converted: converted, undoable: undoable)
         lastFlag = ""   // the label no longer holds a flag; force a refresh on the next layout change
         sizeToFit()
         present(at: rect)
@@ -232,7 +234,7 @@ final class CaretIndicator {
     }
 
     /// `ghbdsn → привіт   ⌥` — the typed form struck through, the result, and the undo keycap.
-    private func chipText(original: String, converted: String) -> NSAttributedString {
+    private func chipText(original: String, converted: String, undoable: Bool) -> NSAttributedString {
         let font = Style.textFont
         let out = NSMutableAttributedString()
         if original == converted {
@@ -246,11 +248,13 @@ final class CaretIndicator {
                 .font: font, .foregroundColor: Style.secondary,
             ]))
             out.append(NSAttributedString(string: flagProvider(), attributes: [.font: Style.flagFont]))
-            let hint = L10n.chipUndoHint(L10n.triggerSymbol(SettingsManager.shared.triggerKey))
-            out.append(NSAttributedString(string: "   \(hint)", attributes: [
-                .font: Style.hintFont,
-                .foregroundColor: Style.hint,
-            ]))
+            if undoable {
+                let hint = L10n.chipUndoHint(L10n.triggerSymbol(SettingsManager.shared.triggerKey))
+                out.append(NSAttributedString(string: "   \(hint)", attributes: [
+                    .font: Style.hintFont,
+                    .foregroundColor: Style.hint,
+                ]))
+            }
             return out
         }
         out.append(NSAttributedString(string: original, attributes: [
@@ -266,6 +270,7 @@ final class CaretIndicator {
             .font: Style.resultFont, .foregroundColor: Style.result,
         ]))
         // Names the key the user actually configured, not a hard-coded ⌥.
+        guard undoable else { return out }
         let hint = L10n.chipUndoHint(L10n.triggerSymbol(SettingsManager.shared.triggerKey))
         out.append(NSAttributedString(string: "   \(hint)", attributes: [
             .font: Style.hintFont,

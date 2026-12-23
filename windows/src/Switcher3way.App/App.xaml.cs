@@ -37,6 +37,11 @@ public partial class App : Application
                 Diagnostics.NoChip = true;
                 Diagnostics.LogAlways("diagnochip: the on-screen chip is suppressed for this run");
             }
+            if (args2.Any(a => a.Equals("diagenterstall", StringComparison.OrdinalIgnoreCase)))
+            {
+                Diagnostics.StallEnterDecision = true;
+                Diagnostics.LogAlways("diagenterstall: decisions for a word with a held Enter stall for 3 s in this run");
+            }
             if (args2.Any(a => a.Equals("diagui", StringComparison.OrdinalIgnoreCase)))
             {
                 Diagnostics.LogAlways("diagui: opening Settings…");

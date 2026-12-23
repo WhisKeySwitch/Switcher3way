@@ -1,10 +1,10 @@
 ## MODIFIED Requirements
 
 ### Requirement: Do not attempt a replacement that cannot succeed
-Where the boundary that ended a word has already reached the application and the replacement cannot reproduce it, the system SHALL decline the conversion rather than attempt it. A failed attempt leaves the text unchanged anyway and adds a rewrite, a verification failure, an undo and an interruption. An Enter held before delivery is not in the text, so this requirement does not decline it.
+Where the boundary that ended a word has already reached the application and the replacement cannot reproduce it, the system SHALL decline the conversion rather than attempt it. A failed attempt leaves the text unchanged anyway and adds a rewrite, a verification failure, an undo and an interruption. An Enter or a Tab held before delivery is not in the text, so this requirement does not decline it.
 
 #### Scenario: A word ended by a key whose character cannot be re-typed
-- **WHEN** a word is completed by a boundary that has already reached the application and that the injection method used for text cannot reproduce — a Tab, or an Enter that could not be held because the hold is switched off or unavailable
+- **WHEN** a word is completed by a boundary that has already reached the application and that the injection method used for text cannot reproduce — an Enter or a Tab that could not be held because the hold is switched off or unavailable
 - **THEN** the system SHALL leave the text and layout unchanged, SHALL record why in the diagnostic log, and SHALL NOT begin a replacement
 - **AND** SHALL NOT raise a failure notification, because nothing failed — the app declined
 
@@ -38,7 +38,7 @@ A held Enter SHALL be delivered with the modifier state it was pressed with. Whe
 
 #### Scenario: A correct word sent with Enter
 - **WHEN** the user types a word that the system leaves alone and presses Enter
-- **THEN** the Enter SHALL be delivered once, without waiting for the password-field check or the diagnostic log
+- **THEN** the Enter SHALL be delivered once, as soon as the decision is made
 
 #### Scenario: Shift released before delivery
 - **WHEN** the user presses Shift+Enter after a word and releases Shift before the held Enter is delivered
@@ -54,3 +54,22 @@ A conversion followed by its held Enter SHALL NOT be undoable by the trigger, be
 #### Scenario: The trigger after an Enter-held conversion
 - **WHEN** the user presses the trigger after a conversion that was followed by its held Enter
 - **THEN** the system SHALL NOT erase or retype anything
+
+### Requirement: Hold the Tab that ends a word
+When the user presses Tab while a word is buffered, the system SHALL treat it as it treats an Enter that ends a word: hold it back until the word has been decided, convert the word exactly when it would be converted after a space, replacing only the word, deliver the Tab exactly once with the Shift state it was pressed with, on every path and within the same limit, and offer no undo afterwards.
+
+#### Scenario: A wrong-layout word followed by Tab
+- **WHEN** the user types a word on the wrong layout that the system would convert after a space, and presses Tab
+- **THEN** the system SHALL replace the word with its conversion, switch the layout, and then deliver the Tab once
+
+#### Scenario: Shift+Tab after a word
+- **WHEN** the user presses Shift+Tab after a word and releases Shift before the held Tab is delivered
+- **THEN** the system SHALL deliver Shift+Tab, not Tab
+
+#### Scenario: Tab with no word buffered
+- **WHEN** the user presses Tab after a space, on an empty line, or after the focus has moved
+- **THEN** the system SHALL deliver the Tab at once and SHALL NOT hold it
+
+#### Scenario: Switching windows
+- **WHEN** the user presses Alt+Tab or Ctrl+Tab after a word (Cmd+Tab, Ctrl+Tab or Option+Tab on macOS)
+- **THEN** the system SHALL NOT hold the key and SHALL NOT convert the word
