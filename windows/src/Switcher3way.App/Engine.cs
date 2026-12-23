@@ -332,7 +332,7 @@ internal sealed class Engine
     }
 
     /// <summary>
-    /// The word being decided ended with an Enter that is still held back (KeyboardMonitor,
+    /// The word being decided ended with an Enter or a Tab that is still held back (KeyboardMonitor,
     /// "Holding the Enter that ends a word"). The Enter is not in the text, so a rewrite replaces
     /// the word alone, with no boundary after it; and once it is sent on the text may be gone (a
     /// chat message), so nothing is left for the trigger to undo. Worker thread only.
@@ -423,8 +423,8 @@ internal sealed class Engine
         // held Enter is not in the text.
         bool rewritable = !hardBoundary || _enterHeld;
 
-        // A word finished with Tab, or with an Enter that was not held back (the hold is off, or the
-        // Enter was typed during another rewrite), cannot be rewritten, and trying is worse than declining.
+        // A word finished with an Enter or a Tab that was not held back (the hold is off, or the key
+        // was typed during another rewrite) cannot be rewritten, and trying is worse than declining.
         // The rewrite erases the word *and its boundary*, then re-types both — and it types every
         // character as a Unicode code point, which is fine for a space and useless for these: a
         // Windows edit control ignores U+000A and U+000D alike, so the replacement always lands one

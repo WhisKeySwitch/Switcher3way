@@ -20,7 +20,7 @@ Measured costs that bear on this:
 
 **Non-Goals:**
 - Lone short words (under six letters) sent with Enter. They are held after a space today and stay as typed after Enter. Separate change.
-- Tab. It moves focus, and nothing has been reported.
+- Tab was a non-goal until 23 December 2026; see decision 8.
 - Undoing a conversion after the Enter: the message has been sent.
 - Converting the earlier words of the phrase on Enter beyond what a space would do. A phrase correction that a space would trigger happens too; nothing new is invented for Enter.
 
@@ -62,7 +62,19 @@ The main tap is listen-only and cannot swallow. `KeyHold` can, but is enabled on
 
 The held Enter has its own cap, shorter than the rewrite hold's 4 s: if no decision has arrived in 1.5 s, the Enter is delivered and the word is left as typed (logged with `logAlways`). A rewrite that is already running when the cap passes keeps the existing 4 s rewrite cap, and the Enter goes after it. An exception on the decision path releases the Enter in a `finally`. A focus change or click while the Enter is held releases it at once and drops the word.
 
+### 8. Tab is held like Enter
+
+Added 23 December 2026. A Tab that ends a buffered word is swallowed, the word is decided and rewritten alone, and the Tab is delivered once after it, through the same queue, the same single release and the same 1.5 s limit as the Enter. Everything said of the Enter in decisions 1, 3, 4, 5 and 7 holds for it: an empty buffer passes the Tab straight through, Shift+Tab stays Shift+Tab, the rewrite has no boundary character, and after it nothing can be undone, because the focus has usually left the field. Alt+Tab and Ctrl+Tab are command chords, clear the buffer and are never held. Decision 2 applies on Windows as it does for Enter. Its own constant (`HoldsTabAfterAWord`), so it can be switched off without the Enter.
+
+What is different is where it is pressed. Enter ends a message; Tab ends a field, or accepts a completion in an editor, or indents. A converted word followed by its Tab is what a space would have produced there, so the editor and indent cases are no worse than a space. The form case is new ground: see the risk below.
+
+### 9. Each key has its own switch, and Tab's is off by default
+
+Added 23 December 2026. Settings, Auto-fix: `ConvertOnEnter` (default on) and `ConvertOnTab` (default off), read by the hook each time the key is pressed, so a change takes effect at once. The constants of the migration plan stay as the build's own switch; the hook holds a key only when both say yes. Enter is on because it is what the report asked for and the popup and timing cases were tried by hand. Tab is off because of the form-field risk below, which nothing has measured; that follows the capital correction, the other thing the app does that the user has to ask for. A `settings.json` without the keys reads as Enter on, Tab off.
+
 ## Risks / Trade-offs
+
+- **Tab ends form fields, and their values are often not prose.** A login, a product code or a surname typed in Latin letters met no word boundary before, unless it held a space. With the Tab held, each such value is evaluated like a word. The typo guard, the six-letter rule and the password check all apply, and a value that is no word anywhere is kept; but a Latin value that happens to read as a Cyrillic word would be converted, and the layout with it. Not measured. The exception list and the denied-apps list are the user's remedies, as for a space.
 
 - **A lost Enter** (the message never sent) or **a doubled Enter** (sent twice) is worse than a missed conversion. → One release function, called from every path, idempotent; tests for each path; the cap.
 - **Suggestion popups that take Enter** (a Teams @mention, a Telegram emoji or command suggestion, an editor's autocomplete): a rewrite before the Enter changes the text the popup was built from, and the popup may close or choose something else. → Measured by hand in Teams and Telegram (task 4.4). If it misbehaves, the fallback is to decline when the focused element reports an open popup; not designed until seen.

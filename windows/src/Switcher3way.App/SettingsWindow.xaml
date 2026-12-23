@@ -203,6 +203,30 @@
                         </Border>
                         <Border Style="{StaticResource Card}">
                             <Grid ColumnDefinitions="*,Auto" VerticalAlignment="Center">
+                                <StackPanel Spacing="2">
+                                    <TextBlock x:Name="T_OnEnter" TextWrapping="Wrap" Text="{app:Loc Key=settings.autofix.onEnter}" />
+                                    <TextBlock x:Name="D_OnEnter"
+                                               FontSize="12" TextWrapping="Wrap"
+                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                </StackPanel>
+                                <ToggleSwitch x:Name="OnEnterToggle" Grid.Column="1" AutomationProperties.LabeledBy="{Binding ElementName=T_OnEnter}"
+                                              Toggled="OnEnterToggle_Toggled" />
+                            </Grid>
+                        </Border>
+                        <Border Style="{StaticResource Card}">
+                            <Grid ColumnDefinitions="*,Auto" VerticalAlignment="Center">
+                                <StackPanel Spacing="2">
+                                    <TextBlock x:Name="T_OnTab" TextWrapping="Wrap" Text="{app:Loc Key=settings.autofix.onTab}" />
+                                    <TextBlock x:Name="D_OnTab"
+                                               FontSize="12" TextWrapping="Wrap"
+                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                </StackPanel>
+                                <ToggleSwitch x:Name="OnTabToggle" Grid.Column="1" AutomationProperties.LabeledBy="{Binding ElementName=T_OnTab}"
+                                              Toggled="OnTabToggle_Toggled" />
+                            </Grid>
+                        </Border>
+                        <Border Style="{StaticResource Card}">
+                            <Grid ColumnDefinitions="*,Auto" VerticalAlignment="Center">
                                 <StackPanel Spacing="2" MaxWidth="330">
                                     <TextBlock x:Name="T_Amb" TextWrapping="Wrap" Text="{app:Loc Key=settings.autofix.ambiguousLang}" />
                                     <TextBlock FontSize="12" TextWrapping="Wrap"

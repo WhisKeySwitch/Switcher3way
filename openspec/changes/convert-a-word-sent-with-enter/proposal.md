@@ -14,7 +14,11 @@ That reasoning assumes the Enter has already reached the application. It does no
 4. **After a conversion sent with Enter nothing can be undone.** The message is gone, so the trigger must not erase anything and the chip carries no undo hint.
 5. **The rule against re-issuing a boundary as a key press stays.** What changes is the requirement that forbids converting a word ended by Enter: it is replaced by "hold the Enter, convert, deliver it once".
 
-Both ports. Tab is not included: it moves focus in forms and chats, and nobody has reported it.
+6. **Tab after a word is held the same way** (added 23 December 2026, at the maintainer's request, after the Enter hold was running on Windows). A word ended by Tab is converted exactly when it would be after a space, the word alone is replaced, and the Tab is delivered once, with its Shift state, after the decision. Tab moves the focus or inserts a tab character, so nothing can be undone afterwards, as with Enter. Windows first; the Mac half is listed in the tasks and not written.
+
+7. **Two switches in Settings, Auto-fix** (added 23 December 2026, at the maintainer's request): "Fix a word sent with Enter", on by default, and "Fix a word ended with Tab", off by default. Off, the key goes straight through and the word it ends is left as typed, as before this change. Both ride on the Auto-fix switch. Windows first.
+
+Both ports. Tab was first left out ("it moves focus in forms and chats, and nobody has reported it"); the first half of that is why it needs the same treatment as Enter, not a reason against it.
 
 **Not in this change:** a short word sent alone (`так`, `ні`, `ok`). Under six letters a word typed alone is not decided on its own today, after a space or anything else; it waits for the next word, and after Enter there is none. This change makes Enter behave like a space, so those words stay as typed. Whether Enter should settle them is a precision question for its own change (Known issues, "Lone short messages"). The user's own words ("with a space the correction happens") are within this change.
 
@@ -27,7 +31,7 @@ None.
 ### Modified Capabilities
 
 - `automatic-conversion-on-word-boundaries`: "Do not attempt a replacement that cannot succeed" is replaced; a new requirement covers holding the Enter after a word and delivering it once.
-- `windows-platform-support`: the keyboard hook holds an Enter that ends a word and replays it after the decision.
+- `windows-platform-support`: the keyboard hook holds an Enter or a Tab that ends a word and replays it after the decision.
 
 ## Impact
 
@@ -37,3 +41,4 @@ None.
 - `Sources/Switcher3w/AppDelegate.swift`, `TextConverter.swift`: the auto path for a word with no boundary to re-type. The decision keeps today's order (task 1.3 dropped the reordering on the Mac).
 - Debug log: how long each Enter was held and why it was released.
 - Risk: a lost or doubled Enter is worse than a missed conversion. Every release path is tested, including the timeout.
+- Risk, Tab: it ends the value of a form field, and a field's value (a login, a code, a search term) never met a word boundary before unless it held a space. Words that are not prose now reach the decision there. The decision is the one a space gets, with the typo guard and the password check; what is new is where it is asked.

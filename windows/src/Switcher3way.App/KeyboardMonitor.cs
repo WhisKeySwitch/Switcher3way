@@ -100,6 +100,13 @@ internal sealed class KeyboardMonitor
     /// <summary>Off restores the old path exactly: the Enter goes straight through and a word it
     /// ends is never converted.</summary>
     internal const bool HoldsEnterAfterAWord = true;
+    /// <summary>
+    /// The same for a Tab that ends a word. Tab leaves the field (or accepts a completion, or
+    /// indents), so a word ended by it was as far past saving as one ended by Enter, and it is held
+    /// by the same queue, the same single way out and the same limit. Everything below that says
+    /// "Enter" in a name means either key. Off restores the old path for Tab alone.
+    /// </summary>
+    internal const bool HoldsTabAfterAWord = true;
     /// <summary>Longest an Enter waits for a decision. A rewrite that has begun by then keeps
     /// <see cref="MaxHoldMs"/> instead, and the Enter goes after it.</summary>
     private const int EnterCapMs = 1500;
@@ -107,6 +114,7 @@ internal sealed class KeyboardMonitor
     private bool _enterClaimed;                // a rewrite has begun inside it; guarded by _lock
     private long _expiredSeq = -1;             // boundary whose Enter was sent on undecided; guarded by _lock
     private string _enterReason = "decided";   // why the Enter was released; guarded by _lock
+    private bool _heldIsTab;                   // the held key is a Tab, for the log; guarded by _lock
     /// <summary>Longest the keyboard is ever held. No rewrite takes this long; a stuck one must not
     /// take the keyboard with it.</summary>
     private const int MaxHoldMs = 4000;
@@ -180,7 +188,7 @@ internal sealed class KeyboardMonitor
                 }
             }
             Diagnostics.LogAlways(ms == EnterCapMs
-                ? $"enter: no decision after {EnterCapMs} ms — sending the Enter on, the word stays as typed"
+                ? $"enter: no decision after {EnterCapMs} ms — sending the held Enter or Tab on, the word stays as typed"
                 : $"hold: still holding the keyboard after {MaxHoldMs} ms — releasing it");
             Drain();
         }, null, ms, Timeout.Infinite);
@@ -193,11 +201,15 @@ internal sealed class KeyboardMonitor
     /// </summary>
     private bool TryHoldEnter(Native.KBDLLHOOKSTRUCT data, bool replayed)
     {
-        if (!HoldsEnterAfterAWord || data.vkCode != 0x0D || replayed) return false;
+        bool tab = data.vkCode == 0x09;
+        if (replayed) return false;
+        // The constant is the build's switch and the setting is the user's (Settings, Auto-fix).
+        if (!(tab ? HoldsTabAfterAWord && _settings.ConvertOnTab
+                  : HoldsEnterAfterAWord && _settings.ConvertOnEnter && data.vkCode == 0x0D)) return false;
         // Nobody would decide the word, so nobody would release the Enter.
         if (!(_settings.EffectivelyEnabled && _settings.AutoFix)) return false;
-        // Ctrl+Enter and Alt+Enter never get here (a command chord clears the buffer); AltGr+Enter is
-        // both at once and is nobody's way of sending a message.
+        // Ctrl+Enter, Alt+Enter, Alt+Tab and Ctrl+Tab never get here (a command chord clears the
+        // buffer); with AltGr both are down at once, and that is nobody's way of sending a message.
         if ((Native.GetAsyncKeyState((int)Native.VK_CONTROL) & 0x8000) != 0
             || (Native.GetAsyncKeyState((int)Native.VK_MENU) & 0x8000) != 0) return false;
         bool shift = (Native.GetAsyncKeyState((int)Native.VK_SHIFT) & 0x8000) != 0;
@@ -213,12 +225,13 @@ internal sealed class KeyboardMonitor
             _boundarySeq = _keySeq;             // the Enter itself is already counted
             BeginHoldLocked(_boundarySeq);
             _enterHold = true;
+            _heldIsTab = tab;
             _held.Enqueue(new HeldKey(data.vkCode, data.scanCode, data.flags, HeldEnter: true, Shift: shift));
             _heldPresses = 1;
             StartDeadlineLocked(EnterCapMs);
         }
-        Diagnostics.Log("  enter: held until the word is decided");
-        WordCompleted?.Invoke(finished, '\n', true);
+        Diagnostics.Log($"  {(tab ? "tab" : "enter")}: held until the word is decided");
+        WordCompleted?.Invoke(finished, tab ? '\t' : '\n', true);
         return true;
     }
 
@@ -264,7 +277,7 @@ internal sealed class KeyboardMonitor
         lock (_drainLock)
         {
             int sent = 0;
-            bool enter; string reason;
+            bool enter, wasTab; string reason;
             // What the typist paid: from the moment their keys stopped reaching the screen to the
             // moment the first of them is sent on. The replay that follows is counted apart, because
             // it grows with how much they typed and is not time spent waiting for the rewrite.
@@ -285,7 +298,7 @@ internal sealed class KeyboardMonitor
                         _holdDeadline = null;
                         began = _holdBegan;
                         presses = _heldPresses;
-                        enter = _enterHold; reason = _enterReason;
+                        enter = _enterHold; reason = _enterReason; wasTab = _heldIsTab;
                         _enterHold = false; _enterClaimed = false;
                         break;
                     }
@@ -327,11 +340,11 @@ internal sealed class KeyboardMonitor
             }
             // A count, never the keys: this log must not be able to reconstruct what was typed.
             if (sent > 0) Diagnostics.Log($"  hold: sent on {sent} key event(s) typed during the "
-                                          + (enter ? "hold, the Enter first" : "rewrite"));
+                                          + (enter ? $"hold, the {(wasTab ? "Tab" : "Enter")} first" : "rewrite"));
             long held = (long)System.Diagnostics.Stopwatch.GetElapsedTime(began, releasing).TotalMilliseconds;
             long replay = (long)System.Diagnostics.Stopwatch.GetElapsedTime(releasing).TotalMilliseconds;
             Diagnostics.Log($"  hold: {held} ms, {presses} key(s) queued" + (sent > 0 ? $", {replay} ms to send them on" : ""));
-            if (enter) Diagnostics.Log($"  enter: sent on after {held} ms ({reason})");
+            if (enter) Diagnostics.Log($"  {(wasTab ? "tab" : "enter")}: sent on after {held} ms ({reason})");
         }
     }
 
@@ -510,7 +523,7 @@ internal sealed class KeyboardMonitor
                 Diagnostics.Log($"  buf: +1 (len={n})");
                 break;
             case KeyKind.Boundary:
-                if (TryHoldEnter(data, replayed)) return true;   // swallowed; sent on after the decision
+                if (TryHoldEnter(data, replayed)) return true;   // Enter or Tab swallowed; sent on after the decision
                 CompleteWord(vk);
                 break;
             case KeyKind.Backspace:
