@@ -37,6 +37,11 @@ enum K {
     static let returnKey: Int64 = 36, keypadEnter: Int64 = 76
     static let hidState = Int64(CGEventSourceStateID.hidSystemState.rawValue)
     static func nowNs() -> UInt64 { clock_gettime_nsec_np(CLOCK_UPTIME_RAW) }
+    /// An event's timestamp is in `mach_absolute_time` ticks, not nanoseconds (one tick is 125/3 ns
+    /// on Apple silicon). The first run compared it with nanoseconds and every latency read about
+    /// 65 hours. Compare in ticks, convert the difference.
+    static let timebase: mach_timebase_info_data_t = { var t = mach_timebase_info_data_t(); mach_timebase_info(&t); return t }()
+    static func ticksToMs(_ ticks: Int64) -> Double { Double(ticks) * Double(timebase.numer) / Double(timebase.denom) / 1_000_000 }
     static func isRealPress(_ event: CGEvent) -> Bool {
         event.getIntegerValueField(.keyboardEventAutorepeat) == 0
             && event.getIntegerValueField(.eventSourceStateID) == hidState
@@ -56,7 +61,9 @@ final class Results: @unchecked Sendable {
     var callback: [Double] = []       // time spent inside the head callback, ms
     var toggles: [Double] = []        // tapEnable call, ms
     var enterSeen = 0                 // Enter presses the head tap recognised (sanity check)
-    var negative = 0                  // latencies below zero: the timestamp clock is not ours
+    var offNegative: [Double] = []    // latencies below zero, kept apart: the key's timestamp is
+    var onNegative: [Double] = []     // later than the moment the tail tap saw it
+    var implausible = 0               // latencies over a second
 }
 let results = Results(perPhase: perPhase, blockSize: blockSize)
 let resultsPtr = Unmanaged.passUnretained(results).toOpaque()
@@ -112,19 +119,25 @@ guard let tail = CGEvent.tapCreate(
     callback: { _, type, event, info in
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput { return Unmanaged.passUnretained(event) }
         guard K.isRealPress(event) else { return Unmanaged.passUnretained(event) }
-        let arrived = K.nowNs()
+        let arrived = mach_absolute_time()
         let r = Unmanaged<Results>.fromOpaque(info!).takeUnretainedValue()
-        let latency = (Double(arrived) - Double(event.timestamp)) / 1_000_000
+        let latency = K.ticksToMs(Int64(bitPattern: arrived &- event.timestamp))
         r.lock.lock()
-        if latency < 0 { r.negative += 1 }
-        if r.headOn { r.on.append(latency) } else { r.off.append(latency) }
+        // A negative latency is kept apart and still counts toward the phase, so the typing is
+        // shared out between the phases exactly as before.
+        if latency < 0 {
+            if r.headOn { r.onNegative.append(latency) } else { r.offNegative.append(latency) }
+        } else if latency > 1000 {
+            r.implausible += 1
+        } else if r.headOn { r.on.append(latency) } else { r.off.append(latency) }
+        let offCount = r.off.count + r.offNegative.count, onCount = r.on.count + r.onNegative.count
         r.inBlock += 1
         let switchNow = r.inBlock >= r.blockSize
         let perPhase = r.perPhase
         if switchNow { r.inBlock = 0 }
         let nextOn = !r.headOn
-        let done = r.off.count >= perPhase && r.on.count >= perPhase
-        let counts = (r.off.count, r.on.count)
+        let done = offCount >= perPhase && onCount >= perPhase
+        let counts = (offCount, onCount)
         r.lock.unlock()
         if done { DispatchQueue.main.async { r.finish() }; return Unmanaged.passUnretained(event) }
         if switchNow {
@@ -163,17 +176,21 @@ results.finish = {
     CGEvent.tapEnable(tap: tail, enable: false)
     results.lock.lock(); defer { results.lock.unlock() }
     let off = results.off, on = results.on
+    let offNeg = results.offNegative, onNeg = results.onNegative
     print("")
-    print("Key presses counted: \(off.count) with the head tap off, \(on.count) with it on (blocks of \(blockSize)).")
-    print("Arrival at the tail tap after the key's timestamp, ms:")
+    print("Key presses counted: \(off.count + offNeg.count) with the head tap off, \(on.count + onNeg.count) with it on (blocks of \(blockSize)).")
+    print("Negative latencies (timestamp later than arrival), kept out of the figures below:")
+    print("  tap off   \(offNeg.count)  from \(f(offNeg.min() ?? .nan)) to \(f(offNeg.max() ?? .nan)) ms, median \(f(median(offNeg)))")
+    print("  tap on    \(onNeg.count)  from \(f(onNeg.min() ?? .nan)) to \(f(onNeg.max() ?? .nan)) ms, median \(f(median(onNeg)))")
+    print("Arrival at the tail tap after the key's timestamp, ms (\(off.count) off, \(on.count) on, non-negative only):")
     print("  tap off   median \(f(median(off)))  p90 \(f(percentile(off, 90)))  p99 \(f(percentile(off, 99)))  max \(f(off.max() ?? .nan))")
     print("  tap on    median \(f(median(on)))  p90 \(f(percentile(on, 90)))  p99 \(f(percentile(on, 99)))  max \(f(on.max() ?? .nan))")
     print("  on - off  median \(f(median(on) - median(off)))  p90 \(f(percentile(on, 90) - percentile(off, 90)))")
     print("Inside the head callback, ms: median \(f(median(results.callback)))  p90 \(f(percentile(results.callback, 90)))  max \(f(results.callback.max() ?? .nan))  (n=\(results.callback.count))")
     print("Switching the head tap on or off, ms: median \(f(median(results.toggles)))  max \(f(results.toggles.max() ?? .nan))  (n=\(results.toggles.count))")
     print("Enter presses the head tap recognised: \(results.enterSeen)")
-    if results.negative > 0 {
-        print("WARNING: \(results.negative) latencies were negative: the event timestamp is not on CLOCK_UPTIME_RAW here, so the absolute latencies are wrong. The on - off difference may still hold.")
+    if results.implausible > 0 {
+        print("WARNING: \(results.implausible) latencies were over a second: the event timestamp and the script's clock disagree, so the latencies above mean nothing.")
     }
     print("Gate (task 1.3): the tap may add at most 5 ms per key at the 90th percentile.")
     exit(0)
