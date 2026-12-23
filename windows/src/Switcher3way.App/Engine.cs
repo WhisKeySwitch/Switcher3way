@@ -216,9 +216,11 @@ internal sealed class Engine
                 // Read here, on the hook thread, before another key can be counted: it names this
                 // word's boundary, and is how the rewrite later knows nothing has been typed since.
                 long seq = _monitor.LastBoundarySeq;
+                long boundaryAt = System.Diagnostics.Stopwatch.GetTimestamp();
                 _work.Add(() =>
                 {
                     _boundarySeq = seq;
+                    _boundaryAt = boundaryAt;
                     // The hold a rewrite starts lasts until the layout has been switched too, so the
                     // keys typed meanwhile arrive in the layout the word was converted to.
                     try { AutoConvert(word, boundary); }
@@ -295,13 +297,39 @@ internal sealed class Engine
     }
 
     // ---- Auto path (phrase-aware) ----------------------------------------------------------
+    /// <summary>When the hook saw the boundary of the word now being decided (Stopwatch ticks).</summary>
+    private long _boundaryAt;
+
+    /// <summary>
+    /// How long a word's decision took, for convert-a-word-sent-with-enter task 1.1: an Enter held
+    /// until the decision would wait this long. Total runs from the hook seeing the boundary to the end
+    /// of the dictionary evaluation; queued is the wait for the worker. "describe" is the debug-only
+    /// second look at the password guard, which a release build does not pay. Times only, no text.
+    /// </summary>
+    private void LogDecisionTiming(long startedAt, long describeTicks, long passwordTicks, long dictionaryTicks)
+    {
+        if (!_settings.DebugLog) return;
+        long now = System.Diagnostics.Stopwatch.GetTimestamp();
+        static string Ms(long ticks) =>
+            (ticks * 1000.0 / System.Diagnostics.Stopwatch.Frequency).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture);
+        long queued = _boundaryAt > 0 && _boundaryAt <= startedAt ? startedAt - _boundaryAt : 0;
+        long total = _boundaryAt > 0 && _boundaryAt <= now ? now - _boundaryAt : now - startedAt;
+        Diagnostics.Log($"  auto: decided in {Ms(total)} ms (queued {Ms(queued)}, describe {Ms(describeTicks)}, "
+                        + $"password {Ms(passwordTicks)}, dictionary {Ms(dictionaryTicks)})");
+    }
+
     private void AutoConvert(IReadOnlyList<TypedKey> word, char boundary)
     {
+        long startedAt = System.Diagnostics.Stopwatch.GetTimestamp();
         if (_settings.IsDeniedApp(LayoutSwitcher.Foreground().Exe)) { ResetPhrase(); return; } // terminals / RDP / pw
         // Log what the guard saw, not just when it fires: "no suppression" is indistinguishable from
         // "guard broken" otherwise, which is exactly how the browser case hid for four releases.
+        long describeFrom = System.Diagnostics.Stopwatch.GetTimestamp();
         if (_settings.DebugLog) Diagnostics.Log("  secure: " + SecureField.Describe());
-        if (SecureField.IsFocusedPassword())                                 // never touch a password field
+        long passwordFrom = System.Diagnostics.Stopwatch.GetTimestamp();
+        bool isPassword = SecureField.IsFocusedPassword();
+        long passwordTo = System.Diagnostics.Stopwatch.GetTimestamp();
+        if (isPassword)                                                      // never touch a password field
         { Diagnostics.Log("  auto: suppressed — password field"); ResetPhrase(); return; }
 
         bool caps = word.Any(k => k.Caps);
@@ -309,7 +337,10 @@ internal sealed class Engine
         // moved ("ЗНову") has its second capital lowered too.
         _resolver.RepairsLayoutOnlySlips = _settings.FixTwoCapitals;
         // The phrase's language goes in, because words too short to decide alone are decided by it.
+        long dictionaryFrom = System.Diagnostics.Stopwatch.GetTimestamp();
         var outcome = _resolver.Evaluate(word, caps, _phrase.LockedLang ?? _settledLang);
+        LogDecisionTiming(startedAt, passwordFrom - describeFrom, passwordTo - passwordFrom,
+                          System.Diagnostics.Stopwatch.GetTimestamp() - dictionaryFrom);
         int gen = _phrase.Generation;
         bool hardBoundary = boundary != ' '; // Enter/Tab ends the phrase after this word
 
