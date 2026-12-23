@@ -350,4 +350,19 @@ public class PhraseTrackerTests
         locked.Record(W(1), ",enb", 1, new Kind.Defaulted("en"), heldReads: new[] { "uk", "ru" });
         Assert.Null(locked.BuildHeldCorrection("uk", "uk"));
     }
+
+    [Fact]
+    public void BuildCorrection_endsWithoutASpace_whenTheLastWordHasNoneAfterIt()
+    {
+        // Two short held words, the second one sent with Enter while the Enter is held back
+        // (convert-a-word-sent-with-enter): there is no space after it on screen, so the segment
+        // the rewrite erases and types must not count one.
+        var t = Make(new() { [(1, "uk-layout")] = "як", [(2, "uk-layout")] = "ти" });
+        t.Record(W(1), "zr", 1, new Kind.Defaulted("en"));
+        t.Record(W(2), "nb", 0, new Kind.Defaulted("en"));
+        var c = t.BuildCorrection("uk", "uk-layout");
+        Assert.NotNull(c);
+        Assert.Equal("zr nb", c!.OldSegment);
+        Assert.Equal("як ти", c.NewSegment);
+    }
 }

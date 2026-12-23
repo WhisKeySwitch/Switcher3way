@@ -82,7 +82,8 @@ internal sealed class Tray : IDisposable
         {
             _review.NoteConverted(info);
             if (Diagnostics.NoChip) return;
-            _chip.Show(info.Original, info.Converted, _settings.TriggerLabel);
+            // No trigger label, no undo hint: after an Enter-held conversion there is nothing to undo.
+            _chip.Show(info.Original, info.Converted, info.Undoable ? _settings.TriggerLabel : null);
         });
 
         _tray = new Win32Tray(BuildMenu) { CustomMenu = ShowFlyout };
