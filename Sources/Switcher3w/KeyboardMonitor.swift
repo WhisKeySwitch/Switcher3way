@@ -219,6 +219,9 @@ final class KeyboardMonitor: @unchecked Sendable {
         CFRunLoopAddSource(CFRunLoopGetMain(), runLoopSource, .commonModes)
         CGEvent.tapEnable(tap: tap, enable: true)
         keyHold = KeyHold(location: tapLocation)
+        if Self.stallsHeldDecision {
+            logAlways("diagenterstall: decisions for a word with a held Enter or Tab arrive 3 s late in this run")
+        }
         keyHold?.onEnterHeld = { [weak self] expected, isTab in
             self?.enterWasHeld(expected: expected, isTab: isTab, attempt: 0)
         }
@@ -360,12 +363,23 @@ final class KeyboardMonitor: @unchecked Sendable {
         fireWordBoundary()
     }
 
+    /// `Switcher3way diagenterstall`: the decision for a word whose Enter or Tab is held arrives
+    /// 3 s late, so the key's 1.5 s limit can be seen to deliver it (convert-a-word-sent-with-enter
+    /// task 4.5). Delayed rather than blocked, unlike the Windows switch of the same name: the main
+    /// tap runs on this thread, and blocking it for 3 s would get the tap disabled by macOS.
+    static let stallsHeldDecision = CommandLine.arguments.dropFirst().contains("diagenterstall")
+
     /// A word ended on a space — if autoConvert is on, trigger the auto-path
     /// (async, so we don't block delivery of the current event).
     private func fireWordBoundary() {
         guard SettingsManager.shared.autoConvert else { return }
         wordBoundaryAt = DispatchTime.now().uptimeNanoseconds
         let cb = onWordBoundary
+        if prevWordEnterHeld, Self.stallsHeldDecision {
+            logAlways("diagenterstall: the decision for this word is held back 3 s")
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3) { cb?() }
+            return
+        }
         DispatchQueue.main.async { cb?() }
     }
 
