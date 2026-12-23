@@ -507,6 +507,26 @@ permission state. `rslog(...)` is the logger; auto-convert decisions log as `aut
   rebuilt from its description; it may be lighter than the original, which logged catch-ups up to
   1,122 ms. The development machine held a Store-signed 0.9.0.0 on this day.
 
+- **Windows 0.10.0, built 23 December 2026, not submitted.** Three things over 0.9.0. **The Store
+  build has no update check:** "Check for Updates…" is gone from the tray flyout and the fallback
+  menu, and "Check for updates automatically" from Settings → Advanced, packaged builds only; the
+  direct-download build keeps all three. The 0.8.1 window that pointed to the Store page is still
+  in the code and only `diagupdate` opens it. **Exceptions is its own Settings tab**, the third of
+  five, where it used to be the lower half of Auto-fix. Five tabs did not fit in 620 px (the last
+  was cut off in Ukrainian), so the window is 720 wide, and the search box is on its own line: beside
+  the three segments it had always covered the third. The guides give the Windows path beside the
+  Mac one, since the Mac keeps Exceptions under Auto-fix. **Lone letters across a lock** (#172,
+  Known issues) is in a Windows build for the first time and its two `Engine.cs` lines are now
+  compiled. The main spec was edited directly for the first two; there is no OpenSpec change.
+  Checked on test packages with their own identity, by element names through UI Automation and by
+  captures I looked at: the flyout and the Advanced page without the update controls; the five
+  tabs in English, Ukrainian, Russian and Greek; scripted keys in Notepad, `test z p nj,j.` gives
+  `test я з тобою`, `test a nj,j.` keeps the `a`, 3 of 3. **Not done:** the direct-download build
+  run with any of this, the fallback menu, adding and removing an exception on the new tab, light
+  mode, Narrator, and the what's-new text in uk/ru/bg read by anyone else. In Greek "Added by you"
+  and "Add app…" on that tab are in English; they were before. **The Enter and Tab holds are not in
+  this build**: they are in draft #182.
+
 - **Windows 0.9.0, built and submitted 17 December 2026; in Store certification** (on the
   maintainer's word, not read back from the Store here). The first Windows build of the Fluent
   UI change above and of the two "unreleased, both ports" entries below (a word's length, held
