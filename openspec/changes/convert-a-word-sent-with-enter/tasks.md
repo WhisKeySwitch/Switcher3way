@@ -129,7 +129,11 @@
   - **A local page with two fields in Edge (throwaway profile), which records each Tab and each focus change: 12 of 12.** One Tab per word; the first field already held `привіт` when the Tab arrived and the focus then went to the second; Shift+Tab with Shift released 4 ms after it arrived with Shift down and moved the focus back; `hello` + Tab untouched.
   - **From the app's log:** 22 Tabs held and 22 sent on, all "decided"; 13 rewrites, all `Ok`; no mismatch, abort or limit. A Tab after a word left alone was sent on 1 to 11 ms after it was held (9); one that waited for a rewrite, 265 ms at the median, 296 at most (13).
   - Not done: the 1.5 s limit and the constant-off path with Tab (the code is the Enter's, run in 4.5 and 4.6), a rich-text box, a heavy page.
-- [ ] 6.4 Windows by hand: a web form (not a password field), and Tab accepting a completion in an editor. Record what happens.
+- [x] 6.4 Windows by hand: a web form (not a password field), and Tab accepting a completion in an editor. Record what happens.
+  - **23 December 2026, by the user, test package 0.9.0.34 with "Fix a word ended with Tab" on.** On the user's word, all as wanted: in a web form a wrong-layout word followed by Tab was converted and the focus moved on once; the same with Shift+Tab, focus moving back; a login-like value followed by Tab was left as typed; in an editor with its suggestion list open, Tab accepted the completion and nothing else changed.
+  - **A wrong-layout word in the editor brings up no suggestion list,** so Tab accepting a completion beside a conversion did not arise there.
+  - From the log, words not read: 6 Tabs held, 6 sent on after a decision, four after 225 to 389 ms and two after 3 and 9 ms; no mismatch and no line for the 1.5 s limit.
+  - Not asked: which browser, form and editor. Not done: a rich-text box, a form that validates on leaving the field, a spreadsheet cell.
 - [ ] 6.5 Mac: `KeyHold`'s watch takes Tab (key code 48) as it takes Return, with its own constant; `HeldKeys` tests; `swift test` with the total. Not written.
 - [ ] 6.6 Mac test build: the cases of 6.3 in TextEdit and a browser form.
 - [ ] 6.7 User guides and `CLAUDE.md` say Tab where they say Enter (with 5.1 and 5.2).
