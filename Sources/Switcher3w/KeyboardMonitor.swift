@@ -107,6 +107,14 @@ final class KeyboardMonitor: @unchecked Sendable {
     /// Frontmost app at the moment of the word boundary — so the auto-path doesn't retype
     /// into another field if focus moved away (Cmd-Tab/Spotlight) without a click/Tab.
     private(set) var prevWordBundleID: String?
+    /// The word in `prevWordKeys` was ended by an Enter that the hold tap is keeping back. The
+    /// auto path takes it with `takeHeldEnter()` and must release the Enter on every path.
+    private var prevWordEnterHeld = false
+    /// Whether the hold tap is watching for an Enter (a word is being typed). Cached so the tap is
+    /// asked to change only when this does.
+    private var enterWatchOn = false
+    /// Real key presses seen here since the watch was turned on. See `KeyHold.onEnterHeld`.
+    private var keyDownsSinceWatch = 0
     /// issue #7: armed on a layout switch → on the first letter we play the layout sound.
     var soundArmed = false
 
@@ -204,6 +212,8 @@ final class KeyboardMonitor: @unchecked Sendable {
         CFRunLoopAddSource(CFRunLoopGetMain(), runLoopSource, .commonModes)
         CGEvent.tapEnable(tap: tap, enable: true)
         keyHold = KeyHold(location: tapLocation)
+        keyHold?.onEnterHeld = { [weak self] expected in self?.enterWasHeld(expected: expected, attempt: 0) }
+        enterWatchOn = false
 
         rslog("Event tap created and enabled successfully")
         return true
@@ -236,6 +246,7 @@ final class KeyboardMonitor: @unchecked Sendable {
     }
 
     func stop() {
+        enterWatchOn = false
         keyHold?.shutdown()
         keyHold = nil
         if let tap = eventTap {
@@ -265,6 +276,8 @@ final class KeyboardMonitor: @unchecked Sendable {
         currentWordKeys = []
         prevWordKeys = []
         keysTypedSinceConversion = false
+        prevWordEnterHeld = false
+        syncEnterWatch()
     }
 
     private func fullReset() {
@@ -273,7 +286,61 @@ final class KeyboardMonitor: @unchecked Sendable {
         boundaryCount = 0
         currentWordKeys = []
         prevWordKeys = []
+        prevWordEnterHeld = false
         onPhraseReset?()
+        syncEnterWatch()
+    }
+
+    /// Was the last word ended by an Enter the hold tap is keeping back? Answers once: the caller
+    /// owns the Enter from then on and must release it (`KeyHold.releaseHeldEnter`) on every path.
+    func takeHeldEnter() -> Bool {
+        defer { prevWordEnterHeld = false }
+        return prevWordEnterHeld
+    }
+
+    /// The hold tap watches for an Enter while a word is being typed, so that the word can still be
+    /// decided and rewritten before the Enter reaches the application.
+    private func syncEnterWatch() {
+        let wanted = KeyHold.holdsEnterAfterAWord && keyHold != nil && currentWordLength > 0
+            && SettingsManager.shared.autoConvert && SettingsManager.shared.effectivelyEnabled
+            && !SettingsManager.shared.remoteDesktopMode
+        guard wanted != enterWatchOn else { return }
+        enterWatchOn = wanted
+        if wanted { keyDownsSinceWatch = 0 }
+        keyHold?.setEnterWatch(wanted)
+    }
+
+    /// The hold tap swallowed an Enter after a word. It never reaches the main tap, so the word
+    /// boundary is fired from here, with no boundary character to re-type. The letters typed just
+    /// before the Enter passed the hold tap first and may not have reached this thread yet: wait for
+    /// them (a few milliseconds at most), and if they never come, let the Enter go as typed.
+    fileprivate func enterWasHeld(expected: Int, attempt: Int) {
+        if keyDownsSinceWatch < expected, attempt < 25 {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.002) { [weak self] in
+                self?.enterWasHeld(expected: expected, attempt: attempt + 1)
+            }
+            return
+        }
+        enterWatchOn = false   // the tap ended its watch when it took the Enter
+        triggerArmed = false
+        lastTapTime = nil
+        guard currentWordLength > 0, keyDownsSinceWatch >= expected, SettingsManager.shared.autoConvert else {
+            // Delivered as typed. The Enter then reaches the main tap and resets the buffer, as it
+            // always did.
+            rslog("enter: held but nothing to decide (\(currentWordLength) key(s), seen \(keyDownsSinceWatch)/\(expected)) — delivering it")
+            keyHold?.releaseHeldEnter()
+            return
+        }
+        keysTypedSinceConversion = true
+        wordBeforeBoundaryLength = currentWordLength
+        boundaryCount = 0
+        prevWordKeys = currentWordKeys
+        prevWordBundleID = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
+        prevWordEnterHeld = true
+        currentWordLength = 0
+        currentWordKeys = []
+        rslog("enter: held after a word of \(prevWordKeys.count) key(s)")
+        fireWordBoundary()
     }
 
     /// A word ended on a space — if autoConvert is on, trigger the auto-path
@@ -288,6 +355,9 @@ final class KeyboardMonitor: @unchecked Sendable {
     /// Reset the buffer on a mouse click — otherwise the retype backspace erases the wrong
     /// thing (the cursor may have moved elsewhere).
     fileprivate func resetBuffersOnClick() {
+        // A click while an Enter is held: the caret may have moved, so the word is dropped and the
+        // Enter goes now. The auto path, if it is still to run, finds no keys and touches nothing.
+        keyHold?.releaseHeldEnter()
         onRealUserEvent?()
         triggerArmed = false
         lastTapTime = nil
@@ -299,6 +369,8 @@ final class KeyboardMonitor: @unchecked Sendable {
     // MARK: - Event Handling
 
     fileprivate func handleKeyDown(keyCode: UInt16, flags: CGEventFlags, char: Character? = nil) {
+        keyDownsSinceWatch += 1
+        defer { syncEnterWatch() }
         onRealUserEvent?()
         triggerArmed = false
         lastTapTime = nil
@@ -321,6 +393,7 @@ final class KeyboardMonitor: @unchecked Sendable {
 
         // Space — the only boundary we can come back through
         if keyCode == KC.space {
+            prevWordEnterHeld = false
             if currentWordLength > 0 {
                 wordBeforeBoundaryLength = currentWordLength
                 boundaryCount = 1

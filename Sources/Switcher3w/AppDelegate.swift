@@ -180,6 +180,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, @preconcurrency UNUser
     /// Last auto-conversion: word (as typed) + time. If the user
     /// immediately undoes it with the manual trigger — we offer to add the word to the exceptions.
     private var lastAutoConverted: (word: String, at: Date)?
+    /// The word being decided was ended by an Enter the hold tap is keeping back
+    /// (openspec/changes/convert-a-word-sent-with-enter). Set for the length of `handleAutoConvert`.
+    private var decidingEnterHeld = false
     /// Last capital correction (`ВІтаю` → `Вітаю`): the word as typed + time. Undone with the
     /// trigger straight away, the word joins `capitalsLeftAlone`.
     private var lastCapitalCorrection: (word: String, at: Date)?
@@ -751,7 +754,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, @preconcurrency UNUser
     /// Precision-first: on any uncertainty we do nothing. We don't touch the manual trigger.
     private func handleAutoConvert() {
         let startedAt = DispatchTime.now().uptimeNanoseconds
-        rslog("auto: fired")
+        // Taken first, before any guard can return: a held Enter is released on every path out of
+        // here. A rewrite started below has already joined the hold by then, so the Enter still
+        // goes after it.
+        let enterHeld = keyboardMonitor.takeHeldEnter()
+        decidingEnterHeld = enterHeld
+        defer {
+            if enterHeld {
+                decidingEnterHeld = false
+                keyboardMonitor.keyHold?.releaseHeldEnter()
+            }
+        }
+        rslog("auto: fired" + (enterHeld ? " (Enter held)" : ""))
         guard SettingsManager.shared.effectivelyEnabled else { rslog("auto: bail master-off"); return }
 #if SWITCHER_APPSTORE
         guard Purchases.shared.entitlement.allowsConversion else {
@@ -974,7 +988,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, @preconcurrency UNUser
             updateStatusIcon()
             lastAutoConverted = (decision.original, Date())
             rslog("auto: layout only → \(decision.targetLayoutID) — same text in \(decision.lang)")
-            caretIndicator?.conversionApplied(original: decision.original, converted: decision.converted)
+            caretIndicator?.conversionApplied(original: decision.original, converted: decision.converted,
+                                              undoable: !enterHeld)
             phraseTracker.record(keys: keys, shownText: decision.converted, spacesAfter: bc,
                                  kind: wordKind, ifGeneration: gen)
             return
@@ -1009,7 +1024,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, @preconcurrency UNUser
         var steps = [(text: insert, layoutID: decision.targetLayoutID)]
         // A capital correction has one step: the trigger puts the word back as typed. Offering
         // the other layouts' renderings of a word that is in the right layout would be noise.
-        if correction == nil, !capitalOnly,
+        // After an Enter there is nothing to cycle: the text may have been sent.
+        if correction == nil, !capitalOnly, !enterHeld,
            let plan = NWay.resolver.manualPlan(keys: keys, capsLock: capsLock,
                                                ambiguousLang: SettingsManager.shared.ambiguousLang) {
             steps += plan.candidates
@@ -1019,6 +1035,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, @preconcurrency UNUser
                   steps.map { $0.layoutID.components(separatedBy: ".").last ?? "?" }.joined(separator: "→"))
         }
         let kind = wordKind
+        guard enterAllowsRewrite() else { resetPhrase(); return }
         // Layout switch + bookkeeping only after the replacement really happened: if the user
         // kept typing, the injection aborts and both the text and the layout must stay theirs.
         _ = textConverter.beginCycle(home: home, steps: steps,
@@ -1033,7 +1050,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, @preconcurrency UNUser
             self.keyboardMonitor.markConverted()
             LayoutSwitcher.switchTo(layoutID: decision.targetLayoutID)
             self.updateStatusIcon()
-            if capitalOnly {
+            if enterHeld {
+                // No undo after an Enter: the trigger must not erase a message that has gone, and
+                // what it would learn from an undo cannot happen.
+                self.lastAutoConverted = nil
+                self.lastCapitalCorrection = nil
+                rslog(capitalOnly ? "caps: corrected (Enter held, no undo)" : "auto: converted before the Enter (no undo)")
+            } else if capitalOnly {
                 self.lastCapitalCorrection = (decision.original, Date())
                 self.lastAutoConverted = nil   // an undo now is about this word, not an earlier conversion
                 rslog("caps: corrected")
@@ -1044,11 +1067,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, @preconcurrency UNUser
             // Show what changed. Without this a successful fix is invisible: the text simply
             // becomes different under the user, with no hint that the app did it or how to undo.
             self.caretIndicator?.conversionApplied(original: decision.original,
-                                                   converted: decision.converted)
+                                                   converted: decision.converted,
+                                                   undoable: !enterHeld)
             if let correction { self.phraseTracker.confirm(correction, ifGeneration: gen) }
             self.phraseTracker.record(keys: keys, shownText: decision.converted,
                                       spacesAfter: bc, kind: kind, ifGeneration: gen)
         }
+    }
+
+    /// A rewrite of a word whose Enter is held may go ahead only while the Enter is still held: if
+    /// its limit has already delivered it, the line break is in the document after the word, and
+    /// erasing the word's length would erase the line break instead. True for a word ended by a
+    /// space. Claiming also stops the Enter's limit from delivering it into the rewrite.
+    private func enterAllowsRewrite() -> Bool {
+        guard decidingEnterHeld else { return true }
+        if keyboardMonitor.keyHold?.claimHeldEnter() == true { return true }
+        logAlways("enter: the Enter went before the decision (limit passed) — word left as typed")
+        return false
     }
 
     private static func explain(_ reason: CapitalCorrection.KeepReason) -> String {
@@ -1132,6 +1167,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, @preconcurrency UNUser
     /// directly instead of piling up too.
     private func settleHeldRun(toLang lang: String, layoutID: String, gen: Int) {
         guard let correction = phraseTracker.correction(toLang: lang, layoutID: layoutID) else { return }
+        guard enterAllowsRewrite() else { resetPhrase(); return }
+        let enterHeld = decidingEnterHeld
         let prevLayout = LayoutSwitcher.currentLayoutID()
         rslog("auto: \(heldRun) short words agree → \(lang), converting the run "
               + "(\(correction.correctedWords.count) word(s), erase \(correction.oldSegment.count))")
@@ -1147,7 +1184,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, @preconcurrency UNUser
             LayoutSwitcher.switchTo(layoutID: layoutID)
             self.updateStatusIcon()
             self.caretIndicator?.conversionApplied(original: correction.oldSegment.trimmingCharacters(in: .whitespaces),
-                                                   converted: correction.newSegment.trimmingCharacters(in: .whitespaces))
+                                                   converted: correction.newSegment.trimmingCharacters(in: .whitespaces),
+                                                   undoable: !enterHeld)
             self.phraseTracker.confirm(correction, ifGeneration: gen)
             self.settledLang = lang
         }
