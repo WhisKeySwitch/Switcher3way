@@ -7,8 +7,10 @@
 
     | words | n | total ms | password ms | dictionary ms |
     | --- | --- | --- | --- | --- |
-    | left alone (keep) | 8 | 14.3 to 37.5 | 10.7 to 25.2 | 2.6 to 22.8 |
-    | converted (`привіт`, `перевірка`, `journey`) | 3 | 94.5 to 129.6 | 0.9 to 42.4 | 86.7 to 105.7 |
+    | left alone (keep) | 7 | 17.0 to 37.5 | 10.7 to 25.2 | 2.7 to 22.8 |
+    | converted (`привіт`, `перевірка`, `journey`, and one of five keys) | 4 | 14.3 to 129.6 | 0.9 to 42.4 | 2.6 to 105.7 |
+
+    Corrected 23 December (merge check of #181): the first version put the 14.3 ms decision at 17:35:06 among the keeps (8 and 3); it was followed by `auto: convert 5 keys`.
 
   - The password check is 10 to 42 ms here. The 90 ms in `design.md` was the whole decision window measured for `hold-keys-during-rewrite`, not the check alone, so decision 2 saves less than the design assumed. The dictionary is the slow part of a conversion.
   - **Mac, same build, 23 December 2026, 05:39 to 05:54 UTC: 154 `auto: decided in` lines.** All typed in one session to feed the tap-cost runs of 1.2, not a day of ordinary use, so these are still not the 1.3 figures. Queued at most 1.2 ms. All lines together: total median 16.1 ms, 90th percentile 83.8.
