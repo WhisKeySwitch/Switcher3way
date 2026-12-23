@@ -384,17 +384,19 @@ permission state. `rslog(...)` is the logger; auto-convert decisions log as `aut
   `openspec/changes/log-why-the-tap-was-off`). Diagnostics only; nothing the app does changed. The
   2 s health check sometimes finds the main event tap disabled, and while it is off no keys are
   seen and words go undecided: a wrong-layout word was missed that way on 23 December 2026 at
-  15:41:37 UTC. The log holds five episodes (24 September, 13 November, 3, 7 and 23 December); one
-  carries the callback's timeout line, the other four say only that the tap was off. **No cause is
-  known and none is recorded.** Now each check that finds it off writes one `logAlways` line
+  15:41:37 UTC. Before this change the log held five episodes (24 September, 13 November, 3, 7 and
+  23 December 15:41); one carries the callback's timeout line, the other four say only that the
+  tap was off. **No cause is known and none is recorded.** Now each check that finds it off writes one `logAlways` line
   before the re-enable: `health: tap found off — secureInput=… front=… lastKey=…s ago timer=…s since
   last check (+…s late) hold=…`. The secure-input holder comes from the undocumented
   `kCGSSessionSecureInputPID`; measured on 27.3 it is present only while secure input is on and
   names the *responsible* application (a program run from VS Code's terminal reads as VS Code),
   else `pid=unknown`. `lastKey` is a time only, never the key. Installed on the development Mac as
-  test build `1.7.12-tapdiag-test-1`, which also carries #181's decision-timing line. **The line
-  has not been seen yet**: task 3.4 waits for the next real occurrence
-  (`grep "tap found off" ~/Library/Logs/Switcher3w/switcher3w.log`).
+  test build `1.7.12-tapdiag-test-1`, which also carries #181's decision-timing line. **One
+  reading so far**, the sixth episode, the same day at 16:59:18 UTC: `secureInput=false
+  front=com.viber.osx lastKey=0.0s ago timer=2.86s since last check (+0.86s late) hold=off`, and
+  the first re-enable took. One reading is not a pattern; collect more before drawing anything
+  from it (`grep "tap found off" ~/Library/Logs/Switcher3w/switcher3w.log`).
 
 - **macOS 1.7.12, released 17 December 2026: lone letters, and the UI against Apple's guidelines.**
   The first Mac build of the lone-letter rule (#166, Windows 0.9.0 entry below) and of the

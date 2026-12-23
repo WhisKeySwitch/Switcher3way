@@ -16,4 +16,4 @@
 - [x] 3.1 `openspec validate log-why-the-tap-was-off --strict`. Valid (after the requirement text was shortened below the 500-character warning).
 - [x] 3.2 `bash build_app.sh` builds. Built and signed (Developer ID), 23 December 2026. Not installed.
 - [x] 3.3 `swift test`, full suite, count and failures as printed. `Test Suite 'All tests' passed`: 218 tests, 1 skipped, 0 failures (23 December 2026).
-- [ ] 3.4 In the installed app: the next time the tap is found off, read the line. Not something a test can force without changing behaviour; left open until it happens.
+- [x] 3.4 In the installed app: the next time the tap is found off, read the line. Not something a test can force without changing behaviour; left open until it happens. Read in test build `1.7.12-tapdiag-test-1`, log line 40866: `2026-12-23 16:59:18 +0000: health: tap found off — secureInput=false front=com.viber.osx lastKey=0.0s ago timer=2.86s since last check (+0.86s late) hold=off`, then `tap: re-enable before=false after=true`. Every field present; written before the re-enable as specified. One reading; no cause drawn from it.
