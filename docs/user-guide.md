@@ -244,6 +244,27 @@ holds back when:
 
 Words in **Always convert** are converted even if the dictionary doesn't know them.
 
+**Words sent with Enter.** In a chat, Enter sends the message, so a word typed in the wrong layout
+used to go out as typed. Now, when you press Enter straight after a word, Switcher3Way holds the
+Enter back for a moment, decides about the word exactly as it would after a space, corrects it if
+it needs correcting, and then lets the Enter through, once. The message is sent corrected. Usually
+the wait is too short to notice; when the word is corrected it is a fraction of a second, and it is
+never longer than 1.5 seconds. A few things are different from a space:
+
+- **There is no undo.** The message has already gone, so the trigger does nothing afterwards, and
+  the badge shows no undo hint. If a word you meant is corrected, add it to **Never convert**.
+- **A short word sent on its own is left as typed** (a one-word `так` or `ok`), as it would be at
+  the end of any phrase. Tap the trigger *before* pressing Enter.
+- Shift+Enter (a new line in most chats) works the same way. Enter with ⌘, ⌃ or ⌥ (Ctrl or Alt on Windows) is a shortcut
+  and is never held.
+
+Turn it off with **Settings → Auto-fix → Fix a word sent with Enter**.
+
+**Words ended with Tab** can be handled the same way, but this is **off by default**: in a form,
+Tab moves to the next field, and fields often hold logins, codes and surnames rather than words.
+Turn it on with **Settings → Auto-fix → Fix a word ended with Tab**. The word is corrected in its
+field before the focus moves; Shift+Tab works too, and ⌘-Tab, ⌃-Tab and ⌥-Tab (Alt+Tab and Ctrl+Tab on Windows) are never held.
+
 **Ambiguous words and phrases.** A word valid in more than one of your Cyrillic languages converts to the
 *language for ambiguous words* (default: Ukrainian). Auto-fix then remembers the phrase you're
 typing (until Enter, a click, an arrow key, or an app switch). If a later word is valid in only
@@ -277,7 +298,7 @@ as you typed it — after which that word is left alone until you restart the ap
 
 ## Exceptions
 
-**Settings → Exceptions** manages all three lists in one place. Use the segmented
+**Settings → Exceptions** (on Windows, **Settings → Auto-fix**) manages all three lists in one place. Use the segmented
 filter to switch between them (counts shown live), the search field to find entries, and the
 **+ Add** button to add an app (file picker) or a word (text prompt). Select an entry and press
 **−** or the Delete key to remove it, or right-click it and choose **Remove**. Cmd-click and
@@ -295,7 +316,8 @@ The exception lists apply to **Auto-fix**; the manual trigger always obeys you.
 
 ## Settings reference
 
-Open with **⌘,** from the menu. Five tabs:
+Open with **⌘,** from the menu. Five tabs (four on Windows, where the exception lists are on the
+Auto-fix page):
 
 ### General
 
@@ -312,7 +334,7 @@ The automatic-conversion master switch, the **Language for ambiguous words** pop
 (Ukrainian / Russian / Do not convert, plus Bulgarian when a Bulgarian layout is enabled — see
 *Auto-fix* above), the optional **Fix two capitals at the start of a word** switch (off by
 default), and two switches for words that end without a space: **Fix a word sent with Enter**
-(on by default) and **Fix a word ended with Tab** (off by default).
+(on by default) and **Fix a word ended with Tab** (off by default) — see *Auto-fix* above.
 
 ### Exceptions
 
