@@ -38,7 +38,7 @@ A held Enter SHALL be delivered with the modifier state it was pressed with. Whe
 
 #### Scenario: A correct word sent with Enter
 - **WHEN** the user types a word that the system leaves alone and presses Enter
-- **THEN** the Enter SHALL be delivered once, without waiting for the password-field check or the diagnostic log
+- **THEN** the Enter SHALL be delivered once, as soon as the decision is made
 
 #### Scenario: Shift released before delivery
 - **WHEN** the user presses Shift+Enter after a word and releases Shift before the held Enter is delivered

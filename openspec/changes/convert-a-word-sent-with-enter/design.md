@@ -7,7 +7,8 @@ Both apps already hold keys during an automatic rewrite:
 - **Mac**: `KeyHold`, a second, active tap at the head of the stream on its own thread, enabled only while a rewrite runs. The main tap is listen-only unless the trigger needs an active tap.
 
 Measured costs that bear on this:
-- Mac: the decision arrives about 90 ms after the space, mostly the password check (AX calls into the frontmost app) and dictionary lookups (`hold-keys-during-rewrite`, task 3.1).
+- Mac: the decision arrives about 90 ms after the space, mostly the password check (AX calls into the frontmost app) and dictionary lookups (`hold-keys-during-rewrite`, task 3.1). Measured by itself in task 1.1, the decision for a word left alone is 15 ms at the 90th percentile in ordinary use, with the password check under 5; the 90 ms was the whole window to the rewrite.
+- Windows, task 1.1: the dictionary is about 1 ms, and the password check is nearly the whole decision, from about 10 ms at the 90th percentile on light targets to 105 to 110 ms on the heaviest test page.
 - Windows: a conversion holds the next keys for 300 to 400 ms at the 90th percentile (erase, retype and two read-back readings; archived `release-held-keys-before-the-read-back`).
 
 ## Goals / Non-Goals
@@ -31,13 +32,15 @@ The Enter is swallowed at the hook or tap when a word is buffered, and delivered
 
 A word is "buffered" when the current word has at least one key and focus has not moved since. An Enter with an empty buffer (after a space, on an empty line) passes straight through, as today, and still ends the phrase.
 
-### 2. Decide first, check the password field only for a conversion
+### 2. Windows only: decide first, check the password field only for a conversion
 
 The Enter waits for whatever comes before the release. Today the password check runs before the dictionary, because the `nway:` log line carries the word and must not be written for a password field. For an Enter that would put 90 ms of AX calls on every message sent on the Mac.
 
 So for an Enter-held word the order changes: evaluate silently, and if the outcome changes nothing on screen (keep, held, nil), release the Enter immediately, *then* run the password check and write the log line as today (suppressed in a password field, as today). Only a convert, ambiguous or rescued outcome waits for the password check before the rewrite. The log is unchanged in content: every decision still logs its reason, and nothing about a password field is written.
 
 Alternative considered: hold every Enter for the full decision as a space does. Simpler, but adds the decision time to every message sent. Measured first (task 1.1); if the whole decision is under the gate anyway, the reordering is dropped.
+
+**Gate outcome (task 1.3, 23 December 2026): kept on Windows, dropped on the Mac.** On the Mac the whole decision for a word left alone is 15.2 ms at the 90th percentile in ordinary use (86 ms longest), so the 90 ms above did not hold; the reordering would save about 5 ms and is not built. A Mac Enter-held word is decided in today's order, password check first, and the Enter waits for the whole decision as a space's rewrite does. On Windows the password check is the slow part (105 to 110 ms at the 90th percentile on the heaviest test page, the dictionary 4 ms at most), so the reordering is what keeps an Enter from waiting on it there.
 
 ### 3. Deliver the Enter with the modifiers it was pressed with
 

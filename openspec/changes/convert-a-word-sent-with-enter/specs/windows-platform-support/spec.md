@@ -11,6 +11,10 @@ The Windows build SHALL swallow, in its low-level keyboard hook, an Enter presse
 - **WHEN** the user goes on typing while the Enter is held
 - **THEN** those keys SHALL arrive after the Enter, in order, none lost and none doubled
 
+#### Scenario: A correct word sent with Enter waits only for the dictionary
+- **WHEN** the user types a word that is left alone and presses Enter
+- **THEN** the Enter SHALL be delivered once the dictionary has decided, without waiting for the password-field check, which runs after the Enter is delivered
+
 #### Scenario: The read-back of a conversion before a held Enter
 - **WHEN** a word is converted while its Enter is held
 - **THEN** the read-back SHALL expect the converted word at the caret with no boundary after it
