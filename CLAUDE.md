@@ -30,7 +30,7 @@ Windows terms (Win32/WinUI constraints, what the user sees), not by what macOS d
 pwsh windows/build-msi.ps1 -Version 0.4.0           # direct-download installer (WiX)
 pwsh windows/build-msix.ps1 -Version 0.4.0          # Store package → windows/dist/
 pwsh windows/build-msix.ps1 -Sideload -Sign         # a package you can actually install locally
-dotnet test windows/tests/Switcher3way.Core.Tests   # 363 tests, no app or permissions needed
+dotnet test windows/tests/Switcher3way.Core.Tests   # 373 tests, no app or permissions needed
 python windows/tools/verify-typo-guard.py           # drives the installed app, reads its own log
 ```
 
@@ -60,7 +60,7 @@ is how a whole test session once ran against the wrong binary. `windows/RELEASIN
   `%APPDATA%\Switcher3way\Logs\switcher3way.log`, or, on a Store install that never had the
   direct-download build, the same path under the package's `LocalCache\Roaming` (see the data-folder
   bullet below; Settings shows the real one). Diagnostics switches: `diaghint`, `diagtoast`,
-  `diagtoastoffer`, `diagcaret`, `diagcaretwinui`, `diagpw`, `diagrewrite`, `diagnochip`, `diagui`,
+  `diagtoastoffer`, `diagcaret`, `diagcaretwinui`, `diagpw`, `diagrewrite`, `diagnochip`, `diagui`, `diagenterstall`,
   `diagreview`, `diagreviewstore`, `diagupdate`, `diaglogfolder`, `selftest`. **Every auto decision is logged, including the decision to do nothing** — leaving a word
   alone is the app's most common action and moves nothing on screen, so without a reason line a guard
   that works and a guard that never ran leave identical evidence. That ambiguity has already produced
@@ -526,15 +526,20 @@ permission state. `rslog(...)` is the logger; auto-convert decisions log as `aut
   once, and the timing was left as it is. Open: after the limit the log says "the user typed on
   before the rewrite could start", which is not what happened; Tab in a rich-text box, a form
   that validates on leaving the field, a spreadsheet cell. The four new strings are unread by a
-  native speaker in 15 languages. **The Store
+  native speaker in 15 languages. Rerun on test package 0.10.0.1, built from the merged release
+  branch: Enter 27 of 27, Tab 13 of 13, in Notepad. **The Mac sources merged with this were not
+  compiled together:** `AppDelegate.swift`, `KeyHold.swift` and `KeyboardMonitor.swift` combine
+  the Enter work with #183 (the tap log), git merged them without conflict, `swift test` does not
+  run on the Windows machine, and the maintainer chose to merge without it. Build and test on the
+  Mac before any Mac release. **The Store
   build has no update check:** "Check for Updates…" is gone from the tray flyout and the fallback
   menu, and "Check for updates automatically" from Settings → Advanced, packaged builds only; the
   direct-download build keeps all three. The 0.8.1 window that pointed to the Store page is still
   in the code and only `diagupdate` opens it. **Exceptions is its own Settings tab**, the third of
   five, where it used to be the lower half of Auto-fix. Five tabs did not fit in 620 px (the last
   was cut off in Ukrainian), so the window is 720 wide, and the search box is on its own line: beside
-  the three segments it had always covered the third. The guides give the Windows path beside the
-  Mac one, since the Mac keeps Exceptions under Auto-fix. **Lone letters across a lock** (#172,
+  the three segments it had always covered the third. The Mac moved its list to a tab of its own on the same day (task 6.11 of the Enter change), so
+  the guides give one path, "Settings → Exceptions", for both. **Lone letters across a lock** (#172,
   Known issues) is in a Windows build for the first time and its two `Engine.cs` lines are now
   compiled. The main spec was edited directly for the first two; there is no OpenSpec change.
   Checked on test packages with their own identity, by element names through UI Automation and by
