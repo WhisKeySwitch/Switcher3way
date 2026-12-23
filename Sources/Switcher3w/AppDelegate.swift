@@ -180,8 +180,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, @preconcurrency UNUser
     /// Last auto-conversion: word (as typed) + time. If the user
     /// immediately undoes it with the manual trigger — we offer to add the word to the exceptions.
     private var lastAutoConverted: (word: String, at: Date)?
-    /// The word being decided was ended by an Enter the hold tap is keeping back
-    /// (openspec/changes/convert-a-word-sent-with-enter). Set for the length of `handleAutoConvert`.
+    /// The word being decided was ended by an Enter (or a Tab) the hold tap is keeping back
+    /// (openspec/changes/convert-a-word-sent-with-enter; a held Tab takes every Enter path). Set for the length of `handleAutoConvert`.
     private var decidingEnterHeld = false
     /// Last capital correction (`ВІтаю` → `Вітаю`): the word as typed + time. Undone with the
     /// trigger straight away, the word joins `capitalsLeftAlone`.
@@ -765,7 +765,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, @preconcurrency UNUser
                 keyboardMonitor.keyHold?.releaseHeldEnter()
             }
         }
-        rslog("auto: fired" + (enterHeld ? " (Enter held)" : ""))
+        rslog("auto: fired" + (enterHeld ? (keyboardMonitor.prevWordHeldKeyIsTab ? " (Tab held)" : " (Enter held)") : ""))
         guard SettingsManager.shared.effectivelyEnabled else { rslog("auto: bail master-off"); return }
 #if SWITCHER_APPSTORE
         guard Purchases.shared.entitlement.allowsConversion else {
@@ -1055,7 +1055,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, @preconcurrency UNUser
                 // what it would learn from an undo cannot happen.
                 self.lastAutoConverted = nil
                 self.lastCapitalCorrection = nil
-                rslog(capitalOnly ? "caps: corrected (Enter held, no undo)" : "auto: converted before the Enter (no undo)")
+                let key = keyboardMonitor.prevWordHeldKeyIsTab ? "Tab" : "Enter"
+                rslog(capitalOnly ? "caps: corrected (\(key) held, no undo)" : "auto: converted before the \(key) (no undo)")
             } else if capitalOnly {
                 self.lastCapitalCorrection = (decision.original, Date())
                 self.lastAutoConverted = nil   // an undo now is about this word, not an earlier conversion
@@ -1082,7 +1083,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, @preconcurrency UNUser
     private func enterAllowsRewrite() -> Bool {
         guard decidingEnterHeld else { return true }
         if keyboardMonitor.keyHold?.claimHeldEnter() == true { return true }
-        logAlways("enter: the Enter went before the decision (limit passed) — word left as typed")
+        logAlways(keyboardMonitor.prevWordHeldKeyIsTab
+                  ? "tab: the Tab went before the decision (limit passed) — word left as typed"
+                  : "enter: the Enter went before the decision (limit passed) — word left as typed")
         return false
     }
 

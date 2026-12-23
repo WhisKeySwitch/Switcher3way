@@ -110,9 +110,11 @@ final class KeyboardMonitor: @unchecked Sendable {
     /// The word in `prevWordKeys` was ended by an Enter that the hold tap is keeping back. The
     /// auto path takes it with `takeHeldEnter()` and must release the Enter on every path.
     private var prevWordEnterHeld = false
+    /// The held key that ended `prevWordKeys` was a Tab, not an Enter. For the log only.
+    private(set) var prevWordHeldKeyIsTab = false
     /// Whether the hold tap is watching for an Enter (a word is being typed). Cached so the tap is
     /// asked to change only when this does.
-    private var enterWatchOn = false
+    private var enterWatchOn: Set<Int64> = []
     /// Real key presses seen here since the watch was turned on. See `KeyHold.onEnterHeld`.
     private var keyDownsSinceWatch = 0
     /// issue #7: armed on a layout switch → on the first letter we play the layout sound.
@@ -212,8 +214,10 @@ final class KeyboardMonitor: @unchecked Sendable {
         CFRunLoopAddSource(CFRunLoopGetMain(), runLoopSource, .commonModes)
         CGEvent.tapEnable(tap: tap, enable: true)
         keyHold = KeyHold(location: tapLocation)
-        keyHold?.onEnterHeld = { [weak self] expected in self?.enterWasHeld(expected: expected, attempt: 0) }
-        enterWatchOn = false
+        keyHold?.onEnterHeld = { [weak self] expected, isTab in
+            self?.enterWasHeld(expected: expected, isTab: isTab, attempt: 0)
+        }
+        enterWatchOn = []
 
         rslog("Event tap created and enabled successfully")
         return true
@@ -246,7 +250,7 @@ final class KeyboardMonitor: @unchecked Sendable {
     }
 
     func stop() {
-        enterWatchOn = false
+        enterWatchOn = []
         keyHold?.shutdown()
         keyHold = nil
         if let tap = eventTap {
@@ -298,15 +302,21 @@ final class KeyboardMonitor: @unchecked Sendable {
         return prevWordEnterHeld
     }
 
-    /// The hold tap watches for an Enter while a word is being typed, so that the word can still be
-    /// decided and rewritten before the Enter reaches the application.
+    /// The hold tap watches for an Enter (and a Tab, if asked for) while a word is being typed, so
+    /// that the word can still be decided and rewritten before the key reaches the application.
+    /// Each key needs both its build constant and its setting; the settings are read on every key,
+    /// so a change in Settings applies from the next key typed.
     private func syncEnterWatch() {
-        let wanted = KeyHold.holdsEnterAfterAWord && keyHold != nil && currentWordLength > 0
-            && SettingsManager.shared.autoConvert && SettingsManager.shared.effectivelyEnabled
-            && !SettingsManager.shared.remoteDesktopMode
+        let settings = SettingsManager.shared
+        var wanted: Set<Int64> = []
+        if keyHold != nil, currentWordLength > 0, settings.autoConvert, settings.effectivelyEnabled,
+           !settings.remoteDesktopMode {
+            if KeyHold.holdsEnterAfterAWord, settings.convertOnEnter { wanted.formUnion(KeyHold.enterKeyCodes) }
+            if KeyHold.holdsTabAfterAWord, settings.convertOnTab { wanted.insert(KeyHold.tabKeyCode) }
+        }
         guard wanted != enterWatchOn else { return }
+        if enterWatchOn.isEmpty { keyDownsSinceWatch = 0 }
         enterWatchOn = wanted
-        if wanted { keyDownsSinceWatch = 0 }
         keyHold?.setEnterWatch(wanted)
     }
 
@@ -314,20 +324,21 @@ final class KeyboardMonitor: @unchecked Sendable {
     /// boundary is fired from here, with no boundary character to re-type. The letters typed just
     /// before the Enter passed the hold tap first and may not have reached this thread yet: wait for
     /// them (a few milliseconds at most), and if they never come, let the Enter go as typed.
-    fileprivate func enterWasHeld(expected: Int, attempt: Int) {
+    fileprivate func enterWasHeld(expected: Int, isTab: Bool, attempt: Int) {
         if keyDownsSinceWatch < expected, attempt < 25 {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.002) { [weak self] in
-                self?.enterWasHeld(expected: expected, attempt: attempt + 1)
+                self?.enterWasHeld(expected: expected, isTab: isTab, attempt: attempt + 1)
             }
             return
         }
-        enterWatchOn = false   // the tap ended its watch when it took the Enter
+        let name = isTab ? "tab" : "enter"
+        enterWatchOn = []   // the tap ended its watch when it took the key
         triggerArmed = false
         lastTapTime = nil
         guard currentWordLength > 0, keyDownsSinceWatch >= expected, SettingsManager.shared.autoConvert else {
             // Delivered as typed. The Enter then reaches the main tap and resets the buffer, as it
             // always did.
-            rslog("enter: held but nothing to decide (\(currentWordLength) key(s), seen \(keyDownsSinceWatch)/\(expected)) — delivering it")
+            rslog("\(name): held but nothing to decide (\(currentWordLength) key(s), seen \(keyDownsSinceWatch)/\(expected)) — delivering it")
             keyHold?.releaseHeldEnter()
             return
         }
@@ -337,9 +348,10 @@ final class KeyboardMonitor: @unchecked Sendable {
         prevWordKeys = currentWordKeys
         prevWordBundleID = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
         prevWordEnterHeld = true
+        prevWordHeldKeyIsTab = isTab
         currentWordLength = 0
         currentWordKeys = []
-        rslog("enter: held after a word of \(prevWordKeys.count) key(s)")
+        rslog("\(name): held after a word of \(prevWordKeys.count) key(s)")
         fireWordBoundary()
     }
 

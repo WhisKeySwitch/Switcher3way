@@ -33,8 +33,13 @@ final class KeyHold: @unchecked Sendable {
     /// Longest an Enter waits for its word's decision. Shorter than a rewrite's cap: the Enter
     /// usually sends a message, and the decision takes milliseconds (task 1.1 of the change).
     static let enterCapSeconds = 1.5
+    /// Rollback switch for holding a Tab that ends a word the same way (decision 8 of the change).
+    /// Separate from the Enter's, so either can be switched off alone. The user's setting
+    /// (`SettingsManager.convertOnTab`, off by default) is asked as well.
+    static let holdsTabAfterAWord = true
     /// Return and the numeric keypad's Enter.
-    private static let enterKeyCodes: Set<Int64> = [36, 76]
+    static let enterKeyCodes: Set<Int64> = [36, 76]
+    static let tabKeyCode: Int64 = 48
 
     private let lock = NSLock()
     private var keys = HeldKeys<CGEvent>()          // guarded by lock
@@ -42,15 +47,18 @@ final class KeyHold: @unchecked Sendable {
     private var runLoop: CFRunLoop?
     private let drainQueue = DispatchQueue(label: "com.switcher3w.hold", qos: .userInteractive)
     private let ack = DispatchSemaphore(value: 0)
-    /// The tap is watching for an Enter that ends a word: a word is being typed.   // guarded by lock
-    private var enterWatch = false
+    /// The keys the tap holds when they end a word (Return, keypad Enter, Tab, as the settings
+    /// allow). Empty when no word is being typed: the tap is not watching.   // guarded by lock
+    private var watchedKeys: Set<Int64> = []
+    private var enterWatch: Bool { !watchedKeys.isEmpty }
     /// Real key presses this tap let through since the watch began. A swallowed Enter never
     /// reaches the main tap, so the main thread is told about it directly; this count tells it
     /// whether the letters typed before the Enter have reached it yet.   // guarded by lock
     private var passedSinceWatch = 0
-    /// Called on the main thread when an Enter after a word has been swallowed, with how many key
-    /// presses the main tap must have seen since the watch began before the word is complete.
-    var onEnterHeld: ((Int) -> Void)?
+    /// Called on the main thread when an Enter (or a Tab) after a word has been swallowed, with how
+    /// many key presses the main tap must have seen since the watch began before the word is
+    /// complete, and whether the key was a Tab.
+    var onEnterHeld: ((Int, Bool) -> Void)?
 
     /// nil when the tap cannot be created. The caller then rewrites as before, with abort-and-
     /// restore as the only protection.
@@ -128,15 +136,19 @@ final class KeyHold: @unchecked Sendable {
 
     // MARK: - Driven by the word being typed
 
-    /// Watch for an Enter while a word is being typed. Call on the main thread, which is where the
-    /// word buffer lives. Turning the watch on enables the tap; turning it off disables it unless a
-    /// hold is running, whose end disables it.
-    func setEnterWatch(_ on: Bool) {
+    /// Watch for these keys while a word is being typed (empty: stop watching). Call on the main
+    /// thread, which is where the word buffer lives. Turning the watch on enables the tap; turning
+    /// it off disables it unless a hold is running, whose end disables it. Changing which keys are
+    /// watched leaves the count alone: the word being typed is the same word.
+    func setEnterWatch(_ keyCodes: Set<Int64>) {
         lock.lock()
         defer { lock.unlock() }
-        guard on != enterWatch else { return }
-        enterWatch = on
-        if on { passedSinceWatch = 0 }
+        guard keyCodes != watchedKeys else { return }
+        let wasOn = enterWatch
+        watchedKeys = keyCodes
+        let on = enterWatch
+        if on && !wasOn { passedSinceWatch = 0 }
+        guard on != wasOn else { return }
         guard let tap else { return }
         if on { CGEvent.tapEnable(tap: tap, enable: true) }
         else if !keys.isHolding { CGEvent.tapEnable(tap: tap, enable: false) }
@@ -163,7 +175,7 @@ final class KeyHold: @unchecked Sendable {
     /// Tear down with the main tap. Anything still held is sent on rather than lost.
     func shutdown() {
         lock.lock()
-        enterWatch = false
+        watchedKeys = []
         keys.releaseEnter()
         keys.endRewrite()
         var rest: [CGEvent] = []
@@ -245,9 +257,11 @@ final class KeyHold: @unchecked Sendable {
             return keys.offer(copy, isOwn: false) ? nil : Unmanaged.passUnretained(event)
         }
         guard enterWatch, type == .keyDown else { return Unmanaged.passUnretained(event) }
-        // Enter or Shift+Enter, pressed, not repeating. Command, Control and Option chords are
-        // shortcuts (send, new line in some apps); the main tap drops the word for them as today.
-        let isEnter = Self.enterKeyCodes.contains(event.getIntegerValueField(.keyboardEventKeycode))
+        // Enter or Shift+Enter (or Tab, Shift+Tab when watched), pressed, not repeating. Command,
+        // Control and Option chords are shortcuts (send, new line, Cmd+Tab, Ctrl+Tab); the main tap
+        // drops the word for them as today.
+        let keyCode = event.getIntegerValueField(.keyboardEventKeycode)
+        let isEnter = watchedKeys.contains(keyCode)
             && event.getIntegerValueField(.keyboardEventAutorepeat) == 0
             && event.flags.intersection([.maskCommand, .maskControl, .maskAlternate]).isEmpty
         guard isEnter, let copy = event.copy(), let token = keys.holdEnter(copy) else {
@@ -257,18 +271,20 @@ final class KeyHold: @unchecked Sendable {
         // The copy keeps the event's flags, so a Shift released before delivery still gives
         // Shift+Enter; the Shift release itself is queued behind it.
         let expected = passedSinceWatch
-        enterWatch = false
+        let isTab = keyCode == Self.tabKeyCode
+        watchedKeys = []
         drainQueue.asyncAfter(deadline: .now() + Self.enterCapSeconds) { [weak self] in
             guard let self else { return }
             self.lock.lock()
             let expired = self.keys.expireEnter(token)
             self.lock.unlock()
             guard expired else { return }
-            logAlways("enter: no decision within \(Self.enterCapSeconds) s — delivering the Enter, word left as typed")
+            logAlways(isTab ? "tab: no decision within \(Self.enterCapSeconds) s — delivering the Tab, word left as typed"
+                            : "enter: no decision within \(Self.enterCapSeconds) s — delivering the Enter, word left as typed")
             self.drain()
         }
         let notify = onEnterHeld
-        DispatchQueue.main.async { notify?(expected) }
+        DispatchQueue.main.async { notify?(expected, isTab) }
         return nil
     }
 }

@@ -215,6 +215,22 @@ final class SettingsWindowController {
         masterBox.addRow(FormUI.row(title: L10n.settingsFixTwoCapitals,
                                     subtitle: L10n.settingsFixTwoCapitalsHint,
                                     control: capitals))
+        // A word ended with Enter (on by default) or Tab (off by default) is held and corrected
+        // before the key goes through (openspec/changes/convert-a-word-sent-with-enter).
+        let onEnter = FormUI.makeSwitch(isOn: settings.convertOnEnter,
+                                        target: self, action: #selector(convertOnEnterChanged))
+        onEnter.isEnabled = settings.autoConvert
+        convertOnEnterSwitch = onEnter
+        masterBox.addRow(FormUI.row(title: L10n.settingsConvertOnEnter,
+                                    subtitle: L10n.settingsConvertOnEnterHint,
+                                    control: onEnter))
+        let onTab = FormUI.makeSwitch(isOn: settings.convertOnTab,
+                                      target: self, action: #selector(convertOnTabChanged))
+        onTab.isEnabled = settings.autoConvert
+        convertOnTabSwitch = onTab
+        masterBox.addRow(FormUI.row(title: L10n.settingsConvertOnTab,
+                                    subtitle: L10n.settingsConvertOnTabHint,
+                                    control: onTab))
 
         // Language for uk/ru-ambiguous words (phrase-aware-ambiguity): Ukrainian (default) /
         // Russian / do not convert. Read live — no restart needed.
@@ -446,10 +462,23 @@ final class SettingsWindowController {
         NWay.resolver.repairsLayoutOnlySlips = sender.state == .on
     }
 
+    private weak var convertOnEnterSwitch: NSSwitch?
+    private weak var convertOnTabSwitch: NSSwitch?
+
+    @objc private func convertOnEnterChanged(_ sender: NSSwitch) {
+        SettingsManager.shared.convertOnEnter = sender.state == .on
+    }
+
+    @objc private func convertOnTabChanged(_ sender: NSSwitch) {
+        SettingsManager.shared.convertOnTab = sender.state == .on
+    }
+
     @objc private func autoConvertChanged(_ sender: NSSwitch) {
         let enabled = sender.state == .on
         SettingsManager.shared.autoConvert = enabled
         fixTwoCapitalsSwitch?.isEnabled = enabled
+        convertOnEnterSwitch?.isEnabled = enabled
+        convertOnTabSwitch?.isEnabled = enabled
         onAutoConvertChanged?(enabled)
     }
 

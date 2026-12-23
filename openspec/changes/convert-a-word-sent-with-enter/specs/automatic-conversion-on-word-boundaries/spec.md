@@ -56,7 +56,7 @@ A conversion followed by its held Enter SHALL NOT be undoable by the trigger, be
 - **THEN** the system SHALL NOT erase or retype anything
 
 ### Requirement: Hold the Tab that ends a word
-When the user presses Tab while a word is buffered, the system SHALL treat it as it treats an Enter that ends a word: hold it back until the word has been decided, convert the word exactly when it would be converted after a space, replacing only the word, deliver the Tab exactly once with the Shift state it was pressed with, on every path and within the same limit, and offer no undo afterwards. A Tab with no word buffered SHALL pass through at once, and a Tab pressed with Ctrl or Alt SHALL never be held.
+When the user presses Tab while a word is buffered, the system SHALL treat it as it treats an Enter that ends a word: hold it back until the word has been decided, convert the word exactly when it would be converted after a space, replacing only the word, deliver the Tab exactly once with the Shift state it was pressed with, on every path and within the same limit, and offer no undo afterwards.
 
 #### Scenario: A wrong-layout word followed by Tab
 - **WHEN** the user types a word on the wrong layout that the system would convert after a space, and presses Tab
@@ -66,6 +66,10 @@ When the user presses Tab while a word is buffered, the system SHALL treat it as
 - **WHEN** the user presses Shift+Tab after a word and releases Shift before the held Tab is delivered
 - **THEN** the system SHALL deliver Shift+Tab, not Tab
 
+#### Scenario: Tab with no word buffered
+- **WHEN** the user presses Tab after a space, on an empty line, or after the focus has moved
+- **THEN** the system SHALL deliver the Tab at once and SHALL NOT hold it
+
 #### Scenario: Switching windows
-- **WHEN** the user presses Alt+Tab or Ctrl+Tab after a word
+- **WHEN** the user presses Alt+Tab or Ctrl+Tab after a word (Cmd+Tab, Ctrl+Tab or Option+Tab on macOS)
 - **THEN** the system SHALL NOT hold the key and SHALL NOT convert the word
