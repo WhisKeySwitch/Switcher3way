@@ -1285,6 +1285,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, @preconcurrency UNUser
     }
 
     @objc private func systemInputSourceChanged() {
+        MainStallWatch.shared.mark("layout-change notification")
         updateStatusIcon()
         keyboardMonitor.soundArmed = true  // issue #7: the next letter will play the layout sound
     }

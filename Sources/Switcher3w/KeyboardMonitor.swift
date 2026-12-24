@@ -325,7 +325,9 @@ final class KeyboardMonitor: @unchecked Sendable {
         guard wanted != enterWatchOn else { return }
         if enterWatchOn.isEmpty { keyDownsSinceWatch = 0 }
         enterWatchOn = wanted
+        MainStallWatch.shared.mark("key: set the hold tap's watch (\(wanted.isEmpty ? "off" : "on"))")
         keyHold?.setEnterWatch(wanted)
+        MainStallWatch.shared.mark("key: watch set")
     }
 
     /// The hold tap swallowed an Enter after a word. It never reaches the main tap, so the word
@@ -402,7 +404,9 @@ final class KeyboardMonitor: @unchecked Sendable {
     fileprivate func handleKeyDown(keyCode: UInt16, flags: CGEventFlags, char: Character? = nil) {
         keyDownsSinceWatch += 1
         defer { syncEnterWatch() }
+        MainStallWatch.shared.mark("key: real-input notice")
         onRealUserEvent?()
+        MainStallWatch.shared.mark("key: buffering")
         triggerArmed = false
         lastTapTime = nil
         keysTypedSinceConversion = true
@@ -442,6 +446,7 @@ final class KeyboardMonitor: @unchecked Sendable {
 
         // Enter, Tab — full reset
         if keyCode == KC.enter || keyCode == KC.tab {
+            MainStallWatch.shared.mark("key: Enter/Tab reset")
             fullReset()
             return
         }
@@ -536,7 +541,13 @@ final class KeyboardMonitor: @unchecked Sendable {
         let id1 = SettingsManager.shared.layout1ID.isEmpty
             ? LayoutSwitcher.autoDetectID1(from: sources) : SettingsManager.shared.layout1ID
         let name = LayoutSwitcher.currentLayoutID() == id1 ? "Tink" : "Pop"
+        MainStallWatch.shared.mark("key: layout sound")
+        let t0 = ProcessInfo.processInfo.systemUptime
         NSSound(named: name)?.play()
+        let took = ProcessInfo.processInfo.systemUptime - t0
+        // Task 4.2: the first sound a process plays starts its audio system, on this thread.
+        let line = "timing: layout sound \(Int((took * 1000).rounded())) ms"
+        if took > 0.25 { logAlways(line) } else { rslog(line) }
     }
 
     /// Returns true if the event should be "eaten" (only Caps Lock in consume mode).
@@ -672,6 +683,9 @@ private func keyboardCallback(
 
     let monitor = Unmanaged<KeyboardMonitor>.fromOpaque(userInfo).takeUnretainedValue()
     if type == .keyDown { monitor.lastKeyDownUptime = ProcessInfo.processInfo.systemUptime }
+    let replayed = event.getIntegerValueField(.eventSourceUserData) == kSwitcher3wReplayMarker
+    MainStallWatch.shared.mark("key: callback type=\(type.rawValue)\(replayed ? " replayed" : "")")
+    defer { MainStallWatch.shared.mark("key: callback done") }
 
     // A held key coming back. It is handled below like any key the user typed; afterwards the
     // hold is told the main thread has finished with it. The hop is queued behind anything the
