@@ -293,7 +293,7 @@ on a machine that is not a Mac.
   `com.switcher3w.*` strings; `migrateLegacyDefaults()` (called from main.swift before any
   settings read) copies old `com.ruswitcher.*` values once — old keys stay as rollback insurance.
 - **`SettingsWindowController.swift`** — Settings as `NSTabViewController` toolbar tabs
-  (System-Settings style): General / Auto-fix / Advanced / About, grouped forms with
+  (System-Settings style): General / Auto-fix / Exceptions / Advanced / About, grouped forms with
   `NSSwitch`es, Auto Layout throughout (no more hand-placed frames).
 - **`FormUI.swift`** — `FormBox` (grouped box with hairline row separators) + row/header/
   footnote/badge factories shared by Settings tabs and the onboarding checklist.
@@ -397,6 +397,40 @@ permission state. `rslog(...)` is the logger; auto-convert decisions log as `aut
   front=com.viber.osx lastKey=0.0s ago timer=2.86s since last check (+0.86s late) hold=off`, and
   the first re-enable took. One reading is not a pattern; collect more before drawing anything
   from it (`grep "tap found off" ~/Library/Logs/Switcher3w/switcher3w.log`).
+
+- **Both ports, in the Windows 0.10.0 build and unreleased on the Mac: a word sent with Enter, or
+  ended with Tab, is corrected** (23 December
+  2026, PR #182, `openspec/changes/convert-a-word-sent-with-enter`). A user's mail: one
+  wrong-layout word sent with Enter in Viber, Teams or Telegram was never corrected, because the
+  Enter had reached the application before the decision and cannot be re-typed (re-issuing it
+  would send the message twice). Now the key is **held** while a word is buffered (Mac: the
+  `KeyHold` tap watches for it; Windows: the keyboard hook), the word is decided as after a space,
+  rewritten alone with no boundary, and the key is delivered **once**, with its Shift, through one
+  idempotent release; a 1.5 s limit delivers it with the word as typed. No undo afterwards (the
+  message has gone; the trigger answers "Nothing to convert", the chip has no undo hint). Ctrl, Alt
+  and Cmd chords are never held. Settings, Auto-fix: **"Fix a word sent with Enter" (on by
+  default) and "Fix a word ended with Tab" (off by default**, because form fields hold logins and
+  codes; that risk is not measured), read on every key; constants `holdsEnterAfterAWord` /
+  `holdsTabAfterAWord` (Windows `HoldsEnterAfterAWord` / `HoldsTabAfterAWord`) are the rollback.
+  **Measured before building** (gate 1.3, a day's sample or less): 90th percentile of a word left
+  alone, Mac whole decision 15.2 ms (dictionary 11.1), the active tap 0.34 ms per key; Windows
+  dictionary 0.8 ms in own typing, whole decision up to 105 to 110 ms on mid-weight pages because
+  of the password check, so **Windows decides before the password check for a held key and checks
+  it only for a conversion; the Mac keeps today's order.** **Run:** Windows test packages 0.9.0.31
+  to 0.9.0.34 scripted (Notepad 27 of 27 and 13 of 13, Edge pages 16 of 16 and 12 of 12, typing on
+  0 to 300 ms behind with nothing lost or doubled, the 1.5 s limit at 1,496 ms, the constant off)
+  and by the user in Telegram, Viber and Teams, a web form and an editor; Mac test builds
+  `1.7.12-enter-hold-1` and `-enter-tab-1` typed by the user in TextEdit, Telegram, Viber and a
+  browser form, both switches. A held key waits a few ms for a word left alone, about 250 to 375 ms
+  for a Windows conversion, 75 to 116 ms for a Mac one. **Next to a suggestion popup the held key
+  goes to the popup if it is already open**: Telegram `:smile` converted and the Enter picked the
+  emoji, sending nothing; a username converted and sent as a mention, one message. The user chose
+  not to add a wait. The Mac limit was seen in TextEdit with `diagenterstall` (task 4.5), which is a switch of the
+  Mac app as well as the Windows one. Not done: Mac typing on behind the key, the Mac constants, Teams
+  @mention, a rich-text box, a heavy page. A short word sent alone still stays as typed (Known
+  issues). The Mac Settings gained an **Exceptions tab** for the list, which no longer fits on
+  Auto-fix (Windows 0.10.0 moved its list to a tab of its own too). One wrong-layout word in the Mac test was missed while
+  the main event tap was off (the `log-why-the-tap-was-off` entry below), not attributed to this.
 
 - **macOS 1.7.12, released 17 December 2026: lone letters, and the UI against Apple's guidelines.**
   The first Mac build of the lone-letter rule (#166, Windows 0.9.0 entry below) and of the
