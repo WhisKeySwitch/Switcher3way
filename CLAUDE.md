@@ -425,7 +425,8 @@ permission state. `rslog(...)` is the logger; auto-convert decisions log as `aut
   for a Windows conversion, 75 to 116 ms for a Mac one. **Next to a suggestion popup the held key
   goes to the popup if it is already open**: Telegram `:smile` converted and the Enter picked the
   emoji, sending nothing; a username converted and sent as a mention, one message. The user chose
-  not to add a wait. Not done: Mac typing on behind the key, the Mac limit and constants, Teams
+  not to add a wait. The Mac limit was seen in TextEdit with `diagenterstall` (task 4.5), which is a switch of the
+  Mac app as well as the Windows one. Not done: Mac typing on behind the key, the Mac constants, Teams
   @mention, a rich-text box, a heavy page. A short word sent alone still stays as typed (Known
   issues). The Mac Settings gained an **Exceptions tab** for the list, which no longer fits on
   Auto-fix (Windows 0.10.0 moved its list to a tab of its own too). One wrong-layout word in the Mac test was missed while
