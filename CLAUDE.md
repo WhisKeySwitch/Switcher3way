@@ -406,8 +406,12 @@ permission state. `rslog(...)` is the logger; auto-convert decisions log as `aut
   for a Windows conversion, 75 to 116 ms for a Mac one. **Next to a suggestion popup the held key
   goes to the popup if it is already open**: Telegram `:smile` converted and the Enter picked the
   emoji, sending nothing; a username converted and sent as a mention, one message. The user chose
-  not to add a wait. Not done: Mac typing on behind the key, the Mac limit and constants, Teams
-  @mention, a rich-text box, a heavy page. A short word sent alone still stays as typed (Known
+  not to add a wait. **On the Mac the first conversion after a launch froze the main thread for
+  about 2.5 s** in 3 of 4 scripted runs (24 December), long enough for macOS to switch the main
+  tap off and a word to go unseen; the layout sound, played on the main thread on the first held
+  letter sent back, measured 143 ms there and now plays on its own queue, after which 2 of 2 such
+  runs were clean. Not proven to be the cause; `MainStallWatch` (debug logging) names the step
+  if it recurs. Not done: the Mac constants off, Teams @mention, a rich-text box, a heavy page. A short word sent alone still stays as typed (Known
   issues). The Mac Settings gained an **Exceptions tab** for the list, which no longer fits on
   Auto-fix (Windows keeps it on Auto-fix). One wrong-layout word in the Mac test was missed while
   the main event tap was off (the `log-why-the-tap-was-off` entry below), not attributed to this.
