@@ -209,6 +209,11 @@ final class KeyHold: @unchecked Sendable {
     /// acknowledgement is queued behind the word-boundary handler, so by the time it arrives a
     /// rewrite, if there is one, has begun and `next` answers `.paused`.
     private func drain() {
+        // How long the main thread took to acknowledge, for task 4.2 of convert-a-word-sent-with-
+        // enter: a drain that ran into the ack timeout is a main thread that was busy. Diagnostics.
+        let started = ProcessInfo.processInfo.systemUptime
+        var slowestAck: TimeInterval = 0
+        var ackTimeouts = 0
         while true {
             lock.lock()
             let next = keys.next()
@@ -220,13 +225,23 @@ final class KeyHold: @unchecked Sendable {
                 return
             case .finished:
                 // A count, never the keys: this log must not be able to reconstruct what was typed.
-                if count > 0 { rslog("hold: \(count) key event(s) held during a rewrite and sent on") }
+                if count > 0 {
+                    let took = ProcessInfo.processInfo.systemUptime - started
+                    let line = "hold: \(count) key event(s) held during a rewrite and sent on in "
+                        + "\(Int((took * 1000).rounded())) ms, slowest acknowledgement "
+                        + "\(Int((slowestAck * 1000).rounded())) ms, \(ackTimeouts) timed out"
+                    if ackTimeouts > 0 { logAlways(line) } else { rslog(line) }
+                }
                 return
             case .deliver(let event):
                 while ack.wait(timeout: .now()) == .success {}   // discard stale acknowledgements
                 let waits = event.type == .keyDown || event.type == .flagsChanged
                 post(event)
-                if waits { _ = ack.wait(timeout: .now() + Self.ackTimeout) }
+                if waits {
+                    let t0 = ProcessInfo.processInfo.systemUptime
+                    if ack.wait(timeout: .now() + Self.ackTimeout) == .timedOut { ackTimeouts += 1 }
+                    slowestAck = max(slowestAck, ProcessInfo.processInfo.systemUptime - t0)
+                }
                 else { usleep(1_000) }
             }
         }
