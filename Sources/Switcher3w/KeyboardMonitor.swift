@@ -537,18 +537,26 @@ final class KeyboardMonitor: @unchecked Sendable {
     private func playLayoutSoundIfArmed() {
         guard soundArmed, SettingsManager.shared.keySound else { return }
         soundArmed = false
+        MainStallWatch.shared.mark("key: layout sound (choosing)")
+        let t0 = ProcessInfo.processInfo.systemUptime
         let sources = LayoutSwitcher.installedLayouts()
         let id1 = SettingsManager.shared.layout1ID.isEmpty
             ? LayoutSwitcher.autoDetectID1(from: sources) : SettingsManager.shared.layout1ID
         let name = LayoutSwitcher.currentLayoutID() == id1 ? "Tink" : "Pop"
-        MainStallWatch.shared.mark("key: layout sound")
-        let t0 = ProcessInfo.processInfo.systemUptime
-        NSSound(named: name)?.play()
-        let took = ProcessInfo.processInfo.systemUptime - t0
-        // Task 4.2: the first sound a process plays starts its audio system, on this thread.
-        let line = "timing: layout sound \(Int((took * 1000).rounded())) ms"
-        if took > 0.25 { logAlways(line) } else { rslog(line) }
+        let choosing = ProcessInfo.processInfo.systemUptime - t0
+        // Played off this thread: the main tap runs here, and the sound took 8 to 23 ms a play
+        // and 143 ms the first time (convert-a-word-sent-with-enter task 4.2), long enough on a
+        // cold start for macOS to switch the tap off. The layout lookup stays here, with TIS.
+        Self.soundQueue.async {
+            let t1 = ProcessInfo.processInfo.systemUptime
+            NSSound(named: name)?.play()
+            let playing = ProcessInfo.processInfo.systemUptime - t1
+            rslog("timing: layout sound — chosen in \(Int((choosing * 1000).rounded())) ms on the main thread, "
+                  + "started in \(Int((playing * 1000).rounded())) ms off it")
+        }
     }
+
+    private static let soundQueue = DispatchQueue(label: "com.switcher3w.layoutsound", qos: .userInitiated)
 
     /// Returns true if the event should be "eaten" (only Caps Lock in consume mode).
     fileprivate func handleFlagsChanged(flags: CGEventFlags, keyCode: UInt16) -> Bool {
