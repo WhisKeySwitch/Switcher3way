@@ -61,7 +61,7 @@ public sealed partial class SettingsWindow : Window
         _onChanged = onChanged;
         _onRate = onRate;
         this.InitializeComponent();
-        AppWindow.Resize(new SizeInt32(620, 660));
+        AppWindow.Resize(new SizeInt32(720, 660));   // five tabs: 620 cut the last one off in Ukrainian
 
         _loading = true;
         EnableToggle.IsOn = _s.Enabled;
@@ -81,6 +81,7 @@ public sealed partial class SettingsWindow : Window
         OnEnterToggle.IsEnabled = OnTabToggle.IsEnabled = _s.AutoFix;   // so do these
         RebuildAmbiguousCombo();
         UpdatesToggle.IsOn = _s.CheckForUpdates;
+        UpdatesCard.Visibility = PackageInfo.IsPackaged ? Visibility.Collapsed : Visibility.Visible;
         DebugToggle.IsOn = _s.DebugLog;
         LogPathText.Text = Diagnostics.FilePath;
 
@@ -153,6 +154,7 @@ public sealed partial class SettingsWindow : Window
     {
         TabGeneral.Text = Loc.T("settings.tab.general");
         TabAutoFix.Text = Loc.T("settings.tab.autofix");
+        TabExceptions.Text = Loc.T("settings.group.exceptions");
         TabAdvanced.Text = Loc.T("settings.tab.advanced");
         TabAbout.Text = Loc.T("settings.tab.about");
 
@@ -169,7 +171,6 @@ public sealed partial class SettingsWindow : Window
         D_OnTab.Text = Loc.T("settings.autofix.onTab.desc");
         T_Amb.Text = Loc.T("settings.autofix.ambiguousLang");
         T_AmbHint.Text = Loc.T("settings.autofix.ambiguousLang.hint");
-        T_Exceptions.Text = Loc.T("settings.group.exceptions");
         T_Updates.Text = Loc.T("settings.checkUpdates");
         T_Debug.Text = Loc.T("settings.debugLog");
         T_Tagline.Text = Loc.T("win.tagline");
@@ -250,6 +251,7 @@ public sealed partial class SettingsWindow : Window
     {
         GeneralPanel.Visibility = Tabs.SelectedItem == TabGeneral ? Visibility.Visible : Visibility.Collapsed;
         AutoFixPanel.Visibility = Tabs.SelectedItem == TabAutoFix ? Visibility.Visible : Visibility.Collapsed;
+        ExceptionsPanel.Visibility = Tabs.SelectedItem == TabExceptions ? Visibility.Visible : Visibility.Collapsed;
         AdvancedPanel.Visibility = Tabs.SelectedItem == TabAdvanced ? Visibility.Visible : Visibility.Collapsed;
         AboutPanel.Visibility = Tabs.SelectedItem == TabAbout ? Visibility.Visible : Visibility.Collapsed;
     }
@@ -322,7 +324,7 @@ public sealed partial class SettingsWindow : Window
     /// </summary>
     internal void FocusSearchForDiagnostics()
     {
-        Tabs.SelectedItem = TabAutoFix;
+        Tabs.SelectedItem = TabExceptions;
         ExcSearch.Text = "тест";
         ExcSearch.Focus(FocusState.Programmatic);
         ExcSearch.Select(ExcSearch.Text.Length, 0);

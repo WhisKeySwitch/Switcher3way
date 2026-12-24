@@ -30,7 +30,7 @@ Windows terms (Win32/WinUI constraints, what the user sees), not by what macOS d
 pwsh windows/build-msi.ps1 -Version 0.4.0           # direct-download installer (WiX)
 pwsh windows/build-msix.ps1 -Version 0.4.0          # Store package → windows/dist/
 pwsh windows/build-msix.ps1 -Sideload -Sign         # a package you can actually install locally
-dotnet test windows/tests/Switcher3way.Core.Tests   # 363 tests, no app or permissions needed
+dotnet test windows/tests/Switcher3way.Core.Tests   # 373 tests, no app or permissions needed
 python windows/tools/verify-typo-guard.py           # drives the installed app, reads its own log
 ```
 
@@ -60,7 +60,7 @@ is how a whole test session once ran against the wrong binary. `windows/RELEASIN
   `%APPDATA%\Switcher3way\Logs\switcher3way.log`, or, on a Store install that never had the
   direct-download build, the same path under the package's `LocalCache\Roaming` (see the data-folder
   bullet below; Settings shows the real one). Diagnostics switches: `diaghint`, `diagtoast`,
-  `diagtoastoffer`, `diagcaret`, `diagcaretwinui`, `diagpw`, `diagrewrite`, `diagnochip`, `diagui`,
+  `diagtoastoffer`, `diagcaret`, `diagcaretwinui`, `diagpw`, `diagrewrite`, `diagnochip`, `diagui`, `diagenterstall`,
   `diagreview`, `diagreviewstore`, `diagupdate`, `diaglogfolder`, `selftest`. **Every auto decision is logged, including the decision to do nothing** — leaving a word
   alone is the app's most common action and moves nothing on screen, so without a reason line a guard
   that works and a guard that never ran leave identical evidence. That ambiguity has already produced
@@ -412,6 +412,24 @@ permission state. `rslog(...)` is the logger; auto-convert decisions log as `aut
   Auto-fix (Windows keeps it on Auto-fix). One wrong-layout word in the Mac test was missed while
   the main event tap was off (the `log-why-the-tap-was-off` entry below), not attributed to this.
 
+- **macOS, unreleased: the circumstances of a disabled tap are logged** (23 December 2026, #183,
+  `openspec/changes/log-why-the-tap-was-off`). Diagnostics only; nothing the app does changed. The
+  2 s health check sometimes finds the main event tap disabled, and while it is off no keys are
+  seen and words go undecided: a wrong-layout word was missed that way on 23 December 2026 at
+  15:41:37 UTC. Before this change the log held five episodes (24 September, 13 November, 3, 7 and
+  23 December 15:41); one carries the callback's timeout line, the other four say only that the
+  tap was off. **No cause is known and none is recorded.** Now each check that finds it off writes one `logAlways` line
+  before the re-enable: `health: tap found off — secureInput=… front=… lastKey=…s ago timer=…s since
+  last check (+…s late) hold=…`. The secure-input holder comes from the undocumented
+  `kCGSSessionSecureInputPID`; measured on 27.3 it is present only while secure input is on and
+  names the *responsible* application (a program run from VS Code's terminal reads as VS Code),
+  else `pid=unknown`. `lastKey` is a time only, never the key. Installed on the development Mac as
+  test build `1.7.12-tapdiag-test-1`, which also carries #181's decision-timing line. **One
+  reading so far**, the sixth episode, the same day at 16:59:18 UTC: `secureInput=false
+  front=com.viber.osx lastKey=0.0s ago timer=2.86s since last check (+0.86s late) hold=off`, and
+  the first re-enable took. One reading is not a pattern; collect more before drawing anything
+  from it (`grep "tap found off" ~/Library/Logs/Switcher3w/switcher3w.log`).
+
 - **macOS 1.7.12, released 17 December 2026: lone letters, and the UI against Apple's guidelines.**
   The first Mac build of the lone-letter rule (#166, Windows 0.9.0 entry below) and of the
   guidelines change (#162, entry below). No other code since 1.7.11. Built from `87c839b`, tagged
@@ -538,6 +556,49 @@ permission state. `rslog(...)` is the logger; auto-convert decisions log as `aut
   the wait needs a field that already holds a paragraph. The 0.8.1 heavy page was not kept and was
   rebuilt from its description; it may be lighter than the original, which logged catch-ups up to
   1,122 ms. The development machine held a Store-signed 0.9.0.0 on this day.
+
+- **Windows 0.10.0, built 23 December 2026, not submitted.** Four things over 0.9.0. **A word
+  ended with Enter or Tab is converted before the key goes through**
+  (`openspec/changes/convert-a-word-sent-with-enter`, still open). The key is swallowed in the
+  keyboard hook when a word is buffered and put at the head of the hold queue; the word is decided
+  and rewritten with no boundary; then the key is sent on once. For a held word the dictionary is
+  asked before the password check, and the key is released early when nothing can be rewritten
+  (1 to 8 ms). A 1.5 s limit delivers an undecided key and forbids the late rewrite, as do a click
+  and a change of window. There is no undo after it: no cycle is seeded and the chip has no
+  trigger hint. Two switches on the Auto-fix tab, `ConvertOnEnter` (on by default) and
+  `ConvertOnTab` (off by default, because form fields often hold logins and codes); the constants
+  `HoldsEnterAfterAWord` and `HoldsTabAfterAWord` in `KeyboardMonitor` are the build's rollback.
+  `diagenterstall` stalls the decision for 3 s to force the limit. Scripted: Enter in Notepad 27
+  of 27 and on a local page in Edge 16 of 16, Tab 13 of 13 and 12 of 12, every held key sent on
+  once, every rewrite `Ok`. By hand, on the maintainer's word: Telegram, Viber, Teams, a web
+  form, an editor's completion list. **Beside a suggestion popup the key picks the suggestion**
+  and sends nothing; a username typed on the Ukrainian layout was converted and sent as a mention
+  once, and the timing was left as it is. Open: after the limit the log says "the user typed on
+  before the rewrite could start", which is not what happened; Tab in a rich-text box, a form
+  that validates on leaving the field, a spreadsheet cell. The four new strings are unread by a
+  native speaker in 15 languages. Rerun on test package 0.10.0.1, built from the merged release
+  branch: Enter 27 of 27, Tab 13 of 13, in Notepad. **The Mac sources merged with this were not
+  compiled together:** `AppDelegate.swift`, `KeyHold.swift` and `KeyboardMonitor.swift` combine
+  the Enter work with #183 (the tap log), git merged them without conflict, `swift test` does not
+  run on the Windows machine, and the maintainer chose to merge without it. Build and test on the
+  Mac before any Mac release. **The Store
+  build has no update check:** "Check for Updates…" is gone from the tray flyout and the fallback
+  menu, and "Check for updates automatically" from Settings → Advanced, packaged builds only; the
+  direct-download build keeps all three. The 0.8.1 window that pointed to the Store page is still
+  in the code and only `diagupdate` opens it. **Exceptions is its own Settings tab**, the third of
+  five, where it used to be the lower half of Auto-fix. Five tabs did not fit in 620 px (the last
+  was cut off in Ukrainian), so the window is 720 wide, and the search box is on its own line: beside
+  the three segments it had always covered the third. The Mac moved its list to a tab of its own on the same day (task 6.11 of the Enter change), so
+  the guides give one path, "Settings → Exceptions", for both. **Lone letters across a lock** (#172,
+  Known issues) is in a Windows build for the first time and its two `Engine.cs` lines are now
+  compiled. The main spec was edited directly for the first two; there is no OpenSpec change.
+  Checked on test packages with their own identity, by element names through UI Automation and by
+  captures I looked at: the flyout and the Advanced page without the update controls; the five
+  tabs in English, Ukrainian, Russian and Greek; scripted keys in Notepad, `test z p nj,j.` gives
+  `test я з тобою`, `test a nj,j.` keeps the `a`, 3 of 3. **Not done:** the direct-download build
+  run with any of this, the fallback menu, adding and removing an exception on the new tab, light
+  mode, Narrator, and the what's-new text in uk/ru/bg read by anyone else. In Greek "Added by you"
+  and "Add app…" on that tab are in English; they were before.
 
 - **Windows 0.9.0, built and submitted 17 December 2026; in Store certification** (on the
   maintainer's word, not read back from the Store here). The first Windows build of the Fluent

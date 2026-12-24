@@ -286,7 +286,9 @@ The Windows build SHALL suppress automatic conversion in excluded applications a
 The Windows build SHALL provide a system-tray presence whose flyout shows a live status header — the
 foreground window's current layout and whether conversion is on or paused — and offers the core
 controls: enable/disable, auto-fix toggle, remember-layout-per-app toggle, pause with selectable
-durations, open Settings, open Help, and check for updates. In a packaged build it SHALL additionally
+durations, open Settings, and open Help. In a direct-download build it SHALL additionally offer a
+check for updates; a packaged build SHALL NOT show that control, nor the automatic-check switch in
+Settings, because the Store installs its updates and neither would do anything. In a packaged build it SHALL additionally
 offer a way to rate the application, available at all times rather than only when the application
 itself asks, so that a user who wants to leave a review need not wait for a prompt or be unable to
 after declining one. The check-for-updates control SHALL show a busy state while a check runs. Debug
@@ -303,8 +305,12 @@ dimmed/paused state.
 - **THEN** neither "Debug logging" nor "Open log folder" SHALL appear there — both are reached from Settings → Advanced
 
 #### Scenario: Update check reflects progress
-- **WHEN** an update check is running
+- **WHEN** an update check is running in a direct-download build
 - **THEN** the check-for-updates control SHALL show a busy/disabled state until it completes
+
+#### Scenario: A packaged build offers no update check
+- **WHEN** the user opens the tray flyout or Settings in a packaged build
+- **THEN** neither the check-for-updates control nor the automatic-check switch SHALL appear
 
 #### Scenario: Rating is reachable without being asked
 - **WHEN** the user opens the tray flyout of a packaged build
@@ -401,8 +407,8 @@ as a dependency, so that installing it from the Store is sufficient to run it.
 - **THEN** the Store SHALL sign the package, so installing it shows no "unknown publisher" warning
 
 #### Scenario: Packaged builds defer updates to the Store
-- **WHEN** an update check runs in a packaged build
-- **THEN** the app SHALL NOT download or install an update itself, and SHALL indicate that updates come from the Store
+- **WHEN** a packaged build is running
+- **THEN** the app SHALL NOT check for, download or install an update itself
 
 #### Scenario: Start with Windows in a packaged build
 - **WHEN** the user enables "start with Windows" in a packaged build

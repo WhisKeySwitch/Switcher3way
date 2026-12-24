@@ -60,6 +60,14 @@ final class KeyHold: @unchecked Sendable {
     /// complete, and whether the key was a Tab.
     var onEnterHeld: ((Int, Bool) -> Void)?
 
+    /// Whether the hold's tap is enabled right now (it is only while a rewrite runs). Read by the
+    /// health check's "tap found off" line; diagnostics only.
+    var isTapEnabled: Bool {
+        lock.lock(); defer { lock.unlock() }
+        guard let tap else { return false }
+        return CGEvent.tapIsEnabled(tap: tap)
+    }
+
     /// nil when the tap cannot be created. The caller then rewrites as before, with abort-and-
     /// restore as the only protection.
     init?(location: CGEventTapLocation) {

@@ -52,6 +52,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, @preconcurrency UNUser
     /// Consecutive health checks that found the tap dead and could not revive it.
     private var tapFailStrikes = 0
     private static let tapFailStrikesBeforeActing = 2
+    /// How often `checkMonitoringHealth` runs; also the baseline its "how late" reading is against.
+    private static let healthCheckInterval: TimeInterval = 2.0
+    /// `systemUptime` of the previous health check, for the main-thread lag in the "tap found off" line.
+    private var lastHealthCheckUptime: TimeInterval?
     /// Consecutive failures to *create* the tap, and whether a retry is already scheduled.
     /// See the failure branch of `startMonitoring`.
     private var tapCreateFailures = 0
@@ -648,7 +652,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, @preconcurrency UNUser
         // held, event tap still enabled (notice-revoked-permissions). One timer, one place where
         // "is this app actually working" is decided; two would eventually disagree.
         iconRefreshTimer?.invalidate()
-        iconRefreshTimer = Timer.scheduledTimer(withTimeInterval: 2.0, repeats: true) { [weak self] _ in
+        lastHealthCheckUptime = nil   // a new timer: no previous check to measure lag against
+        iconRefreshTimer = Timer.scheduledTimer(withTimeInterval: Self.healthCheckInterval, repeats: true) { [weak self] _ in
             Task { @MainActor in
                 self?.updateStatusIcon()
                 self?.checkMonitoringHealth()
@@ -668,6 +673,35 @@ final class AppDelegate: NSObject, NSApplicationDelegate, @preconcurrency UNUser
         offerAutoConvertIfNeeded()
     }
 
+    /// The circumstances in which the health check found the main tap disabled
+    /// (log-why-the-tap-was-off). Five episodes in the log said only that it was off; this line
+    /// is there so the next one says what was going on. It names no cause and holds no typed text.
+    private func tapFoundOffLine(now: TimeInterval, previousCheck: TimeInterval?) -> String {
+        let secureOn = AutoSwitchPolicy.secureInputActive   // IsSecureEventInputEnabled()
+        let secure = "secureInput=\(secureOn)" + (secureOn ? " " + Self.secureInputHolder() : "")
+        let front = NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "none"
+        let lastKey = keyboardMonitor.lastKeyDownUptime
+            .map { String(format: "%.1fs ago", now - $0) } ?? "never"
+        let timer = previousCheck.map {
+            String(format: "%.2fs since last check (+%.2fs late)",
+                   now - $0, max(0, now - $0 - Self.healthCheckInterval))
+        } ?? "first check"
+        let hold = keyboardMonitor.keyHold.map { $0.isTapEnabled ? "on" : "off" } ?? "none"
+        return "health: tap found off — \(secure) front=\(front) lastKey=\(lastKey) timer=\(timer) hold=\(hold)"
+    }
+
+    /// The process holding secure event input, as the session dictionary reports it. The key is
+    /// undocumented; measured on macOS 27.3 it names the responsible application (a program run
+    /// from VS Code's terminal was reported as VS Code). "pid=unknown" when it is absent.
+    private static func secureInputHolder() -> String {
+        let session = CGSessionCopyCurrentDictionary() as? [String: Any]
+        guard let pid = (session?["kCGSSessionSecureInputPID"] as? NSNumber)?.int32Value else {
+            return "pid=unknown"
+        }
+        let bundle = NSRunningApplication(processIdentifier: pid)?.bundleIdentifier
+        return "pid=\(pid)" + (bundle.map { " (\($0))" } ?? "")
+    }
+
     /// Confirms the app can still do its job, rather than assuming the launch-time answer holds.
     ///
     /// Permissions are continuing preconditions: macOS withdraws Accessibility and Input
@@ -676,8 +710,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, @preconcurrency UNUser
     /// stayed true, the tap was dead, and the app reported itself as working — which in an app
     /// whose successful state is invisible is indistinguishable from having nothing to do.
     ///
-    /// Three synchronous calls, no locks, no conversion state: it cannot delay a conversion.
+    /// Three synchronous calls, no locks, no conversion state: it cannot delay a conversion. Only
+    /// when the tap is found off does it take `KeyHold`'s lock, for one read, to log the state.
     private func checkMonitoringHealth() {
+        let now = ProcessInfo.processInfo.systemUptime
+        let previousCheck = lastHealthCheckUptime
+        lastHealthCheckUptime = now
         let acc = Permissions.accessibility
         let inp = Permissions.inputMonitoring
         let ok = acc && inp
@@ -701,6 +739,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, @preconcurrency UNUser
         // Permissions held — but a tap the system disabled delivers no events, so the
         // in-callback re-enable can never fire for it.
         guard !keyboardMonitor.isTapEnabled else { tapFailStrikes = 0; return }
+
+        // Before the re-enable, so it describes the state the tap was found in. Readings only.
+        logAlways(tapFoundOffLine(now: now, previousCheck: previousCheck))
 
         if keyboardMonitor.reenableTap() {
             // Routine and recoverable. Logged, not announced: an app that reports every

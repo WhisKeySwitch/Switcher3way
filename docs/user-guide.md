@@ -375,6 +375,9 @@ automatic check off in **Settings → General → Check for updates automaticall
 always check manually via **menu → Check for Updates…**. Update checks talk only to GitHub
 and send nothing about you or your typing.
 
+The Microsoft Store build on Windows has neither the switch nor the menu command: the Store
+installs its updates and the app checks nothing.
+
 ## Rating the app
 
 If you installed Switcher3way from the **Microsoft Store**, the tray menu and **Settings → About**

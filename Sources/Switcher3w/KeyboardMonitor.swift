@@ -131,6 +131,11 @@ final class KeyboardMonitor: @unchecked Sendable {
     /// same tap location. nil when it could not be created (the rewrite then falls back to
     /// abort-and-restore).
     private(set) var keyHold: KeyHold?
+    /// `ProcessInfo.systemUptime` of the last key press the main tap was given (the app's own
+    /// synthesized events excluded, held keys replayed by `KeyHold` included). A time only, never
+    /// the key. Written and read on the main run loop, where the tap's source lives. Read by the
+    /// health check's "tap found off" line (log-why-the-tap-was-off); nil until the first key.
+    fileprivate(set) var lastKeyDownUptime: TimeInterval?
     /// issue #10: any user input/click — to hide the caret flag while typing.
     var onUserInput: (() -> Void)?
     /// Called SYNCHRONOUSLY for every real keydown/click (synthetic events are filtered out
@@ -666,6 +671,7 @@ private func keyboardCallback(
     }
 
     let monitor = Unmanaged<KeyboardMonitor>.fromOpaque(userInfo).takeUnretainedValue()
+    if type == .keyDown { monitor.lastKeyDownUptime = ProcessInfo.processInfo.systemUptime }
 
     // A held key coming back. It is handled below like any key the user typed; afterwards the
     // hold is told the main thread has finished with it. The hop is queued behind anything the
