@@ -12,9 +12,11 @@
 // else comes to the front it stops. Each trial starts on the enabled English layout.
 //
 // Expected: every gap gives "привіт" and "друже" on two lines, one line break each, nothing lost or
-// doubled. The Shift trials give "привіт" followed by a line separator (U+2028, what TextEdit
-// inserts for Shift+Return) rather than a newline, because the held Enter keeps the Shift it was
-// pressed with.
+// doubled. The Shift trials give "привіт" converted and one line break; they cannot show whether
+// the held Enter kept its Shift, because TextEdit inserts a plain newline (U+000A) for Shift+Return
+// as for Return (measured with Switcher3way quit, 24 December 2026). An earlier version of this
+// script expected a line separator (U+2028) there; that was wrong. Check the Shift in an app where
+// Shift+Enter differs from Enter, such as Telegram: a new line in the compose box, nothing sent.
 import AppKit
 import ApplicationServices
 import Carbon
@@ -128,14 +130,15 @@ for gap in gapsMs {
     let ok = a.0.lowercased() == "привіт" && b.0.lowercased() == "друже" && a.1 == "newline" && b.1 == "newline"
     print(String(format: "%4d ms → %@ / %@   %@", gap, "\"\(a.0)\"", "\"\(b.0)\"", ok ? "as expected" : "DIFFERENT"))
 }
-print("\nShift released after the Enter → what TextEdit shows")
+print("\nShift released after the Enter → what TextEdit shows (converted only: TextEdit cannot show the Shift)")
 for release in shiftReleaseMs {
     let a = i < lines.count ? lines[i] : ("(missing)", "")
     let b = i + 1 < lines.count ? lines[i + 1] : ("(missing)", "")
     i += 2
-    let ok = a.0.lowercased() == "привіт" && a.1 == "U+2028" && b.0.isEmpty
+    // Either ending is a line break in TextEdit; only the conversion and a single break are checked.
+    let ok = a.0.lowercased() == "привіт" && (a.1 == "newline" || a.1 == "U+2028") && b.0.isEmpty
     print(String(format: "%4d ms → %@ ended by %@, then %@   %@", release, "\"\(a.0)\"", a.1, "\"\(b.0)\"",
-                 ok ? "as expected (Shift kept)" : "DIFFERENT"))
+                 ok ? "converted" : "DIFFERENT"))
 }
 if i < lines.count, lines[i...].contains(where: { !$0.0.isEmpty }) {
     print("\nExtra text after the trials: \(lines[i...].map { $0.0 })")
