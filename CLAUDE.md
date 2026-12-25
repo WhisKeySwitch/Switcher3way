@@ -408,7 +408,27 @@ when it is on, because the watch starts only if debug logging was on when monito
 
 ## Current state
 
-- **Both ports, unreleased: a word sent with Enter, or ended with Tab, is corrected** (23 December
+- **macOS 1.8.0, released 25 December 2026: a word sent with Enter or ended with Tab.** Carries
+  the Enter and Tab holds with their two Settings switches and the Exceptions tab (#182, entry
+  below), lone letters across a phrase lock (#172, Known issues), the layout sound played off the
+  main thread, and diagnostics only: the decision-timing line (#181), the "tap found off" line
+  (#183) and `MainStallWatch`. Built by `create_dmg.sh` from `08c735b`; `version.json` merged in
+  #191 (`a70aca2`), tagged `v1.8.0` there, published to `switcher3way-releases` only. Checked
+  before publishing: Notarized Developer ID (Team KRLH2MYRS7), the app and the image stapled,
+  Gatekeeper accepts the image, the bundle reads 1.8.0 build 66 with no test-build tag. Read back
+  anonymously after publishing: `latest` is `v1.8.0`, the downloaded image and `version.json`
+  agree on `efd36740…a9934111`; the main repo's `latest` is still the 1.6.1 bridge. **The uk and
+  ru update notes were corrected by the maintainer after publishing** (#192, `0384165`) and the
+  release's `version.json` replaced the same morning; the checksum did not change. The `v1.8.0`
+  tag points at the commit before that correction, so the `version.json` at the tag carries the
+  old uk and ru notes; the updater reads only the release's assets. **Not done:** no copy has
+  updated to 1.8.0 through the updater, nobody has typed into the published image, and the ru
+  notes' example (`test z c nj,jq` → `test я с тобой`) was checked against the short-word lists,
+  not typed. `/Applications` on the development Mac holds test build `1.7.12-enter-sound-2`, the
+  same code as 1.8.0.
+
+- **Both ports, macOS 1.8.0 and Windows 0.10.0 (built, not submitted): a word sent with Enter, or
+  ended with Tab, is corrected** (23 December
   2026, PR #182, `openspec/changes/archive/2026-12-25-convert-a-word-sent-with-enter`). A user's mail: one
   wrong-layout word sent with Enter in Viber, Teams or Telegram was never corrected, because the
   Enter had reached the application before the decision and cannot be re-typed (re-issuing it
@@ -439,12 +459,13 @@ when it is on, because the watch starts only if debug logging was on when monito
   tap off and a word to go unseen; the layout sound, played on the main thread on the first held
   letter sent back, measured 143 ms there and now plays on its own queue, after which 2 of 2 such
   runs were clean. Not proven to be the cause; `MainStallWatch` (debug logging) names the step
-  if it recurs. Not done: the Mac constants off, Teams @mention, a rich-text box, a heavy page. A short word sent alone still stays as typed (Known
+  if it recurs. Both Mac constants off restore the reset (task 4.6, 25 December). Not done: Teams
+  @mention, a rich-text box, a heavy page, the Windows Tab constant off on its own. A short word sent alone still stays as typed (Known
   issues). The Mac Settings gained an **Exceptions tab** for the list, which no longer fits on
   Auto-fix (Windows keeps it on Auto-fix). One wrong-layout word in the Mac test was missed while
   the main event tap was off (the `log-why-the-tap-was-off` entry below), not attributed to this.
 
-- **macOS, unreleased: the circumstances of a disabled tap are logged** (23 December 2026, #183,
+- **macOS, released in 1.8.0: the circumstances of a disabled tap are logged** (23 December 2026, #183,
   `openspec/changes/log-why-the-tap-was-off`). Diagnostics only; nothing the app does changed. The
   2 s health check sometimes finds the main event tap disabled, and while it is off no keys are
   seen and words go undecided: a wrong-layout word was missed that way on 23 December 2026 at
@@ -535,8 +556,8 @@ when it is on, because the watch starts only if debug logging was on when monito
   item, Help reloading after a failed load, the 22 pt About title, any language but English, and
   whether any system setting resizes the app's text (macOS has no Bold Text setting; the Text size
   slider was not tried). `menu.about` and `common.remove` are new in all 16 languages and unread by
-  a native speaker in be/bg/hy/ka. `/Applications` on the development Mac holds the published
-  1.7.12, installed by its own updater on 17 December 2026.
+  a native speaker in be/bg/hy/ka. The published 1.7.12 was installed on the development Mac by its
+  own updater on 17 December 2026.
 
 - **Windows, unreleased: the UI against the Fluent guidelines** (17 December 2026,
   `openspec/changes/archive/2026-12-17-conform-the-windows-ui-to-fluent-guidelines`). No decision code changed; the
@@ -1094,7 +1115,7 @@ when it is on, because the watch starts only if debug logging was on when monito
 - **Release hosting needs a decision by 31 December 2026.** `switcher3way-releases` is the live
   update source and must stay public and unarchived. The main repo's `latest` is pinned at the
   1.6.1 bridge for old installs; that pin expires at year end (`NOTES-3WAY.md`).
-- **Lone letters across a lock: fixed on `main`, unreleased** (17 December 2026, section 4 of
+- **Lone letters across a lock: fixed in macOS 1.8.0; on Windows, on `main`** (17 December 2026, section 4 of
   `openspec/changes/carry-lone-letters-with-the-word-after`). `test z p nj,j.` gave
   `test z p тобою` in 1.7.12 and Windows 0.9.0: both correction builders return nothing when the
   phrase is locked to another language, and the lone-letter step sat after that return. It
@@ -1106,7 +1127,7 @@ when it is on, because the watch starts only if debug logging was on when monito
   of 1,026 instead of 701, ru 1,270 of 1,506 instead of 1,045; phrases changed for a writer in
   their own language unchanged in all five damage rows. **`Engine.cs` has two changed lines that
   were not compiled** (written on the Mac). Typed by the user into Mac test build
-  `1.7.12-lock-test-1`, which is what `/Applications` on the development Mac now holds:
+  `1.7.12-lock-test-1`:
   `test я з тобою`, `a` and `x` kept, one trigger tap back to `test z p nj,j.` with the layout
   restored. Not tried: a single-winner word after the opener, a browser, the Windows app.
 - **Icon optical balance** — S/Э/Є are fine; could optically size-match if desired.
