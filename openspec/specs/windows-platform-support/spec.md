@@ -3,7 +3,9 @@
 ## Purpose
 
 The system SHALL, on Windows, reproduce Switcher3way's N-way wrong-layout detection and correction behavior across English, Ukrainian, and Russian — observing keystrokes, rendering them through every installed layout, validating against bundled offline dictionaries, and switching/rewriting only on a single unambiguous winner — while adapting to Windows-specific input, layout, and distribution mechanisms. Implemented and shipping: a WinUI 3 application distributed as a direct-download MSI and submitted to the Microsoft Store. Where a requirement here is not yet met — notifications, for instance — the gap is recorded in the archived change that introduced it.
+
 ## Requirements
+
 ### Requirement: Observe keystrokes and buffer words globally
 The Windows build SHALL observe keystrokes system-wide without requiring focus in the app, and SHALL buffer the current word and detect word boundaries so that finished words can be evaluated, mirroring the macOS keystroke buffer. The buffer SHALL retain punctuation and digit keys that produce letters in another installed layout as part of the token, and SHALL ignore the application's own synthesized keystrokes so a rewrite does not corrupt the buffer.
 
@@ -709,10 +711,50 @@ The help window SHALL render its guide in the app's current light or dark theme,
 - **WHEN** the system is in dark mode and the user opens the help window
 - **THEN** the rendered guide SHALL be shown in a dark treatment rather than a bright white page
 
-
 ### Requirement: Record how long the user's keys were held
 Under debug logging, each hold SHALL record its duration and the number of keys queued during it, so that the cost of a rewrite to the typist can be read from the log.
 
 #### Scenario: A hold with queued keys
 - **WHEN** an automatic rewrite ends and three keys were typed during it
 - **THEN** the log has one line giving the hold's length in milliseconds and the count of three
+
+### Requirement: Hold an Enter that ends a word in the keyboard hook
+The Windows build SHALL swallow, in its low-level keyboard hook, an Enter pressed while a word is buffered, and SHALL deliver it through the hold that queues keys during an automatic rewrite: the Enter first, with the Shift state recorded when it was pressed, then any keys typed behind it. The hold for an Enter SHALL be released within its own cap even if no rewrite begins.
+
+#### Scenario: Converted and sent in a chat box
+- **WHEN** a wrong-layout word is typed in a chat application's message box and Enter is pressed
+- **THEN** the converted word SHALL be the text submitted, and exactly one message SHALL be sent
+
+#### Scenario: Keys typed after the Enter
+- **WHEN** the user goes on typing while the Enter is held
+- **THEN** those keys SHALL arrive after the Enter, in order, none lost and none doubled
+
+#### Scenario: A correct word sent with Enter waits only for the dictionary
+- **WHEN** the user types a word that is left alone and presses Enter
+- **THEN** the Enter SHALL be delivered once the dictionary has decided, without waiting for the password-field check, which runs after the Enter is delivered
+
+#### Scenario: The read-back of a conversion before a held Enter
+- **WHEN** a word is converted while its Enter is held
+- **THEN** the read-back SHALL expect the converted word at the caret with no boundary after it
+
+### Requirement: Hold a Tab that ends a word in the keyboard hook
+The Windows build SHALL swallow, in its low-level keyboard hook, a Tab pressed while a word is buffered and neither Ctrl nor Alt is down, and SHALL deliver it through the same hold, in the same order and within the same cap as an Enter that ends a word.
+
+#### Scenario: Converted before the focus moves
+- **WHEN** a wrong-layout word is typed in a field and Tab is pressed
+- **THEN** the converted word SHALL be in that field before the Tab is delivered, and exactly one Tab SHALL be delivered
+
+#### Scenario: Keys typed after the Tab
+- **WHEN** the user goes on typing while the Tab is held
+- **THEN** those keys SHALL arrive after the Tab, in order, none lost and none doubled
+
+### Requirement: Let the user switch the Enter and Tab holds off
+The Windows build SHALL offer two switches in Settings, under Auto-fix: one for correcting a word sent with Enter, on by default, and one for correcting a word ended with Tab, off by default. With a switch off the key SHALL pass straight through and the word it ends SHALL be left as typed. Both switches SHALL be unavailable while Auto-fix is off, and a change SHALL take effect without restarting the app.
+
+#### Scenario: Tab is off until asked for
+- **WHEN** the app runs with settings that have never mentioned Tab
+- **THEN** a Tab after a wrong-layout word SHALL NOT be held and the word SHALL NOT be converted
+
+#### Scenario: Enter switched off
+- **WHEN** the user switches off the correction of a word sent with Enter and sends a wrong-layout word with Enter
+- **THEN** the Enter SHALL be delivered at once and the word SHALL be left as typed

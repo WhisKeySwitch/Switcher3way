@@ -1,4 +1,4 @@
-// Measurement for openspec/changes/convert-a-word-sent-with-enter, task 1.2.
+// Measurement for openspec/changes/archive/2026-12-25-convert-a-word-sent-with-enter, task 1.2.
 //
 // Question: what does it cost every keystroke to have the hold tap enabled in an "Enter only"
 // mode while a word is being typed? That tap is active (only an active tap can stop a key), so

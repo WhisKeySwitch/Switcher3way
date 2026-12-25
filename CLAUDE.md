@@ -381,7 +381,7 @@ permission state. `rslog(...)` is the logger; auto-convert decisions log as `aut
 ## Current state
 
 - **Both ports, unreleased: a word sent with Enter, or ended with Tab, is corrected** (23 December
-  2026, PR #182, `openspec/changes/convert-a-word-sent-with-enter`). A user's mail: one
+  2026, PR #182, `openspec/changes/archive/2026-12-25-convert-a-word-sent-with-enter`). A user's mail: one
   wrong-layout word sent with Enter in Viber, Teams or Telegram was never corrected, because the
   Enter had reached the application before the decision and cannot be re-typed (re-issuing it
   would send the message twice). Now the key is **held** while a word is buffered (Mac: the
@@ -563,7 +563,7 @@ permission state. `rslog(...)` is the logger; auto-convert decisions log as `aut
 
 - **Windows 0.10.0, built 23 December 2026, not submitted.** Four things over 0.9.0. **A word
   ended with Enter or Tab is converted before the key goes through**
-  (`openspec/changes/convert-a-word-sent-with-enter`, still open). The key is swallowed in the
+  (`openspec/changes/archive/2026-12-25-convert-a-word-sent-with-enter`). The key is swallowed in the
   keyboard hook when a word is buffered and put at the head of the hold queue; the word is decided
   and rewritten with no boundary; then the key is sent on once. For a held word the dictionary is
   asked before the password check, and the key is released early when nothing can be rewritten

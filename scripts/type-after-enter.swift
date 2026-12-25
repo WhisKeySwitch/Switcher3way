@@ -1,4 +1,4 @@
-// Measurement for openspec/changes/convert-a-word-sent-with-enter, task 4.2 (the Mac half of 4.1).
+// Measurement for openspec/changes/archive/2026-12-25-convert-a-word-sent-with-enter, task 4.2 (the Mac half of 4.1).
 //
 // Types a wrong-layout word and Enter, then the next word a set time after the Enter, which is while
 // Switcher3way holds the Enter and rewrites the word. Then Shift+Enter with Shift let go before the
