@@ -421,11 +421,14 @@ when it is on, because the watch starts only if debug logging was on when monito
   ru update notes were corrected by the maintainer after publishing** (#192, `0384165`) and the
   release's `version.json` replaced the same morning; the checksum did not change. The `v1.8.0`
   tag points at the commit before that correction, so the `version.json` at the tag carries the
-  old uk and ru notes; the updater reads only the release's assets. **Not done:** no copy has
-  updated to 1.8.0 through the updater, nobody has typed into the published image, and the ru
-  notes' example (`test z c nj,jq` → `test я с тобой`) was checked against the short-word lists,
-  not typed. `/Applications` on the development Mac holds test build `1.7.12-enter-sound-2`, the
-  same code as 1.8.0.
+  old uk and ru notes; the updater reads only the release's assets. **Updated through the
+  updater on the development Mac** the same morning, from a 1.7.12 copy: `update: 1.8.0 available`
+  at 07:44:34 UTC, signature checked (team KRLH2MYRS7), installed and relaunched at 07:44:48, both
+  permissions and the key-hold tap back at 07:44:50; `/Applications` holds 1.8.0 build 66, its
+  CDHash the same as the app in the published image. Words were decided under it from 07:49 UTC,
+  2 converted by 08:08 (from the log; what was typed is not recorded here). **Not done:** a day of
+  ordinary use of 1.8.0, and the ru notes' example (`test z c nj,jq` → `test я с тобой`) was
+  checked against the short-word lists, not typed.
 
 - **Both ports, macOS 1.8.0 and Windows 0.10.0, both released: a word sent with Enter, or ended
   with Tab, is corrected** (23 December
