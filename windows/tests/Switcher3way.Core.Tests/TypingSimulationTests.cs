@@ -997,6 +997,138 @@ public class TypingSimulationTests
     }
 
 
+    // ------------------------------------------------------------------ sibling pairs
+
+    /// <summary>
+    /// openspec/changes/ukrainian-on-the-russian-layout, section 1: the baseline, before the rule
+    /// exists. A sibling pair is a word real in both Russian and Ukrainian whose readings on the two
+    /// layouts differ only at the keys they place differently (мены/мені, сіном/сыном). Today such a
+    /// word, typed on the wrong sibling layout, is kept and locks the phrase to the language it was
+    /// typed in.
+    ///
+    ///   FIELD  — the two field cases of 25 December 2026 and the spec's mirror examples.
+    ///   REACH  — of each corpus's words typed on the sibling layout, how many are sibling pairs,
+    ///            and how many are spelled the same and real only in the meant language.
+    ///   FIX    — six-word phrases of one language typed on the other's layout: exact phrases.
+    ///   RISK   — six-word phrases typed on their own layout with one word of the sibling language
+    ///            inserted (spelled the same on both layouts, real only there): phrases changed.
+    /// Printed, not asserted: these are the figures the rule is gated against.
+    /// </summary>
+    [Fact]
+    public void Sibling_pairs_baseline()
+    {
+        const int Window = 6;
+        var installed = new[] { "en", "uk", "ru" };
+
+        void Field(string label, string start, Dictionary<char, char> map, params string[] meant)
+        {
+            var s = new Session(start, installed, map: map, ambiguityAsEngine: true);
+            foreach (var w in meant) s.Type(w);
+            _out.WriteLine($"SIBLING FIELD {label}: typed on {start} [{string.Join(" ", meant)}] => "
+                           + $"[{string.Join(" ", s.Screen)}], {s.LayoutSwitches} layout switch(es)");
+        }
+        Field("uk on ru", "ru", UkToKey, "так", "обламала", "мені", "прогулянку", "лісом");
+        Field("mixed on ru", "ru", UkToKey, "та", "да", "обломала", "мені", "прогулянку", "лісом");
+        Field("ru on uk", "uk", RuToKey, "очень", "горжусь", "сыном");
+        Field("ru on uk, pair first", "uk", RuToKey, "сыном", "очень", "горжусь");
+        Field("uk on uk", "uk", UkToKey, "пахло", "сіном");
+        foreach (var w in new[] { "так", "обламала", "обломала", "та", "да", "мені", "мены", "прогулянку",
+                                  "лісом", "лысом", "очень", "горжусь", "сыном", "сіном", "пахло" })
+            _out.WriteLine($"SIBLING WORD {w}: uk={Real.IsValidWord(w, "uk")} ru={Real.IsValidWord(w, "ru")}");
+
+        var texts = new[]
+        {
+            (Lang: "uk", Sib: "ru", Words: WordsOf(PrecisionRecallCorpus.Uk), Map: UkToKey),
+            (Lang: "ru", Sib: "uk", Words: WordsOf(PrecisionRecallCorpus.Ru), Map: RuToKey),
+        };
+        var cat = new MovingCatalog("uk", installed);
+        string? On(string word, Dictionary<char, char> map, string layout)
+        {
+            var k = KeysFor(word, map);
+            return k is null ? null : cat.Render(k, new Layout(layout, layout));
+        }
+
+        foreach (var t in texts)
+        {
+            int words = 0, pairs = 0, sameOnlyMeant = 0, sameBoth = 0;
+            var ex = new List<string>();
+            foreach (var w in t.Words.Distinct())
+            {
+                var shown = On(w, t.Map, t.Sib);
+                if (shown is null) continue;
+                words++;
+                bool vMeant = Real.IsValidWord(w, t.Lang), vShown = Real.IsValidWord(shown, t.Sib);
+                if (shown != w && vMeant && vShown) { pairs++; if (ex.Count < 15) ex.Add($"{shown}/{w}"); }
+                else if (shown == w && vMeant && !Real.IsValidWord(w, t.Sib)) sameOnlyMeant++;
+                else if (shown == w && vMeant) sameBoth++;
+            }
+            _out.WriteLine($"SIBLING REACH {t.Lang} typed on {t.Sib}: of {words} distinct words, {pairs} sibling pairs, "
+                           + $"{sameOnlyMeant} spelled the same and real only in {t.Lang}, {sameBoth} the same and real in both: "
+                           + string.Join(" ", ex));
+        }
+
+        foreach (var t in texts)
+        {
+            bool IsPair(string w)
+            {
+                var shown = On(w, t.Map, t.Sib);
+                return shown is not null && shown != w && Real.IsValidWord(w, t.Lang) && Real.IsValidWord(shown, t.Sib);
+            }
+            int phrases = 0, exact = 0, wrongWords = 0, switches = 0, failedWithPair = 0, wrongPairs = 0;
+            for (int i = 0; i + Window <= t.Words.Length; i++)
+            {
+                var meant = t.Words.Skip(i).Take(Window).ToArray();
+                if (meant.Any(w => KeysFor(w, t.Map) is null)) continue;
+                var s = new Session(t.Sib, installed, map: t.Map, ambiguityAsEngine: true);
+                foreach (var w in meant) s.Type(w);
+                phrases++; switches += s.LayoutSwitches;
+                int bad = Enumerable.Range(0, Window).Count(j => s.Screen[j] != meant[j]);
+                wrongWords += bad;
+                wrongPairs += Enumerable.Range(0, Window).Count(j => s.Screen[j] != meant[j] && IsPair(meant[j]));
+                if (bad == 0) exact++;
+                else if (meant.Any(IsPair)) failedWithPair++;
+            }
+            _out.WriteLine($"SIBLING FIX {t.Lang} typed on {t.Sib}: {exact}/{phrases} phrases exact, "
+                           + $"{wrongWords}/{phrases * Window} words wrong, {switches} layout switches; "
+                           + $"{failedWithPair} of the failed phrases hold a sibling pair, {wrongPairs} wrong words are sibling pairs");
+        }
+
+        foreach (var t in texts)
+        {
+            // The other corpus's words that a writer of t.Lang could drop in unchanged: real only in
+            // the sibling language, spelled the same on both layouts, four letters and up.
+            var other = texts.First(x => x.Lang == t.Sib);
+            var inserts = other.Words.Distinct()
+                .Where(w => w.Length >= 4 && On(w, other.Map, t.Lang) == w
+                            && Real.IsValidWord(w, t.Sib) && !Real.IsValidWord(w, t.Lang))
+                .ToArray();
+            int phrases = 0, changed = 0, switches = 0;
+            var ex = new List<string>();
+            for (int i = 0; i + Window <= t.Words.Length; i++)
+            {
+                var window = t.Words.Skip(i).Take(Window).ToList();
+                window.Insert(i % (Window + 1), inserts[i % inserts.Length]);
+                if (window.Any(w => KeysFor(w, t.Map) is null && KeysFor(w, other.Map) is null)) continue;
+                var s = new Session(t.Lang, installed, map: t.Map, ambiguityAsEngine: true);
+                foreach (var w in window)
+                {
+                    // The inserted word is typed with the same keys on either layout.
+                    if (KeysFor(w, t.Map) is null) s.Type(On(w, other.Map, t.Lang)!); else s.Type(w);
+                }
+                phrases++; switches += s.LayoutSwitches;
+                if (!s.Screen.SequenceEqual(window))
+                {
+                    changed++;
+                    if (ex.Count < 8) ex.Add($"[{string.Join(" ", window)}] => [{string.Join(" ", s.Screen)}]");
+                }
+            }
+            _out.WriteLine($"SIBLING RISK {t.Lang} on {t.Lang} with one {t.Sib}-only word inserted "
+                           + $"({inserts.Length} candidates): {changed}/{phrases} phrases changed, {switches} layout switches: "
+                           + string.Join(" | ", ex));
+        }
+    }
+
+
     // ------------------------------------------------------------------ words typed alone
 
     /// <summary>
