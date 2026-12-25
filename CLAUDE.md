@@ -317,6 +317,11 @@ on a machine that is not a Mac.
   layout-flag badge (off by default) and the **conversion chip** (`conversionApplied`, on by
   default — typed form struck through → converted form → the configured trigger as an undo hint).
   Falls back to a window anchor when no caret resolves; suppressed by the password guard.
+- **`MainStallWatch.swift`** — diagnostics for a busy main thread (December 2026, under debug
+  logging only). A background thread pings the main thread every 100 ms; after 0.5 s without an
+  answer it logs the last step the main thread marked (`MainStallWatch.shared.mark(_:)`, set at
+  every stage of the main tap's key handling and of a conversion's completion). `StepTimer` times
+  a conversion's completion step by step. The key hold's drain logs its acknowledgement times.
 - Others: `PerAppLayoutManager`, `KeyMapping`/`KeyCodes`
   (static fallback tables), `AppRelauncher` (used by onboarding's restart and the updater).
 
@@ -344,7 +349,30 @@ someone sends as their text.
 Logging is gated behind that flag (off by default → no log file otherwise). Startup line reports
 permission state. `rslog(...)` is the logger; auto-convert decisions log as `auto: …`.
 
+**A busy main thread** (`grep -E "stall:|timing:|timed out|tap found off" …/switcher3w.log`):
+`stall: main thread not answering for … — last step "…"` and `… answered again after …` come
+from `MainStallWatch`; `timing: after a conversion — layout switch … status icon … chip … phrase …`
+times each step of a conversion's completion; `hold: N key event(s) … sent on in … ms, slowest
+acknowledgement … ms, K timed out` is the key hold's drain, where a timed-out acknowledgement is
+the main thread failing to answer within 0.25 s. A completion past 250 ms and a drain with a
+timed-out acknowledgement are written even with debug logging off; the stall lines exist only
+when it is on, because the watch starts only if debug logging was on when monitoring started.
+
 ## Conventions & gotchas
+
+- **Nothing slow on the main thread.** The main event tap runs on the main run loop; if the main
+  thread does not return to it in time, macOS disables the tap and every key typed meanwhile is
+  unseen. A word goes unconverted, or the erase count goes wrong and the rewrite damages the text.
+  That is how the first conversion after a launch lost keys in December 2026
+  (`openspec/changes/archive/2026-12-25-convert-a-word-sent-with-enter`, task 4.2): the main
+  thread went quiet for about 2.5 s, in 3 of 4 scripted runs. The one slow step measured there was
+  the **layout sound** (the "sound on layout switch" setting), played on the first letter after a
+  layout switch: 143 ms on its first play, 8 to 23 ms after. It now plays on its own queue
+  (`KeyboardMonitor.playLayoutSoundIfArmed`, `soundQueue`); only the layout lookup that picks it
+  stays on the main thread, with TIS. After the move, 2 of 2 first-after-launch runs were clean,
+  which is evidence, not proof. If it recurs, `MainStallWatch` names the step. Audio, network and
+  disk belong off the main thread; a call into another process that must stay there is bounded,
+  as the Accessibility calls are (0.5 s on the system-wide element, set in `main.swift`).
 
 - **Before merging a pull request, run the `merge-verifier` agent on the branch** and give it only
   the branch or PR number, never a summary of the work. It reruns both suites, compares every
