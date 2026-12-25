@@ -427,8 +427,8 @@ when it is on, because the watch starts only if debug logging was on when monito
   not typed. `/Applications` on the development Mac holds test build `1.7.12-enter-sound-2`, the
   same code as 1.8.0.
 
-- **Both ports, macOS 1.8.0 and Windows 0.10.0 (built, not submitted): a word sent with Enter, or
-  ended with Tab, is corrected** (23 December
+- **Both ports, macOS 1.8.0 and Windows 0.10.0, both released: a word sent with Enter, or ended
+  with Tab, is corrected** (23 December
   2026, PR #182, `openspec/changes/archive/2026-12-25-convert-a-word-sent-with-enter`). A user's mail: one
   wrong-layout word sent with Enter in Viber, Teams or Telegram was never corrected, because the
   Enter had reached the application before the decision and cannot be re-typed (re-issuing it
@@ -610,7 +610,8 @@ when it is on, because the watch starts only if debug logging was on when monito
   rebuilt from its description; it may be lighter than the original, which logged catch-ups up to
   1,122 ms. The development machine held a Store-signed 0.9.0.0 on this day.
 
-- **Windows 0.10.0, built 23 December 2026, not submitted.** Four things over 0.9.0. **A word
+- **Windows 0.10.0, built 23 December 2026, live on the Store by 25 December 2026** (on the
+  maintainer's word, not read back from the Store here). Four things over 0.9.0. **A word
   ended with Enter or Tab is converted before the key goes through**
   (`openspec/changes/archive/2026-12-25-convert-a-word-sent-with-enter`). The key is swallowed in the
   keyboard hook when a word is buffered and put at the head of the hold queue; the word is decided
@@ -633,8 +634,9 @@ when it is on, because the watch starts only if debug logging was on when monito
   branch: Enter 27 of 27, Tab 13 of 13, in Notepad. **The Mac sources merged with this were not
   compiled together:** `AppDelegate.swift`, `KeyHold.swift` and `KeyboardMonitor.swift` combine
   the Enter work with #183 (the tap log), git merged them without conflict, `swift test` does not
-  run on the Windows machine, and the maintainer chose to merge without it. Build and test on the
-  Mac before any Mac release. **The Store
+  run on the Windows machine, and the maintainer chose to merge without it. Built and tested on the
+  Mac before 1.8.0: the merge check of #182 ran `swift test` (225, 0 failures) on the combined
+  sources, and the Mac test builds of them were typed into. **The Store
   build has no update check:** "Check for Updates…" is gone from the tray flyout and the fallback
   menu, and "Check for updates automatically" from Settings → Advanced, packaged builds only; the
   direct-download build keeps all three. The 0.8.1 window that pointed to the Store page is still
@@ -1115,7 +1117,7 @@ when it is on, because the watch starts only if debug logging was on when monito
 - **Release hosting needs a decision by 31 December 2026.** `switcher3way-releases` is the live
   update source and must stay public and unarchived. The main repo's `latest` is pinned at the
   1.6.1 bridge for old installs; that pin expires at year end (`NOTES-3WAY.md`).
-- **Lone letters across a lock: fixed in macOS 1.8.0; on Windows, on `main`** (17 December 2026, section 4 of
+- **Lone letters across a lock: fixed in macOS 1.8.0 and Windows 0.10.0** (17 December 2026, section 4 of
   `openspec/changes/carry-lone-letters-with-the-word-after`). `test z p nj,j.` gave
   `test z p тобою` in 1.7.12 and Windows 0.9.0: both correction builders return nothing when the
   phrase is locked to another language, and the lone-letter step sat after that return. It
@@ -1125,8 +1127,8 @@ when it is on, because the watch starts only if debug logging was on when monito
   words still stop at the lock, and the held-run settlement does not call it. Measured by
   `Lone_letters_follow_a_conversion_across_a_lock`: after an English opener, uk phrases exact 826
   of 1,026 instead of 701, ru 1,270 of 1,506 instead of 1,045; phrases changed for a writer in
-  their own language unchanged in all five damage rows. **`Engine.cs` has two changed lines that
-  were not compiled** (written on the Mac). Typed by the user into Mac test build
+  their own language unchanged in all five damage rows. `Engine.cs`'s two changed lines, written on
+  the Mac, were first compiled for Windows 0.10.0, where `test z p nj,j.` gives `test я з тобою`. Typed by the user into Mac test build
   `1.7.12-lock-test-1`:
   `test я з тобою`, `a` and `x` kept, one trigger tap back to `test z p nj,j.` with the layout
   restored. Not tried: a single-winner word after the opener, a browser, the Windows app.
