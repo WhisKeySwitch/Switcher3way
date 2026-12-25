@@ -4,7 +4,7 @@ Ukrainian typed with the Russian layout active is left on screen whenever its wr
 
 The words that make this case are always the same kind. `мены`/`мені` and `лысом`/`лісом` differ only at a key the Russian and Ukrainian layouts place differently (ы/і, э/є, ъ/ї). That is the same evidence `guard-sibling-layout-typos` already uses in the typo guard.
 
-**The mirror direction is probably the larger one in the field.** The maintainer's macOS log since 24 September 2026 holds 210 manual triggers; 101 came straight after a word was kept as "already a word in this layout's language". Of the 31 of those whose kept word can be classified from the log, 11 were real in both Russian and Ukrainian: 8 with the Ukrainian layout active, 3 with the Russian. The log does not record which language the trigger produced, so that the 8 were Russian is likely, not shown. Russian typed on the Ukrainian layout makes the same shape with the roles swapped: `сыном` lands as `сіном`, `ты` as `ті`, both real Ukrainian.
+**The mirror direction is probably the larger one in the field.** In the maintainer's macOS log from 24 September to 25 December 2026, 80 presses of the manual trigger converted something; 31 of them acted on a word the app had just kept as "already a word in this layout's language". 11 of those 31 were real in both Russian and Ukrainian: 8 with the Ukrainian layout active, 3 with the Russian. (`scripts/triggers-after-a-keep.py` produces these counts and states its method; it prints no words.) The log does not record which language the trigger produced, so that the 8 were Russian is likely, not shown. Russian typed on the Ukrainian layout makes the same shape with the roles swapped: `сыном` lands as `сіном`, `ты` as `ті`, both real Ukrainian.
 
 ## What Changes
 

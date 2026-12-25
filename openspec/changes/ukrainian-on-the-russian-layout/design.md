@@ -10,7 +10,7 @@ See proposal.md for the two field cases. Three facts shape the design.
 
 **Goals:**
 - Both field cases behave as the spec says, in both ports.
-- The mirror direction (Russian typed on the Ukrainian layout) behaves as its own requirement says. It is a goal, not an option: the maintainer's log suggests it is the more common miss (8 of 11 classified sibling-pair misses, against 3).
+- The mirror direction (Russian typed on the Ukrainian layout) behaves as its own requirement says. It is a goal, not an option: the maintainer's log suggests it is the more common miss (of 11 trigger presses on a kept word real in both languages, 8 had the Ukrainian layout active and 3 the Russian; proposal.md gives the count and its script).
 - One rule in each core, used by the macOS app, the Windows app and the simulation.
 - The rule is admitted by measurement, with a stated abandon condition.
 
