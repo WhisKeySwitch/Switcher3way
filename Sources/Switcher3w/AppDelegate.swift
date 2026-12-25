@@ -663,6 +663,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, @preconcurrency UNUser
         rslog("Monitoring started successfully")
         // After this turn of the run loop, so launch is not held up by it.
         DispatchQueue.main.async { NWay.warmUpDictionaries() }
+        MainStallWatch.shared.start()
 
         if SettingsManager.shared.perAppLayout {
             startPerAppLayout()
@@ -794,6 +795,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, @preconcurrency UNUser
     /// Auto-conversion at the word boundary: detect the wrong layout → convert + switch.
     /// Precision-first: on any uncertainty we do nothing. We don't touch the manual trigger.
     private func handleAutoConvert() {
+        MainStallWatch.shared.mark("deciding a word")
         let startedAt = DispatchTime.now().uptimeNanoseconds
         // Taken first, before any guard can return: a held Enter is released on every path out of
         // here. A rewrite started below has already joined the hold by then, so the Enter still
@@ -1088,9 +1090,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, @preconcurrency UNUser
                 self.resetPhrase()
                 return
             }
+            // Each step is timed: a main thread busy here for long enough gets the main tap
+            // disabled by macOS (convert-a-word-sent-with-enter task 4.2). Diagnostics only.
+            var timer = StepTimer(label: enterHeld ? "after a held-key conversion" : "after a conversion")
             self.keyboardMonitor.markConverted()
-            LayoutSwitcher.switchTo(layoutID: decision.targetLayoutID)
-            self.updateStatusIcon()
+            timer.run("layout switch") { LayoutSwitcher.switchTo(layoutID: decision.targetLayoutID) }
+            timer.run("status icon") { self.updateStatusIcon() }
+            defer { timer.finish() }
             if enterHeld {
                 // No undo after an Enter: the trigger must not erase a message that has gone, and
                 // what it would learn from an undo cannot happen.
@@ -1108,12 +1114,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, @preconcurrency UNUser
             }
             // Show what changed. Without this a successful fix is invisible: the text simply
             // becomes different under the user, with no hint that the app did it or how to undo.
-            self.caretIndicator?.conversionApplied(original: decision.original,
-                                                   converted: decision.converted,
-                                                   undoable: !enterHeld)
-            if let correction { self.phraseTracker.confirm(correction, ifGeneration: gen) }
-            self.phraseTracker.record(keys: keys, shownText: decision.converted,
-                                      spacesAfter: bc, kind: kind, ifGeneration: gen)
+            timer.run("chip") {
+                self.caretIndicator?.conversionApplied(original: decision.original,
+                                                       converted: decision.converted,
+                                                       undoable: !enterHeld)
+            }
+            timer.run("phrase") {
+                if let correction { self.phraseTracker.confirm(correction, ifGeneration: gen) }
+                self.phraseTracker.record(keys: keys, shownText: decision.converted,
+                                          spacesAfter: bc, kind: kind, ifGeneration: gen)
+            }
         }
     }
 
@@ -1275,6 +1285,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, @preconcurrency UNUser
     }
 
     @objc private func systemInputSourceChanged() {
+        MainStallWatch.shared.mark("layout-change notification")
         updateStatusIcon()
         keyboardMonitor.soundArmed = true  // issue #7: the next letter will play the layout sound
     }

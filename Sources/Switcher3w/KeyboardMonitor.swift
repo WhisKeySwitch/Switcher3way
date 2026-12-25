@@ -219,6 +219,9 @@ final class KeyboardMonitor: @unchecked Sendable {
         CFRunLoopAddSource(CFRunLoopGetMain(), runLoopSource, .commonModes)
         CGEvent.tapEnable(tap: tap, enable: true)
         keyHold = KeyHold(location: tapLocation)
+        if Self.stallsHeldDecision {
+            logAlways("diagenterstall: decisions for a word with a held Enter or Tab arrive 3 s late in this run")
+        }
         keyHold?.onEnterHeld = { [weak self] expected, isTab in
             self?.enterWasHeld(expected: expected, isTab: isTab, attempt: 0)
         }
@@ -322,7 +325,9 @@ final class KeyboardMonitor: @unchecked Sendable {
         guard wanted != enterWatchOn else { return }
         if enterWatchOn.isEmpty { keyDownsSinceWatch = 0 }
         enterWatchOn = wanted
+        MainStallWatch.shared.mark("key: set the hold tap's watch (\(wanted.isEmpty ? "off" : "on"))")
         keyHold?.setEnterWatch(wanted)
+        MainStallWatch.shared.mark("key: watch set")
     }
 
     /// The hold tap swallowed an Enter after a word. It never reaches the main tap, so the word
@@ -360,12 +365,23 @@ final class KeyboardMonitor: @unchecked Sendable {
         fireWordBoundary()
     }
 
+    /// `Switcher3way diagenterstall`: the decision for a word whose Enter or Tab is held arrives
+    /// 3 s late, so the key's 1.5 s limit can be seen to deliver it (convert-a-word-sent-with-enter
+    /// task 4.5). Delayed rather than blocked, unlike the Windows switch of the same name: the main
+    /// tap runs on this thread, and blocking it for 3 s would get the tap disabled by macOS.
+    static let stallsHeldDecision = CommandLine.arguments.dropFirst().contains("diagenterstall")
+
     /// A word ended on a space — if autoConvert is on, trigger the auto-path
     /// (async, so we don't block delivery of the current event).
     private func fireWordBoundary() {
         guard SettingsManager.shared.autoConvert else { return }
         wordBoundaryAt = DispatchTime.now().uptimeNanoseconds
         let cb = onWordBoundary
+        if prevWordEnterHeld, Self.stallsHeldDecision {
+            logAlways("diagenterstall: the decision for this word is held back 3 s")
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3) { cb?() }
+            return
+        }
         DispatchQueue.main.async { cb?() }
     }
 
@@ -388,7 +404,9 @@ final class KeyboardMonitor: @unchecked Sendable {
     fileprivate func handleKeyDown(keyCode: UInt16, flags: CGEventFlags, char: Character? = nil) {
         keyDownsSinceWatch += 1
         defer { syncEnterWatch() }
+        MainStallWatch.shared.mark("key: real-input notice")
         onRealUserEvent?()
+        MainStallWatch.shared.mark("key: buffering")
         triggerArmed = false
         lastTapTime = nil
         keysTypedSinceConversion = true
@@ -428,6 +446,7 @@ final class KeyboardMonitor: @unchecked Sendable {
 
         // Enter, Tab — full reset
         if keyCode == KC.enter || keyCode == KC.tab {
+            MainStallWatch.shared.mark("key: Enter/Tab reset")
             fullReset()
             return
         }
@@ -518,12 +537,26 @@ final class KeyboardMonitor: @unchecked Sendable {
     private func playLayoutSoundIfArmed() {
         guard soundArmed, SettingsManager.shared.keySound else { return }
         soundArmed = false
+        MainStallWatch.shared.mark("key: layout sound (choosing)")
+        let t0 = ProcessInfo.processInfo.systemUptime
         let sources = LayoutSwitcher.installedLayouts()
         let id1 = SettingsManager.shared.layout1ID.isEmpty
             ? LayoutSwitcher.autoDetectID1(from: sources) : SettingsManager.shared.layout1ID
         let name = LayoutSwitcher.currentLayoutID() == id1 ? "Tink" : "Pop"
-        NSSound(named: name)?.play()
+        let choosing = ProcessInfo.processInfo.systemUptime - t0
+        // Played off this thread: the main tap runs here, and the sound took 8 to 23 ms a play
+        // and 143 ms the first time (convert-a-word-sent-with-enter task 4.2), long enough on a
+        // cold start for macOS to switch the tap off. The layout lookup stays here, with TIS.
+        Self.soundQueue.async {
+            let t1 = ProcessInfo.processInfo.systemUptime
+            NSSound(named: name)?.play()
+            let playing = ProcessInfo.processInfo.systemUptime - t1
+            rslog("timing: layout sound — chosen in \(Int((choosing * 1000).rounded())) ms on the main thread, "
+                  + "started in \(Int((playing * 1000).rounded())) ms off it")
+        }
     }
+
+    private static let soundQueue = DispatchQueue(label: "com.switcher3w.layoutsound", qos: .userInitiated)
 
     /// Returns true if the event should be "eaten" (only Caps Lock in consume mode).
     fileprivate func handleFlagsChanged(flags: CGEventFlags, keyCode: UInt16) -> Bool {
@@ -658,6 +691,9 @@ private func keyboardCallback(
 
     let monitor = Unmanaged<KeyboardMonitor>.fromOpaque(userInfo).takeUnretainedValue()
     if type == .keyDown { monitor.lastKeyDownUptime = ProcessInfo.processInfo.systemUptime }
+    let replayed = event.getIntegerValueField(.eventSourceUserData) == kSwitcher3wReplayMarker
+    MainStallWatch.shared.mark("key: callback type=\(type.rawValue)\(replayed ? " replayed" : "")")
+    defer { MainStallWatch.shared.mark("key: callback done") }
 
     // A held key coming back. It is handled below like any key the user typed; afterwards the
     // hold is told the main thread has finished with it. The hop is queued behind anything the
