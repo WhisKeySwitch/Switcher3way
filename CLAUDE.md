@@ -425,8 +425,8 @@ when it is on, because the watch starts only if debug logging was on when monito
   updater on the development Mac** the same morning, from a 1.7.12 copy: `update: 1.8.0 available`
   at 07:44:34 UTC, signature checked (team KRLH2MYRS7), installed and relaunched at 07:44:48, both
   permissions and the key-hold tap back at 07:44:50; `/Applications` holds 1.8.0 build 66, its
-  CDHash the same as the app in the published image. Words were decided under it from 07:49 UTC,
-  2 converted by 08:08 (from the log; what was typed is not recorded here). **Not done:** a day of
+  CDHash the same as the app in the published image. Words were decided under it from 07:45 UTC,
+  the first conversion at 07:49 and 2 by 08:08 (from the log; what was typed is not recorded here). **Not done:** a day of
   ordinary use of 1.8.0, and the ru notes' example (`test z c nj,jq` → `test я с тобой`) was
   checked against the short-word lists, not typed.
 
@@ -1134,7 +1134,8 @@ when it is on, because the watch starts only if debug logging was on when monito
   the Mac, were first compiled for Windows 0.10.0, where `test z p nj,j.` gives `test я з тобою`. Typed by the user into Mac test build
   `1.7.12-lock-test-1`:
   `test я з тобою`, `a` and `x` kept, one trigger tap back to `test z p nj,j.` with the layout
-  restored. Not tried: a single-winner word after the opener, a browser, the Windows app.
+  restored. Not tried: a single-winner word after the opener, a browser, the Windows app by hand
+  (0.10.0 was checked by scripted keys in Notepad).
 - **Icon optical balance** — S/Э/Є are fine; could optically size-match if desired.
 - **Git:** work happens on feature branches merged into `main` via PRs on
   `WhisKeySwitch/Switcher3way` (origin; the old `yaremenko2205/switcher3w` URL redirects there).
