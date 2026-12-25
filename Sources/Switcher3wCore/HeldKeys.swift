@@ -29,7 +29,7 @@ public struct HeldKeys<Event> {
 
     public var pending: Int { queue.count }
 
-    // MARK: - An Enter that ends a word (openspec/changes/convert-a-word-sent-with-enter)
+    // MARK: - An Enter that ends a word (openspec/changes/archive/2026-12-25-convert-a-word-sent-with-enter)
     //
     // The Enter is swallowed before it reaches the application, so the word can still be rewritten
     // in place; it is delivered once, first, when the word has been decided. Until then nothing

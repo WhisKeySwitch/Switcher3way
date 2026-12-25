@@ -231,7 +231,7 @@ final class SettingsWindowController {
                                     subtitle: L10n.settingsFixTwoCapitalsHint,
                                     control: capitals))
         // A word ended with Enter (on by default) or Tab (off by default) is held and corrected
-        // before the key goes through (openspec/changes/convert-a-word-sent-with-enter).
+        // before the key goes through (openspec/changes/archive/2026-12-25-convert-a-word-sent-with-enter).
         let onEnter = FormUI.makeSwitch(isOn: settings.convertOnEnter,
                                         target: self, action: #selector(convertOnEnterChanged))
         onEnter.isEnabled = settings.autoConvert

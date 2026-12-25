@@ -185,7 +185,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, @preconcurrency UNUser
     /// immediately undoes it with the manual trigger — we offer to add the word to the exceptions.
     private var lastAutoConverted: (word: String, at: Date)?
     /// The word being decided was ended by an Enter (or a Tab) the hold tap is keeping back
-    /// (openspec/changes/convert-a-word-sent-with-enter; a held Tab takes every Enter path). Set for the length of `handleAutoConvert`.
+    /// (openspec/changes/archive/2026-12-25-convert-a-word-sent-with-enter; a held Tab takes every Enter path). Set for the length of `handleAutoConvert`.
     private var decidingEnterHeld = false
     /// Last capital correction (`ВІтаю` → `Вітаю`): the word as typed + time. Undone with the
     /// trigger straight away, the word joins `capitalsLeftAlone`.

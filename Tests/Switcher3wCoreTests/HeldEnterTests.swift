@@ -1,7 +1,7 @@
 import XCTest
 @testable import Switcher3wCore
 
-/// The rules of holding an Enter that ends a word (openspec/changes/convert-a-word-sent-with-enter).
+/// The rules of holding an Enter that ends a word (openspec/changes/archive/2026-12-25-convert-a-word-sent-with-enter).
 /// The Enter must reach the application exactly once, first, and never into the middle of a rewrite.
 final class HeldEnterTests: XCTestCase {
 

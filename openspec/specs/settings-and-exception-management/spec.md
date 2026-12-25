@@ -56,11 +56,11 @@ The system SHALL preserve the protected password-manager applications that are a
 - **THEN** the system SHALL keep the protected password-manager entries in effect
 
 ### Requirement: Present Settings as a native macOS 13+ preferences window
-The Settings window SHALL use toolbar-style icon tabs in the order General, Auto-fix, Advanced, About, and SHALL present its controls as grouped form sections using switches (NSSwitch) for boolean options instead of bare checkboxes. The tab previously named "Auto-conversion" SHALL be labeled "Auto-fix".
+The Settings window SHALL use toolbar-style icon tabs in the order General, Auto-fix, Exceptions, Advanced, About, and SHALL present its controls as grouped form sections using switches (NSSwitch) for boolean options instead of bare checkboxes. The tab previously named "Auto-conversion" SHALL be labeled "Auto-fix".
 
 #### Scenario: Opening Settings shows toolbar tabs
 - **WHEN** the user opens the Settings window
-- **THEN** the window SHALL show icon toolbar tabs labeled General, Auto-fix, Advanced, and About in that order, with the active tab highlighted
+- **THEN** the window SHALL show icon toolbar tabs labeled General, Auto-fix, Exceptions, Advanced, and About in that order, with the active tab highlighted
 
 #### Scenario: Boolean options render as switches
 - **WHEN** any tab displays a boolean preference (e.g. launch at login, automatic conversion)
@@ -74,7 +74,7 @@ The General tab SHALL present the master on/off state as a status card at the to
 - **THEN** the enable preference SHALL be persisted, the card title SHALL update to reflect the new state, and monitoring SHALL start or stop as it does today
 
 ### Requirement: Unified exceptions list with segmented filter
-The Auto-fix tab SHALL present the three exception lists (denied apps, never-convert words, always-convert words) as one full-height list controlled by a segmented filter whose segments show live item counts, with a search field that filters the visible list and an explicit add button ("+ Add app…" for the Apps segment, a text-entry affordance for the word segments).
+The Exceptions tab SHALL present the three exception lists (denied apps, never-convert words, always-convert words) as one full-height list controlled by a segmented filter whose segments show live item counts, with a search field that filters the visible list and an explicit add button ("+ Add app…" for the Apps segment, a text-entry affordance for the word segments).
 
 #### Scenario: Switching segments
 - **WHEN** the user selects the "Never convert" segment
@@ -182,3 +182,22 @@ Beyond the remove button, the exceptions list SHALL support Delete-key removal o
 #### Scenario: A protected row resists every removal path
 - **WHEN** the user tries to remove a protected password-manager row via Delete, via multi-selection, or via the context menu
 - **THEN** the row SHALL remain, exactly as it does when the remove button is used
+
+### Requirement: Switches for correcting a word sent with Enter or ended with Tab on macOS
+The macOS Settings window SHALL offer two switches on the Auto-fix tab, below the capital correction: one for correcting a word sent with Enter, on by default, and one for correcting a word ended with Tab, off by default. With a switch off the key SHALL pass straight through and the word it ends SHALL be left as typed. A change SHALL take effect from the next key typed, without restarting the app.
+
+#### Scenario: Tab is off until asked for
+- **WHEN** the app runs with preferences that have never stored the Tab switch
+- **THEN** a Tab after a wrong-layout word SHALL NOT be held and the word SHALL NOT be converted
+
+#### Scenario: Enter switched off
+- **WHEN** the user switches off the correction of a word sent with Enter and sends a wrong-layout word with Enter
+- **THEN** the Enter SHALL be delivered at once and the word SHALL be left as typed
+
+#### Scenario: Auto-fix off
+- **WHEN** the user switches Auto-fix off
+- **THEN** both switches SHALL be shown as unavailable, and SHALL become available again when Auto-fix is switched on
+
+#### Scenario: Read by VoiceOver
+- **WHEN** VoiceOver moves to either switch
+- **THEN** it SHALL read the switch's row title as its name

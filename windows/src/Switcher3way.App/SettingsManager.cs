@@ -21,7 +21,7 @@ public sealed class SettingsManager
     public bool FixTwoCapitals { get; set; }
     /// <summary>
     /// Correct a word sent with Enter: the Enter is held back until the word has been decided
-    /// (openspec/changes/convert-a-word-sent-with-enter). On by default. Off, the Enter goes straight
+    /// (openspec/changes/archive/2026-12-25-convert-a-word-sent-with-enter). On by default. Off, the Enter goes straight
     /// through and a word it ends is left as typed, as before 0.10. Rides on <see cref="AutoFix"/>.
     /// </summary>
     public bool ConvertOnEnter { get; set; } = true;
