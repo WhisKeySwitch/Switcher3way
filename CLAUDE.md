@@ -426,9 +426,10 @@ when it is on, because the watch starts only if debug logging was on when monito
   at 07:44:34 UTC, signature checked (team KRLH2MYRS7), installed and relaunched at 07:44:48, both
   permissions and the key-hold tap back at 07:44:50; `/Applications` holds 1.8.0 build 66, its
   CDHash the same as the app in the published image. Words were decided under it from 07:45 UTC,
-  the first conversion at 07:49 and 2 by 08:08 (from the log; what was typed is not recorded here). **Not done:** a day of
-  ordinary use of 1.8.0, and the ru notes' example (`test z c nj,jq` → `test я с тобой`) was
-  checked against the short-word lists, not typed.
+  the first conversion at 07:49 and 2 by 08:08 (from the log; what was typed is not recorded here). The ru notes' example was
+  typed into it at 08:18 UTC: `test z c nj,jq` gave `test я с тобой`, the two lone letters taken
+  across the English lock in one rewrite (erase 10), the layout moved to Russian, the space after
+  `test` kept (seen on screen by the user). **Not done:** a day of ordinary use of 1.8.0.
 
 - **Both ports, macOS 1.8.0 and Windows 0.10.0, both released: a word sent with Enter, or ended
   with Tab, is corrected** (23 December
