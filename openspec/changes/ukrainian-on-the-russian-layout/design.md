@@ -10,6 +10,7 @@ See proposal.md for the two field cases. Three facts shape the design.
 
 **Goals:**
 - Both field cases behave as the spec says, in both ports.
+- The mirror direction (Russian typed on the Ukrainian layout) behaves as its own requirement says. It is a goal, not an option: the maintainer's log suggests it is the more common miss (8 of 11 classified sibling-pair misses, against 3).
 - One rule in each core, used by the macOS app, the Windows app and the simulation.
 - The rule is admitted by measurement, with a stated abandon condition.
 
@@ -29,20 +30,22 @@ See proposal.md for the two field cases. Three facts shape the design.
 **3. When the rule fires.** After each word's decision, the phrase is read for one-language evidence: words locked to Ukrainian (converted or kept) and words locked to Russian. With at least one Ukrainian word and no Russian one, every `siblingPair` with `other == uk` is re-rendered to Ukrainian. That happens in one replacement, together with the current word if it is the one that settled it, through the existing phrase-correction path (erase cap, generation check, undo). The layout then switches. A sibling pair typed after that point reads as Ukrainian through the lock and converts as it comes.
 The same-text Ukrainian word (`прогулянку`) counts as Ukrainian evidence. Today it is kept as `sameTextUncorroborated` and recorded `neutral`. It becomes `locked(uk)` as a kept word, without moving the layout itself; the layout moves only when there is a sibling pair to convert.
 
-**4. The mirror direction is measured, not assumed.** Russian typed on the Ukrainian layout produces the same shape (`ты` lands as `ті`), with the roles swapped. The rule is written symmetrically, behind a per-direction switch. A direction ships only if it passes decision 5's gate. The spec above covers Ukrainian on the Russian layout only, and a second requirement is added if the mirror passes.
+**4. One rule, two directions, each gated on its own.** Russian typed on the Ukrainian layout produces the same shape with the roles swapped (`сыном` lands as `сіном`, `ты` as `ті`). The rule is written once, in terms of "the active layout's language" and "its sibling", and decisions 1 to 3 read the same with uk and ru exchanged: a same-text Russian-only word (`очень`) becomes `locked(ru)` on the Ukrainian layout, and a `siblingPair` with `other == ru` goes to Russian. Each direction has its own switch and its own fix and risk rows (decision 5), and ships or is abandoned on its own numbers. Neither direction's result decides the other's. The spec delta carries both requirements; one that is abandoned is removed from the delta before archive.
+*Why not one switch:* the directions face different dictionaries. Russian Hunspell and Ukrainian Hunspell accept different sets of sibling-key variants, so one direction can pass while the other converts real words.
 
-**5. The gate, measured in `TypingSimulationTests` with the rule off and on:**
-- **Must not move:** both "fumbling your own language" damage counts (13 of 39,385, and the 30 of 87,843 of the wider run); the corpus lines; every existing exact-phrase figure.
-- **New row, the risk:** phrases of `PrecisionRecallCorpus.Ru` typed on the Russian layout with one Ukrainian-only word inserted (a quotation, a name). Report how many phrases change.
-- **New row, the fix:** phrases of `PrecisionRecallCorpus.Uk` typed on the Russian layout. Report exact phrases before and after.
-- **Abandon** if any damage count moves, or if the Russian-with-a-Ukrainian-word row changes more phrases than the fix row repairs. The maintainer decides any middle ground from the numbers, as for the four- and five-letter rule.
+**5. The gate, measured in `TypingSimulationTests` with each direction off and on:**
+- **Must not move, for either direction:** both "fumbling your own language" damage counts (13 of 39,385, and the 30 of 87,843 of the wider run); the corpus lines; every existing exact-phrase figure.
+- **Ukrainian on the Russian layout.** Fix row: phrases of `PrecisionRecallCorpus.Uk` typed on the Russian layout, exact phrases before and after. Risk row: phrases of `PrecisionRecallCorpus.Ru` typed on the Russian layout with one Ukrainian-only word inserted (a quotation, a name), phrases changed.
+- **Russian on the Ukrainian layout.** Fix row: phrases of `PrecisionRecallCorpus.Ru` typed on the Ukrainian layout, exact phrases before and after. Risk row: phrases of `PrecisionRecallCorpus.Uk` typed on the Ukrainian layout with one Russian-only word inserted, phrases changed.
+- **Abandon a direction** if any damage count moves with it on, or if its risk row changes more phrases than its fix row repairs. The maintainer decides any middle ground from the numbers, as for the four- and five-letter rule.
 
-**6. A switch in each core,** `SiblingPairsFollowThePhrase` / `siblingPairsFollowThePhrase`, restores today's locking and behaviour exactly when off.
+**6. A switch per direction in each core,** under `SiblingPairsFollowThePhrase` / `siblingPairsFollowThePhrase` (one flag for Ukrainian on Russian, one for Russian on Ukrainian). Both off restores today's locking and behaviour exactly; with one off, that direction behaves as today.
 
 ## Risks / Trade-offs
 
 - [A Russian writer's typo that is a Ukrainian-only word becomes "Ukrainian evidence" and converts their real sibling-pair words] → measured by the fumble damage rows, which already type one fumble per phrase. A single changed phrase abandons the rule.
-- [A Russian phrase quoting a Ukrainian word converts its `мены`] → the new risk row measures it, and the abandon condition covers it.
+- [A Russian phrase quoting a Ukrainian word converts its `мены`, or a Ukrainian phrase quoting a Russian word converts its `сіном`] → each direction's risk row measures it, and the abandon condition covers it.
+- [The two directions together make a phrase flip back and forth] → a direction fires only when the other sibling has no one-language evidence in the phrase, so at most one can fire on a given phrase. A unit test holds a phrase with evidence for both and asserts nothing moves.
 - [Unlocking `так`-like words changes other rules' behaviour: the ambiguity default, the contradictory-phrase check] → decision 1's cost. It is covered by the existing exact-phrase figures, which must not move.
 - [The Swift and Windows dictionaries disagree on which words are valid in both] → the Swift side is checked with its own dictionary on the two field cases. The phrase measurement is Windows-only, as for every phrase rule so far.
 
@@ -52,4 +55,5 @@ Ships behind the switch, on in a build only after the gate passes, in both ports
 
 ## Open Questions
 
-- Whether a sibling pair under four letters (the mirror's `ті`/`ты`) needs the short-word lists' corroboration. Answered by the mirror's measurement; it does not affect the Ukrainian-on-Russian direction, whose field words are four letters and up.
+- Whether a sibling pair under four letters (the mirror's `ті`/`ты`, `мі`/`мы`) needs the short-word lists' corroboration. Answered by the mirror's fix and risk rows, run with and without that corroboration; the Ukrainian-on-Russian field words are four letters and up.
+- Whether the spec's example words are valid where the rule needs them on both dictionaries (`очень` and `горжусь` Russian-only, `сіном` and `сыном` both valid; `пахло` in both). Checked in tasks 1.1 and 4.2; an example that fails is replaced, not the rule bent to fit it.
