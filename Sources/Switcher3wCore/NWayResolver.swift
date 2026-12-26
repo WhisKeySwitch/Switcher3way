@@ -194,6 +194,73 @@ public final class NWayResolver {
         SoftGates.letterCore(Array(shownText)).count >= undecidableBelow
     }
 
+    /// Ukrainian typed on the Russian layout: a kept word real in both languages with different
+    /// spellings (`мены`/`мені`) does not lock the phrase, and goes to Ukrainian when the phrase reads
+    /// as Ukrainian alone. On, together with `siblingEvidenceSkipsNearMiss` and
+    /// `PhraseTracker.siblingPairsStillProtect`, and only with them: the gate passed only for that
+    /// combination, measured on the Windows port (openspec/changes/ukrainian-on-the-russian-layout,
+    /// design decision 7). Off restores the earlier locking exactly.
+    nonisolated(unsafe) public static var siblingPairsUkOnRu = true
+
+    /// The mirror: Russian typed on the Ukrainian layout (`сіном`/`сыном`). Gated on its own; on, with
+    /// the same two constraints.
+    nonisolated(unsafe) public static var siblingPairsRuOnUk = true
+
+    /// A word spelled the same on both layouts and real only in the sibling is not evidence for the
+    /// sibling when the typed language holds a word one edit away. That is what a fumble looks like:
+    /// `мого` beside `много`, `дивился` beside `дивилися`. Such a word is kept as before.
+    nonisolated(unsafe) public static var siblingEvidenceSkipsNearMiss = true
+
+    /// Whether the sibling-pair rule runs for words typed on a layout of `typedLang`.
+    public static func siblingPairsFollowThePhrase(_ typedLang: String) -> Bool {
+        typedLang == "ru" ? siblingPairsUkOnRu : typedLang == "uk" && siblingPairsRuOnUk
+    }
+
+    /// What a kept word means for the phrase. The app asks this instead of building the kind itself,
+    /// so the two ports file kept words alike.
+    ///
+    /// With the sibling-pair rule off for `typedLang`, exactly the kinds the app used to build: a real
+    /// word of the typed language that settles the phrase locks it, a word of no language is
+    /// unrecognised, anything else is neutral. With it on, a real word of the typed language is also
+    /// read on the sibling layout: the same text real in both (`ноутбук`) is `shared`, a different text
+    /// real there (`мены`/`мені`) is a sibling pair, and only a word real in the typed language alone
+    /// locks. A word spelled the same on both layouts and real only in the sibling (`прогулянку` on the
+    /// Russian layout) locks the phrase to the sibling, without moving the layout itself, unless the
+    /// typed language holds a word one edit from it.
+    public func keptKind(keys: [TypedKey], reason: KeepReason, shown: String, typedLang: String)
+        -> PhraseTracker.WordKind {
+        let sibling = PhraseTracker.siblingOf(typedLang)
+        let rule = sibling != nil && Self.siblingPairsFollowThePhrase(typedLang)
+        let shownCore = SoftGates.letterCore(Array(shown)).lowercased()
+        // The keys read on the sibling layout, when that is a real word there.
+        func siblingWord() -> String? {
+            guard let sibling, let layout = siblingLayout(of: sibling),
+                  let other = rendered(keys, in: layout.id), isWord(other, lang: sibling) else { return nil }
+            return other
+        }
+
+        if reason == .validInCurrent, Self.settlesPhrase(shown) {
+            if rule, let sibling, let other = siblingWord() {
+                return SoftGates.letterCore(Array(other)).lowercased() == shownCore
+                    ? .shared(lang: typedLang)
+                    : .siblingPair(typed: typedLang, other: sibling)
+            }
+            return .locked(lang: typedLang)
+        }
+        if reason == .notAWordAnywhere { return .unrecognised(lang: typedLang) }
+        if rule, reason == .sameTextUncorroborated, let sibling, let other = siblingWord(),
+           SoftGates.letterCore(Array(other)).lowercased() == shownCore,
+           !(Self.siblingEvidenceSkipsNearMiss && TypoGuard.nearMiss(shownCore, lang: typedLang, dict: dict)) {
+            return .locked(lang: sibling)
+        }
+        return .neutral
+    }
+
+    /// The first installed layout of `lang`, the one a correction toward it renders through.
+    public func siblingLayout(of lang: String) -> Layout? {
+        catalog.installedLayouts().first { String($0.lang.prefix(2)) == lang }
+    }
+
     /// Which candidate an ambiguous word resolves to. The phrase lock wins when it is one of the
     /// candidates; when it is not — the phrase reads as English and the word is Ukrainian or Russian
     /// — it says nothing about which of the two is right, and the preference decides as if there

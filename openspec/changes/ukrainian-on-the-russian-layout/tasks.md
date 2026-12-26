@@ -43,9 +43,12 @@
 
 ## 4. Swift core (only if 3.3 ships a direction)
 
-- [ ] 4.1 Port 2.1 to 2.3 to `Sources/Switcher3wCore` (`WordKind.siblingPair`, `NWayResolver.keptKind`, `siblingPairsFollowThePhrase`).
-- [ ] 4.2 Swift unit tests mirroring 2.4; the two field cases checked against this Mac's NSSpellChecker (are `мены`, `мені`, `лысом`, `лісом`, `прогулянку` valid where the rule needs them to be).
-- [ ] 4.3 Full `swift test` run passes; record the count.
+- [x] 4.1 Port 2.1 to 2.3 to `Sources/Switcher3wCore` (`WordKind.siblingPair`, `NWayResolver.keptKind`, `siblingPairsFollowThePhrase`).
+  26 December 2026, with both constraints of 3.3. `PhraseTracker`: `.siblingPair(typed:other:)`, `siblingOf`, `siblingEvidence(for:currentLocks:)`, `correction(toLang:layoutID:currentLocks:)`, `siblingCorrection(toLang:layoutID:)`, `siblingPairsStillProtect` and `guardLang`. `NWayResolver`: `siblingPairsUkOnRu`, `siblingPairsRuOnUk`, `siblingEvidenceSkipsNearMiss` (all on, like Windows), `siblingPairsFollowThePhrase`, `keptKind(keys:reason:shown:typedLang:)`, `siblingLayout(of:)`. **Two differences from Windows, both forced by the Swift core:** the shared word that still guards is a new case `.shared(lang:)`, not `.neutral` with a value (Windows `Neutral(Guards)`), so the app's existing `.neutral` uses are untouched; and `.keep` carries no would-be winner and Swift has no `keptAsTypo`, so `keptKind` recognises a same-text sibling-only word by rendering the keys on the sibling layout, and without the rule such a word stays `.neutral` as it is filed today. Swift's corrections do not consult the never-convert list (they did not before either); `siblingCorrection` follows them.
+- [x] 4.2 Swift unit tests mirroring 2.4; the two field cases checked against this Mac's NSSpellChecker (are `мены`, `мені`, `лысом`, `лісом`, `прогулянку` valid where the rule needs them to be).
+  `SiblingPairTests.swift`, 16 cases: the 11 Windows ones in Swift form, plus a long shared word is `.shared`, a short one stays `.neutral`, a near miss is no evidence (and is with the constraint off), other reasons keep their kinds, and two on `guardLang`. `SiblingPairDictionaryTests.swift` asks NSSpellChecker (macOS 27.3) about every example word in the spec: all as the spec assumes **except `обламала`, which it does not know in either language** (Hunspell has it as Ukrainian). The field case does not depend on it: `прогулянку` is Ukrainian-only here too, and `лысом` comes after the layout has switched. The spec's parenthetical now says "the first of them the dictionary knows"; the test pins `обламала` as unknown, so a dictionary update that adds it will fail the test and be noticed.
+- [x] 4.3 Full `swift test` run passes; record the count.
+  26 December 2026: `Executed 242 tests, with 1 test skipped and 0 failures` (225 before, plus 17 new). `swift build` of the whole package, app included, succeeds.
 
 ## 5. Apps
 
