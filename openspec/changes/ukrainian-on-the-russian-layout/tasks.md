@@ -62,6 +62,9 @@
 
 ## 6. Records
 
-- [ ] 6.1 User guides (en/uk/ru, bg for Windows): one paragraph under Auto-fix, if a direction ships.
-- [ ] 6.2 CLAUDE.md: the measured figures, what shipped, and what was abandoned.
-- [ ] 6.3 `openspec validate ukrainian-on-the-russian-layout --strict` passes.
+- [x] 6.1 User guides (en/uk/ru, bg for Windows): one paragraph under Auto-fix, if a direction ships.
+  26 December 2026: "Ukrainian and Russian words that differ only in і/ы, є/э, ї/ъ", after the ambiguous-words paragraph in en/uk/ru and before the jargon paragraph in bg (which has no ambiguous-words paragraph). The examples are the ones typed in 5.3: the field case in en and uk, `сіном сегодня` in ru; bg gives none and says Bulgarian takes no part. It says what stays (a clearly other-language word, a slip of your own language, words under four letters) and that one tap undoes it. `scripts/md2html.py` compiles all three Help pages. Not read by a native speaker.
+- [x] 6.2 CLAUDE.md: the measured figures, what shipped, and what was abandoned.
+  26 December 2026: a "Both ports, unreleased" entry at the top of Current state (the field report, the rule, the first version's failure and its two routes, the two constraints, the figures, what they cost, the Mac checks, what is not done), and the suite counts in the build block and the architecture map (386 Windows, 242 Swift).
+- [x] 6.3 `openspec validate ukrainian-on-the-russian-layout --strict` passes.
+  26 December 2026, after 6.1 and 6.2: `Change 'ukrainian-on-the-russian-layout' is valid`.

@@ -272,6 +272,18 @@ one language, the phrase's ambiguous words are re-converted to that language tog
 one replacement, one trigger-tap undo. Phrases that mix clearly-Ukrainian and clearly-Russian
 words are never touched retroactively.
 
+**Ukrainian and Russian words that differ only in і/ы, є/э, ї/ъ.** Some words are real in both
+languages and differ only at the keys the two layouts place differently: `мені` typed on the
+Russian layout lands as `мены`, a Russian word, and `сыном` typed on the Ukrainian layout lands as
+`сіном`. One such word proves nothing, so it is left alone, and it no longer decides on its own
+what language the phrase is in. Once the phrase holds a word only the other language has, and none
+only the language you are typing in has, those words are converted to it together, in one
+replacement, and the layout switches: `так, обламала мены прогулянку лысом` becomes
+`так, обламала мені прогулянку лісом` by the time you have typed `прогулянку`. A phrase with a
+clearly Russian word in it (`та да, обломала мены…`) is left as typed, and so is a word that looks
+like a slip of your own language. Words under four letters, such as `да` or `ні`, do not count.
+One trigger tap undoes the correction and restores the layout.
+
 **Bulgarian, and phonetic layouts.** Auto-fix converts into the standard **Bulgarian** layout. The
 **Bulgarian – Phonetic** layout puts Cyrillic letters on the Latin keys that sound alike, so an
 English typo such as `reda` is already a Bulgarian word (`реда`) there — Auto-fix therefore never
