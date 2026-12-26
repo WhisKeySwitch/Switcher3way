@@ -883,7 +883,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, @preconcurrency UNUser
         // The phrase's language goes in, because words too short to decide alone are decided by it.
         let dictionaryFrom = DispatchTime.now().uptimeNanoseconds
         let outcome = NWay.resolver.evaluate(keys: keys, capsLock: capsLock,
-                                             phraseLang: phraseTracker.lockedLang ?? settledLang)
+                                             phraseLang: phraseTracker.guardLang ?? settledLang)
         logDecisionTiming(boundaryAt: keyboardMonitor.wordBoundaryAt, startedAt: startedAt,
                           passwordNs: passwordNs,
                           dictionaryNs: DispatchTime.now().uptimeNanoseconds &- dictionaryFrom)
@@ -894,11 +894,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, @preconcurrency UNUser
             // one: nothing moves on screen either way, so without the reason a guard that is working
             // and a guard that never ran leave identical evidence.
             rslog("auto: keep — \(Self.explain(reason))")
-            // …but only a word with enough letters to mean something. "10", "e", "wt" used to lock
-            // the phrase too, and then the real words after them were refused for disagreeing.
-            if reason == .validInCurrent, let lang = currentLanguageCode(),
-               let shown = NWay.resolver.renderCurrent(keys: keys), NWayResolver.settlesPhrase(shown) {
-                keepKind = .locked(lang: lang)
+            // What the kept word means for the phrase, decided in the core (`keptKind`): a real word
+            // long enough to mean something locks it ("10", "e", "wt" used to, and then the real words
+            // after them were refused for disagreeing), a word of no language is unrecognised, and
+            // since ukrainian-on-the-russian-layout a word real in Ukrainian and Russian alike is
+            // evidence for neither (`мены`/`мені` is a sibling pair, `ноутбук` is shared).
+            if let lang = currentLanguageCode(), let shown = NWay.resolver.renderCurrent(keys: keys) {
+                keepKind = NWay.resolver.keptKind(keys: keys, reason: reason, shown: shown, typedLang: lang)
             }
             // Two capitals at the start of a word in the right layout (`ВІтаю`). Optional, off by
             // default (openspec/changes/correct-two-initial-capitals). Asked only where the resolver
@@ -922,11 +924,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, @preconcurrency UNUser
                     }
                 }
             }
-            // Not a word where it was typed (single letters land here too): left alone now, but a
-            // phrase correction that spans it converts it with its neighbours instead of stranding it.
-            if reason == .notAWordAnywhere, let lang = currentLanguageCode() {
-                keepKind = .unrecognised(lang: lang)
-            }
+            // Not a word where it was typed (single letters land here too) is filed as unrecognised by
+            // `keptKind` above: left alone now, but a phrase correction that spans it converts it with
+            // its neighbours instead of stranding it.
         case .held(let original, let winners):
             // Reads as another language, but it is two or three letters long, so that reading is
             // worth very little. Leave the screen alone and remember the keystrokes as defaulted to
@@ -982,6 +982,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, @preconcurrency UNUser
 
         guard let decision else {
             recordAsNeutral()
+            followSiblingPairs(gen: gen)
             return
         }
         if AutoSwitchPolicy.isDeniedWord(decision.original, decision.converted) {
@@ -1008,8 +1009,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, @preconcurrency UNUser
         // a phrase correction, and neither does this one.
         if !capitalOnly, case .locked(let lang) = wordKind {
             // Against a lock to another language there is no correction, but the lone letters
-            // straight before this word still follow it.
-            correction = phraseTracker.correction(toLang: lang, layoutID: decision.targetLayoutID)
+            // straight before this word still follow it. This word is evidence for `lang` itself, so
+            // the sibling pairs before it that read as `lang` go with it (`currentLocks`).
+            correction = phraseTracker.correction(toLang: lang, layoutID: decision.targetLayoutID,
+                                                  currentLocks: true)
                 ?? phraseTracker.loneLetterCorrection(toLang: lang, layoutID: decision.targetLayoutID)
         } else if !capitalOnly, case .defaulted(let lang) = wordKind {
             // A word converted on the preference or the lock takes the held words before it that
@@ -1242,6 +1245,39 @@ final class AppDelegate: NSObject, NSApplicationDelegate, @preconcurrency UNUser
                                                    undoable: !enterHeld)
             self.phraseTracker.confirm(correction, ifGeneration: gen)
             self.settledLang = lang
+        }
+    }
+
+    /// After a kept word: the words real in Ukrainian and Russian alike whose other spelling the phrase
+    /// now reads as (`мены` → `мені` once `прогулянку` says Ukrainian and nothing says Russian), in one
+    /// replacement, then the layout. Modelled on `settleHeldRun`: the layout moves only after the
+    /// rewrite really happened, and the trigger undoes it like any conversion.
+    /// openspec/changes/ukrainian-on-the-russian-layout.
+    private func followSiblingPairs(gen: Int) {
+        for lang in ["uk", "ru"] {
+            guard let layout = NWay.resolver.siblingLayout(of: lang),
+                  let correction = phraseTracker.siblingCorrection(toLang: lang, layoutID: layout.id) else { continue }
+            guard enterAllowsRewrite() else { resetPhrase(); return }
+            let enterHeld = decidingEnterHeld
+            let prevLayout = LayoutSwitcher.currentLayoutID()
+            rslog("auto: the phrase reads as \(lang) alone — converting its sibling pairs "
+                  + "(\(correction.correctedWords.count) word(s), erase \(correction.oldSegment.count))")
+            _ = textConverter.beginCycle(home: correction.oldSegment,
+                                         steps: [(text: correction.newSegment, layoutID: layout.id)],
+                                         eraseCount: correction.oldSegment.count,
+                                         previousLayoutID: prevLayout) { [weak self] success in
+                guard let self else { return }
+                guard success else { self.resetPhrase(); return }
+                self.keyboardMonitor.markConverted()
+                LayoutSwitcher.switchTo(layoutID: layout.id)
+                self.updateStatusIcon()
+                self.caretIndicator?.conversionApplied(
+                    original: correction.oldSegment.trimmingCharacters(in: .whitespaces),
+                    converted: correction.newSegment.trimmingCharacters(in: .whitespaces),
+                    undoable: !enterHeld)
+                self.phraseTracker.confirm(correction, ifGeneration: gen)
+            }
+            return
         }
     }
 
