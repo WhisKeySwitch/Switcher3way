@@ -209,7 +209,7 @@ public class TypingSimulationTests
             var shown = _r.RenderCurrent(keys) ?? word;
             var currentLang = _cat.Current!;
 
-            switch (_r.Evaluate(keys, capsLock: false, phraseLang: _phrase.LockedLang ?? _settledLang))
+            switch (_r.Evaluate(keys, capsLock: false, phraseLang: _phrase.GuardLang ?? _settledLang))
             {
                 case Outcome.Keep k:
                     _heldLang = null; _heldRun = 0; _settledLang = null;

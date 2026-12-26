@@ -162,7 +162,7 @@ public sealed class NWayResolver
             if (rule && SiblingLayoutOf(sibling!) is Layout sl && _layouts.Render(keys, sl) is string other
                 && IsWord(other, sibling!))
                 return SoftGates.LetterCore(other).ToLowerInvariant() == SoftGates.LetterCore(shown).ToLowerInvariant()
-                    ? new PhraseTracker.WordKind.Neutral()
+                    ? new PhraseTracker.WordKind.Neutral(typedLang)
                     : new PhraseTracker.WordKind.SiblingPair(typedLang, sibling!);
             return new PhraseTracker.WordKind.Locked(typedLang);
         }

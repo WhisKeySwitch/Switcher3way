@@ -50,8 +50,10 @@ public sealed class PhraseTracker
         public sealed record Defaulted(string Lang) : WordKind;
         /// <summary>Valid in exactly one language — locks the phrase.</summary>
         public sealed record Locked(string Lang) : WordKind;
-        /// <summary>Kept / valid as typed — reproduced verbatim in corrections.</summary>
-        public sealed record Neutral : WordKind;
+        /// <summary>Kept / valid as typed — reproduced verbatim in corrections. <paramref name="Guards"/>: a word real and spelled the same in the
+        /// typed language and its sibling (`так`), which locked the phrase before sibling pairs, names the
+        /// typed language so <see cref="GuardLang"/> can still protect with it.</summary>
+        public sealed record Neutral(string? Guards = null) : WordKind;
         /// <summary>Left alone because it is not a word in <paramref name="Lang"/>, the language of the
         /// layout it was typed on (a single letter counts: it is never judged alone). It never starts a
         /// correction, but one that already spans it converts it too — otherwise the words on both sides
@@ -150,6 +152,28 @@ public sealed class PhraseTracker
     /// <summary>The language the phrase is locked to (first exactly-one-language word), null if none.</summary>
     public string? LockedLang =>
         _words.Select(w => w.Kind).OfType<WordKind.Locked>().Select(l => l.Lang).FirstOrDefault();
+
+    /// <summary>
+    /// Variant measured at the gate (ukrainian-on-the-russian-layout, 3.5): a sibling pair, which no longer
+    /// locks the phrase, still protects it. Off by default.
+    /// </summary>
+    public static bool SiblingPairsStillProtect { get; set; }
+
+    /// <summary>
+    /// The language a new word is judged against (the resolver's phraseLang). <see cref="LockedLang"/>,
+    /// unless <see cref="SiblingPairsStillProtect"/> is on: then the first word that locks, is a sibling
+    /// pair, or is shared by both siblings, read as the language it was typed in, as it was before sibling pairs stopped locking. Only the
+    /// judgement of the next word uses it; corrections and the ambiguity default still read LockedLang.
+    /// </summary>
+    public string? GuardLang =>
+        !SiblingPairsStillProtect ? LockedLang
+        : _words.Select(w => w.Kind switch
+            {
+                WordKind.Locked l => l.Lang,
+                WordKind.SiblingPair p => p.Typed,
+                WordKind.Neutral { Guards: string g } => g,
+                _ => null,
+            }).FirstOrDefault(l => l is not null);
 
     public void Reset()
     {
