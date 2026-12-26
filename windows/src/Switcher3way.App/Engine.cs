@@ -394,7 +394,7 @@ internal sealed class Engine
         if (_enterHeld)
         {
             long from = System.Diagnostics.Stopwatch.GetTimestamp();
-            early = _resolver.Evaluate(word, caps, _phrase.LockedLang ?? _settledLang);
+            early = _resolver.Evaluate(word, caps, _phrase.GuardLang ?? _settledLang);
             earlyTicks = System.Diagnostics.Stopwatch.GetTimestamp() - from;
             if (!MightRewrite(early, word, caps))
             {
@@ -414,7 +414,7 @@ internal sealed class Engine
 
         // The phrase's language goes in, because words too short to decide alone are decided by it.
         long dictionaryFrom = System.Diagnostics.Stopwatch.GetTimestamp();
-        var outcome = early ?? _resolver.Evaluate(word, caps, _phrase.LockedLang ?? _settledLang);
+        var outcome = early ?? _resolver.Evaluate(word, caps, _phrase.GuardLang ?? _settledLang);
         LogDecisionTiming(startedAt, passwordFrom - describeFrom, passwordTo - passwordFrom,
                           early is null ? System.Diagnostics.Stopwatch.GetTimestamp() - dictionaryFrom : earlyTicks);
         int gen = _phrase.Generation;
@@ -464,17 +464,13 @@ internal sealed class Engine
                 // real words after them were refused for disagreeing (NWayResolver.SettlesPhrase).
                 // A word that is no word where it was typed is left alone, but a correction that spans
                 // it converts it with its neighbours instead of stranding it (convert-words-left-behind).
+                // A word kept as a typo that reads as a word of another language is remembered, so the
+                // correction can go back for it if the phrase settles there. And a word real in
+                // Ukrainian and Russian alike is evidence for neither ("мены"/"мені" is a sibling pair,
+                // ukrainian-on-the-russian-layout). The core decides all of it (NWayResolver.KeptKind),
+                // so this and the typing simulation cannot drift apart.
                 var keptLang = LangOf(_catalog.CurrentLayoutId() ?? "");
-                PhraseTracker.WordKind keptKind =
-                    keep.ValidInCurrent && NWayResolver.SettlesPhrase(kept)
-                        ? new PhraseTracker.WordKind.Locked(keptLang)
-                        : keep.Reason == KeepReason.NotAWordAnywhere
-                            ? new PhraseTracker.WordKind.Unrecognised(keptLang)
-                            // Kept as a typo, but it reads as a word of another language. If the phrase
-                            // settles there, the correction goes back for it.
-                            : keep.WouldBe is Winner wouldBe
-                                ? new PhraseTracker.WordKind.KeptAsTypo(wouldBe.Lang, keep.SameText)
-                                : new PhraseTracker.WordKind.Neutral();
+                PhraseTracker.WordKind keptKind = _resolver.KeptKind(word, keep, kept, keptLang);
                 // A second word kept as a typo that reads as the same other language as an earlier
                 // one. Each alone is a likely fumble; together they are the wrong layout. Convert
                 // this one, and the correction goes back for the first.
@@ -483,7 +479,7 @@ internal sealed class Engine
                 {
                     Diagnostics.Log($"  auto: a second word reads as {agreed.Lang} — not two typos, the wrong layout");
                     var agreedDecision = new Decision(agreed.LayoutId, kept, agreed.Converted);
-                    var agreedCorr = _phrase.BuildCorrection(agreed.Lang, agreed.LayoutId);
+                    var agreedCorr = _phrase.BuildCorrection(agreed.Lang, agreed.LayoutId, currentLocks: true);
                     if (agreedCorr is not null
                         && agreedCorr.OldSegment.Length + kept.Length + 1 <= PhraseTracker.MaxCorrectionLength)
                         ApplyCorrection(word, agreedDecision, agreedCorr, boundary, agreed.Lang, gen);
@@ -497,6 +493,7 @@ internal sealed class Engine
                                                                 boundary, !rewritable, keptKind, gen))
                     break;
                 _phrase.Record(word, kept, 1, keptKind, gen);
+                if (rewritable) FollowSiblingPairs(gen);
                 break;
             }
 
@@ -553,7 +550,9 @@ internal sealed class Engine
                 // different language (and no conflicting lock), re-convert the whole segment as one.
                 // Against a lock to another language there is no correction, but the lone letters
                 // straight before this word still follow it ("test z p ghjuhfvscn").
-                var corr = _phrase.BuildCorrection(lang, d.TargetLayoutId)
+                // This word is evidence for lang itself, so the sibling pairs before it that read as
+                // lang go with it (currentLocks).
+                var corr = _phrase.BuildCorrection(lang, d.TargetLayoutId, currentLocks: true)
                            ?? _phrase.BuildLoneLetterCorrection(lang, d.TargetLayoutId);
                 if (corr is not null && corr.OldSegment.Length + d.Original.Length + 1 <= PhraseTracker.MaxCorrectionLength)
                     ApplyCorrection(word, d, corr, boundary, lang, gen);
@@ -784,6 +783,40 @@ internal sealed class Engine
             Diagnostics.Log($"  auto: held-run correction : {res}");
             if (res is TextRewriter.Result.Mismatch or TextRewriter.Result.Aborted) _phrase.Reset();
             ForgetHeldRun();
+        }
+    }
+
+    /// <summary>
+    /// After a kept word: the words real in Ukrainian and Russian alike whose other spelling the phrase
+    /// now reads as ("мены" -> "мені" once "прогулянку" says Ukrainian and nothing says Russian), in one
+    /// rewrite, then the layout. Modelled on <see cref="SettleHeldRun"/>; the trigger undoes it.
+    /// openspec/changes/ukrainian-on-the-russian-layout.
+    /// </summary>
+    private void FollowSiblingPairs(int gen)
+    {
+        foreach (var lang in new[] { "uk", "ru" })
+        {
+            if (_resolver.SiblingLayoutOf(lang) is not Layout layout) continue;
+            if (_phrase.BuildSiblingCorrection(lang, layout.Id) is not PhraseTracker.Correction corr) continue;
+
+            var res = ArmedRewrite(corr.OldSegment.Length, corr.NewSegment, corr.OldSegment);
+            if (res is TextRewriter.Result.Ok or TextRewriter.Result.Unverified)
+            {
+                var prevLayout = _catalog.CurrentLayoutId();
+                var path = LayoutSwitcher.SwitchForeground(layout.Id);
+                Diagnostics.Log($"  auto: the phrase reads as {lang} alone, sibling pairs -> [{LangLabel(layout.Id)}] " +
+                                $"\"{corr.NewSegment.TrimEnd()}\" via {path} : {res}");
+                _phrase.Confirm(corr, gen);
+                RaiseConverted(corr.OldSegment.TrimEnd(), corr.NewSegment.TrimEnd(), layout.Id, ConversionSource.Retro);
+                SeedCancelCycle(corr.OldSegment.TrimEnd(), corr.NewSegment.TrimEnd(), ' ', layout.Id, prevLayout);
+                AfterAnEnterHeldRewrite();
+            }
+            else
+            {
+                Diagnostics.Log($"  auto: sibling-pair correction : {res}");
+                if (res is TextRewriter.Result.Mismatch or TextRewriter.Result.Aborted) _phrase.Reset();
+            }
+            return;
         }
     }
 

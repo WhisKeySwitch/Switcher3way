@@ -50,8 +50,10 @@ public sealed class PhraseTracker
         public sealed record Defaulted(string Lang) : WordKind;
         /// <summary>Valid in exactly one language — locks the phrase.</summary>
         public sealed record Locked(string Lang) : WordKind;
-        /// <summary>Kept / valid as typed — reproduced verbatim in corrections.</summary>
-        public sealed record Neutral : WordKind;
+        /// <summary>Kept / valid as typed — reproduced verbatim in corrections. <paramref name="Guards"/>: a word real and spelled the same in the
+        /// typed language and its sibling (`так`), which locked the phrase before sibling pairs, names the
+        /// typed language so <see cref="GuardLang"/> can still protect with it.</summary>
+        public sealed record Neutral(string? Guards = null) : WordKind;
         /// <summary>Left alone because it is not a word in <paramref name="Lang"/>, the language of the
         /// layout it was typed on (a single letter counts: it is never judged alone). It never starts a
         /// correction, but one that already spans it converts it too — otherwise the words on both sides
@@ -72,6 +74,31 @@ public sealed class PhraseTracker
         /// dictionary in either rendering, and re-rendering it "back" produced the keyboard mash the
         /// rescue had just removed: "Microsoft Store була" came out as "Ьшскщіщае Store була".</summary>
         public sealed record Rescued(string Lang) : WordKind;
+        /// <summary>Kept as a real word of <paramref name="Typed"/>, the language of the layout it was
+        /// typed on, whose keys are just as real a word of its sibling <paramref name="Other"/>, with a
+        /// different spelling: "мены" on the Russian layout is the keys of Ukrainian "мені". Evidence
+        /// for neither language, so it does not lock the phrase. When the phrase holds a word of
+        /// <paramref name="Other"/> alone and none of <paramref name="Typed"/> alone, it goes to
+        /// <paramref name="Other"/> (<see cref="BuildSiblingCorrection"/>). Recorded only while
+        /// <c>NWayResolver.SiblingPairsFollowThePhrase</c> holds for that direction.
+        /// openspec/changes/ukrainian-on-the-russian-layout.</summary>
+        public sealed record SiblingPair(string Typed, string Other) : WordKind;
+    }
+
+    /// <summary>The other language of a Ukrainian/Russian pair, null for any other language.</summary>
+    public static string? SiblingOf(string lang) => lang switch { "uk" => "ru", "ru" => "uk", _ => null };
+
+    /// <summary>
+    /// Whether the phrase holds one-language evidence for <paramref name="lang"/> and none for its
+    /// sibling: a word locked to <paramref name="lang"/> (converted to it, or kept as a word of it
+    /// alone), and no word locked to the sibling. <paramref name="currentLocks"/> counts the word
+    /// about to be recorded as locked to <paramref name="lang"/>.
+    /// </summary>
+    public bool SiblingEvidenceFor(string lang, bool currentLocks = false)
+    {
+        if (SiblingOf(lang) is not string other) return false;
+        var locks = _words.Select(w => w.Kind).OfType<WordKind.Locked>().Select(l => l.Lang).ToList();
+        return !locks.Contains(other) && (currentLocks || locks.Contains(lang));
     }
 
     /// <summary>
@@ -125,6 +152,29 @@ public sealed class PhraseTracker
     /// <summary>The language the phrase is locked to (first exactly-one-language word), null if none.</summary>
     public string? LockedLang =>
         _words.Select(w => w.Kind).OfType<WordKind.Locked>().Select(l => l.Lang).FirstOrDefault();
+
+    /// <summary>
+    /// Constraint the gate required (ukrainian-on-the-russian-layout, 3.5): a word that locked the phrase
+    /// before the sibling-pair rule (a sibling pair, or a shared word long enough to settle it) still
+    /// protects it. On: without it, both damage counts moved in both directions.
+    /// </summary>
+    public static bool SiblingPairsStillProtect { get; set; } = true;
+
+    /// <summary>
+    /// The language a new word is judged against (the resolver's phraseLang). <see cref="LockedLang"/>,
+    /// unless <see cref="SiblingPairsStillProtect"/> is on: then the first word that locks, is a sibling
+    /// pair, or is shared by both siblings, read as the language it was typed in, as it was before sibling pairs stopped locking. Only the
+    /// judgement of the next word uses it; corrections and the ambiguity default still read LockedLang.
+    /// </summary>
+    public string? GuardLang =>
+        !SiblingPairsStillProtect ? LockedLang
+        : _words.Select(w => w.Kind switch
+            {
+                WordKind.Locked l => l.Lang,
+                WordKind.SiblingPair p => p.Typed,
+                WordKind.Neutral { Guards: string g } => g,
+                _ => null,
+            }).FirstOrDefault(l => l is not null);
 
     public void Reset()
     {
@@ -302,9 +352,12 @@ public sealed class PhraseTracker
     /// Null when nothing is to be re-rendered, the phrase is locked to a conflicting language, a
     /// re-render fails, or the segment exceeds the length cap.
     /// </summary>
-    public Correction? BuildCorrection(string lang, string layoutId)
+    public Correction? BuildCorrection(string lang, string layoutId, bool currentLocks = false)
     {
         if (LockedLang is string locked && locked != lang) return null;
+        // Sibling pairs join a correction toward their other language only when the phrase reads as
+        // that language alone (currentLocks: the word being converted is the evidence).
+        var siblings = SiblingEvidenceFor(lang, currentLocks);
 
         // What each word becomes: its re-rendering, or null to reproduce it as shown.
         var plan = new string?[_words.Count];
@@ -314,7 +367,8 @@ public sealed class PhraseTracker
             var w = _words[i];
             var starts = w.Kind is WordKind.Defaulted d && d.Lang != lang
                          || w.Kind is WordKind.Rescued r && r.Lang != lang
-                         || RevisitsKeptTypos && w.Kind is WordKind.KeptAsTypo k && k.WouldBe == lang;
+                         || RevisitsKeptTypos && w.Kind is WordKind.KeptAsTypo k && k.WouldBe == lang
+                         || siblings && w.Kind is WordKind.SiblingPair sp && sp.Other == lang;
             // An unrecognised word never starts a correction; one that already spans it converts it.
             var joins = first >= 0 && w.Kind is WordKind.Unrecognised u && u.Lang != lang;
             if (!starts && !joins) continue;
@@ -333,6 +387,33 @@ public sealed class PhraseTracker
         }
         first = TakeLoneLetters(plan, first, lang, layoutId, out var lone);
         return Assemble(plan, first, lang, lone);
+    }
+
+    /// <summary>
+    /// The correction a kept word can start: every <see cref="WordKind.SiblingPair"/> that reads as
+    /// <paramref name="lang"/>, re-rendered through <paramref name="layoutId"/>, from the first of them
+    /// through the last recorded word. Only those words change; everything else in the segment is
+    /// reproduced as shown. Null unless the phrase holds evidence for <paramref name="lang"/> and none
+    /// for its sibling (<see cref="SiblingEvidenceFor"/>), or when nothing changes, a re-render fails,
+    /// or the segment exceeds the length cap. It does not look at <see cref="LockedLang"/>: a phrase
+    /// opened by an English word says nothing about which of the two siblings it continues in.
+    /// </summary>
+    public Correction? BuildSiblingCorrection(string lang, string layoutId)
+    {
+        if (!SiblingEvidenceFor(lang)) return null;
+        var plan = new string?[_words.Count];
+        var first = -1;
+        for (var i = 0; i < _words.Count; i++)
+        {
+            if (_words[i].Kind is not WordKind.SiblingPair sp || sp.Other != lang) continue;
+            var rerendered = _render(_words[i].Keys, layoutId);
+            if (rerendered is null) return null;
+            var shown = SoftGates.KeepingRepair(rerendered, _words[i].ShownText);
+            if (_neverConvert?.Invoke(_words[i].ShownText, shown) == true) continue;
+            plan[i] = shown;
+            if (first < 0) first = i;
+        }
+        return Assemble(plan, first, lang);
     }
 
     private Correction? Assemble(string?[] plan, int first, string lang, int loneLetters = 0)

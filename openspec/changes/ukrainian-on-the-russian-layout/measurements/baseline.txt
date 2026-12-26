@@ -1,0 +1,119 @@
+# Windows core suite, c85e452 + Sibling_pairs_baseline, 25 December 2026, macOS, Hunspell.
+# Every line of the detailed run that carries a measured figure (N/M), in output order.
+Total tests: 374
+Passed: 374
+vowel-less rule: 0/76 listed abbreviations would convert (zero by construction): 
+AGAINST-PHRASE recall, en typed in a settled uk phrase, 4-5 letters: 20/34 fixed
+AGAINST-PHRASE recall, uk typed in a settled en phrase, 4-5 letters: 15/29 fixed
+AGAINST-PHRASE precision, uk typos in a settled uk phrase, 4-5 letters: 0/325 converted — 
+AGAINST-PHRASE precision, en typos in a settled en phrase, 4-5 letters: 0/340 converted — 
+rescue-quality: latin→cyrillic recall 1.00 (5/5)
+rescue-quality: cyrillic→latin recall 1.00 (3/3)
+RECALL  uk typed while in en, word in isolation: 49/87 fixed (56.3%) — 15 held for the phrase, 2 read as a typo, 21 ambiguous/none
+RECALL  en typed while in uk, word in isolation: 58/83 fixed (69.9%) — 24 held for the phrase, 0 read as a typo, 1 ambiguous/none
+PRECISION uk typos: 1/1399 wrongly converted (0.07%)
+len 5: 1/194 (0.5%)
+PRECISION en typos: 1/1049 wrongly converted (0.10%)
+len 4: 1/156 (0.6%)
+SIBLING recall, uk typed on ru, 6+ letters with іїє, phrase unsettled: 43/53 fixed, 7 kept as a typo, 3 other — kept: звіряю цікава вранці показує містах країнах хотіли
+SIBLING recall, uk typed on ru, 6+ letters with іїє, phrase ru: 43/53 fixed, 7 kept as a typo, 3 other — kept: звіряю цікава вранці показує містах країнах хотіли
+SIBLING precision, uk typos 6+ on uk, phrase unsettled: 0/3373 converted — 
+SIBLING precision, uk typos 6+ on uk, phrase uk: 0/3373 converted — 
+SIBLING recall, ru typed on uk, 6+ letters with ыэъ, phrase unsettled: 11/31 fixed, 17 kept as a typo, 3 other — kept: обычным пыталась клавиатуры выводу каждый поэтому длинный интересный слышно понятным бесконечным разным билеты старые фильмы обычно страшные
+SIBLING recall, ru typed on uk, 6+ letters with ыэъ, phrase uk: 11/31 fixed, 17 kept as a typo, 3 other — kept: обычным пыталась клавиатуры выводу каждый поэтому длинный интересный слышно понятным бесконечным разным билеты старые фильмы обычно страшные
+SIBLING precision, ru typos 6+ on ru, phrase unsettled: 0/3944 converted — 
+SIBLING precision, ru typos 6+ on ru, phrase ru: 0/3944 converted — 
+uk typos, layouts en+uk+ru               7/4711 converted (0.15%)   рукую->here.[en] міта->мыта[ru] міса->мыса[ru] пшиу->gibe[en] бітги->,snub[en]
+uk typos, layouts en+uk+ru+bg            9/4711 converted (0.19%)   рукую->here.[en] міта->мыта[ru] міса->мыса[ru] пшиу->gibe[en] овго->такт[bg]
+uk typos, layouts en+uk+ru+sr            7/4711 converted (0.15%)   рукую->here.[en] міта->мыта[ru] міса->мыса[ru] пшиу->gibe[en] бітги->,snub[en]
+uk typos, layouts en+uk+ru+bg+sr         9/4711 converted (0.19%)   рукую->here.[en] міта->мыта[ru] міса->мыса[ru] пшиу->gibe[en] овго->такт[bg]
+en typos, layouts en+uk+ru               5/3117 converted (0.16%)   ifne->шату[uk] enxt->утче[uk] fels->ауді[uk] fels->ауді[uk] neve->туму[uk]
+en typos, layouts en+uk+ru+bg            5/3117 converted (0.16%)   ifne->шату[uk] enxt->утче[uk] fels->ауді[uk] fels->ауді[uk] neve->туму[uk]
+en typos, layouts en+uk+ru+sr            5/3117 converted (0.16%)   ifne->шату[uk] enxt->утче[uk] fels->ауді[uk] fels->ауді[uk] neve->туму[uk]
+en typos, layouts en+uk+ru+bg+sr         5/3117 converted (0.16%)   ifne->шату[uk] enxt->утче[uk] fels->ауді[uk] fels->ауді[uk] neve->туму[uk]
+CARRY off RECOVERY uk typed on en: 319/341 phrases exact, 24/2046 words wrong, rule fired 0 times
+CARRY off RECOVERY uk typed on ru: 269/341 phrases exact, 82/2046 words wrong, rule fired 0 times
+CARRY off RECOVERY ru typed on en: 339/387 phrases exact, 62/2322 words wrong, rule fired 0 times
+CARRY off RECOVERY ru typed on uk: 276/387 phrases exact, 154/2322 words wrong, rule fired 0 times
+CARRY off RECOVERY en typed on uk: 334/339 phrases exact, 5/2034 words wrong, rule fired 0 times
+CARRY off RECOVERY en typed on ru: 334/339 phrases exact, 5/2034 words wrong, rule fired 0 times
+CARRY off DAMAGE uk on uk, one fumble anywhere: 8/30309 phrases changed, 16 layout switches, rule fired 0 times: [рукую швидко то часто помиляюся це] => [here. швидко то часто помиляюся це] | [міта щодня читаю десятки сторінок чужого] => [мыта щодня читаю деся
+CARRY off DAMAGE ru on ru, one fumble anywhere: 14/35498 phrases changed, 19 layout switches, rule fired 0 times: [тобы проверить как программа ведет себя] => [тобі проверить как программа ведет себя] | [тобы программа не пыталась исправить то] => [тобі програ
+CARRY off DAMAGE en on en, one fumble anywhere: 8/22036 phrases changed, 49 layout switches, rule fired 0 times: [is ifne because nobody writes without] => [is шату because nobody writes without] | [ifne because nobody writes without them] => [шату because nob
+CARRY on  RECOVERY uk typed on en: 340/341 phrases exact, 1/2046 words wrong, rule fired 21 times
+CARRY on  RECOVERY uk typed on ru: 269/341 phrases exact, 82/2046 words wrong, rule fired 0 times
+CARRY on  RECOVERY ru typed on en: 344/387 phrases exact, 54/2322 words wrong, rule fired 11 times
+CARRY on  RECOVERY ru typed on uk: 276/387 phrases exact, 154/2322 words wrong, rule fired 0 times
+CARRY on  RECOVERY en typed on uk: 334/339 phrases exact, 5/2034 words wrong, rule fired 0 times
+CARRY on  RECOVERY en typed on ru: 334/339 phrases exact, 5/2034 words wrong, rule fired 0 times
+CARRY on  DAMAGE uk on uk, one fumble anywhere: 8/30309 phrases changed, 16 layout switches, rule fired 0 times: [рукую швидко то часто помиляюся це] => [here. швидко то часто помиляюся це] | [міта щодня читаю десятки сторінок чужого] => [мыта щодня читаю деся
+CARRY on  DAMAGE ru on ru, one fumble anywhere: 14/35498 phrases changed, 19 layout switches, rule fired 0 times: [тобы проверить как программа ведет себя] => [тобі проверить как программа ведет себя] | [тобы программа не пыталась исправить то] => [тобі програ
+CARRY on  DAMAGE en on en, one fumble anywhere: 8/22036 phrases changed, 49 layout switches, rule fired 0 times: [is ifne because nobody writes without] => [is шату because nobody writes without] | [ifne because nobody writes without them] => [шату because nob
+ALONE shorter   uk typed on en: 74/81 act at once, 7 held, 0 kept: хочу([jxe) свою(cdj.) буде(,elt) хоча([jxf) буває(,edf') була(,ekf) було(,ekj)
+ALONE shorter   uk typed on ru: 16/81 act at once, 0 held, 65 kept: 
+ALONE shorter   ru typed on en: 91/99 act at once, 8 held, 0 kept: хочу([jxe) этот('njn) свою(cdj.) хотя([jnz) этом('njv) было(,skj) быть(,snm) хлеб([kt,)
+ALONE shorter   ru typed on uk: 10/99 act at once, 0 held, 89 kept: 
+ALONE shorter   en typed on uk: 88/89 act at once, 0 held, 1 kept: 
+ALONE shorter   en typed on ru: 87/89 act at once, 0 held, 2 kept: 
+ALONE by winner uk typed on en: 81/81 act at once, 0 held, 0 kept: 
+ALONE by winner uk typed on ru: 16/81 act at once, 0 held, 65 kept: 
+ALONE by winner ru typed on en: 99/99 act at once, 0 held, 0 kept: 
+ALONE by winner ru typed on uk: 10/99 act at once, 0 held, 89 kept: 
+ALONE by winner en typed on uk: 88/89 act at once, 0 held, 1 kept: 
+ALONE by winner en typed on ru: 87/89 act at once, 0 held, 2 kept: 
+en+uk: uk-in-en left 0/346 Latin, en-in-uk left 0/344 Cyrillic
+en+uk+ru: uk-in-en left 0/346 Latin, en-in-uk left 0/344 Cyrillic
+LOCK off RECOVERY english opener, then uk typed on en: 701/1026 phrases exact, 215/1200 lone letters wrong, letters taken 36, opener changed 0: 
+LOCK off RECOVERY english opener, then ru typed on en: 1045/1506 phrases exact, 317/1902 lone letters wrong, letters taken 56, opener changed 0: 
+LOCK off DAMAGE uk on uk, one fumble anywhere: 6/12271 phrases changed, 11 layout switches, letters taken 0: [я рукую швидко то часто помиляюся] => [я here. швидко то часто помиляюся] | [рукую швидко то часто помиляюся і] => [here. швидко то часто помиляюся і]
+LOCK off DAMAGE ru on ru, one fumble anywhere: 3/18820 phrases changed, 5 layout switches, letters taken 0: [овый день и все получится меня] => [овій день и все получится меня] | [и пшиу короткие письма заказчикам работа] => [и gibe короткие письма заказчикам 
+LOCK off DAMAGE en on en, one fumble anywhere: 8/8294 phrases changed, 45 layout switches, letters taken 0: [write a few sentences in nglish] => [write a few sentences in тпдшір] | [write a few sentences in englsh] => [write a few sentences in утпдір] | [be a 
+LOCK off MIXED english opener, then uk on uk, one fumble anywhere: 31/12271 phrases changed, 59 layout switches, letters taken 0: [test зі звичайним текстом коли я рукую] => [test зі звичайним текстом коли я here.] | [test звичайним текстом коли я рукую швидко
+LOCK off MIXED english opener, then ru on ru, one fumble anywhere: 20/18820 phrases changed, 36 layout switches, letters taken 0: [test и пришли к выводу что учше] => [test и пришли к выводу что exit] | [test пришли к выводу что учше оставить] => [test пришли 
+LOCK on  RECOVERY english opener, then uk typed on en: 826/1026 phrases exact, 45/1200 lone letters wrong, letters taken 206, opener changed 0: [test ps звичайним текстом коли я друкую] | [hello ps звичайним текстом коли я друкую] | [today ps звичайним текстом
+LOCK on  RECOVERY english opener, then ru typed on en: 1270/1506 phrases exact, 57/1902 lone letters wrong, letters taken 316, opener changed 0: [test rfr программа ведет себя с обычным] | [hello rfr программа ведет себя с обычным] | [today rfr программа ведет
+LOCK on  DAMAGE uk on uk, one fumble anywhere: 6/12271 phrases changed, 11 layout switches, letters taken 0: [я рукую швидко то часто помиляюся] => [я here. швидко то часто помиляюся] | [рукую швидко то часто помиляюся і] => [here. швидко то часто помиляюся і]
+LOCK on  DAMAGE ru on ru, one fumble anywhere: 3/18820 phrases changed, 5 layout switches, letters taken 0: [овый день и все получится меня] => [овій день и все получится меня] | [и пшиу короткие письма заказчикам работа] => [и gibe короткие письма заказчикам 
+LOCK on  DAMAGE en on en, one fumble anywhere: 8/8294 phrases changed, 45 layout switches, letters taken 2: [write a few sentences in nglish] => [write a few sentences in тпдшір] | [write a few sentences in englsh] => [write a few sentences in утпдір] | [be a 
+LOCK on  MIXED english opener, then uk on uk, one fumble anywhere: 31/12271 phrases changed, 59 layout switches, letters taken 0: [test зі звичайним текстом коли я рукую] => [test зі звичайним текстом коли я here.] | [test звичайним текстом коли я рукую швидко
+LOCK on  MIXED english opener, then ru on ru, one fumble anywhere: 20/18820 phrases changed, 36 layout switches, letters taken 0: [test и пришли к выводу что учше] => [test и пришли к выводу что exit] | [test пришли к выводу что учше оставить] => [test пришли 
+REVISIT off RECOVERY uk typed on en: 339/341 phrases exact, 2/2046 words wrong
+REVISIT off RECOVERY uk typed on ru: 247/341 phrases exact, 105/2046 words wrong
+REVISIT off RECOVERY ru typed on en: 331/387 phrases exact, 78/2322 words wrong
+REVISIT off RECOVERY ru typed on uk: 230/387 phrases exact, 235/2322 words wrong
+REVISIT off RECOVERY en typed on uk: 334/339 phrases exact, 5/2034 words wrong
+REVISIT off RECOVERY en typed on ru: 334/339 phrases exact, 5/2034 words wrong
+REVISIT off DAMAGE uk on uk, fumble first: 0/3204 phrases changed, 0 layout switches: 
+REVISIT off DAMAGE ru on ru, fumble first: 0/3673 phrases changed, 0 layout switches: 
+REVISIT off DAMAGE en on en, fumble first: 0/1639 phrases changed, 6 layout switches: 
+REVISIT on  RECOVERY uk typed on en: 340/341 phrases exact, 1/2046 words wrong
+REVISIT on  RECOVERY uk typed on ru: 269/341 phrases exact, 82/2046 words wrong
+REVISIT on  RECOVERY ru typed on en: 344/387 phrases exact, 54/2322 words wrong
+REVISIT on  RECOVERY ru typed on uk: 276/387 phrases exact, 154/2322 words wrong
+REVISIT on  RECOVERY en typed on uk: 334/339 phrases exact, 5/2034 words wrong
+REVISIT on  RECOVERY en typed on ru: 334/339 phrases exact, 5/2034 words wrong
+REVISIT on  DAMAGE uk on uk, fumble first: 0/3204 phrases changed, 0 layout switches: 
+REVISIT on  DAMAGE ru on ru, fumble first: 0/3673 phrases changed, 0 layout switches: 
+REVISIT on  DAMAGE en on en, fumble first: 0/1639 phrases changed, 6 layout switches: 
+SIBLING FIX uk typed on ru: 269/341 phrases exact, 82/2046 words wrong, 253 layout switches; 29 of the failed phrases hold a sibling pair, 29 wrong words are sibling pairs
+SIBLING FIX ru typed on uk: 276/387 phrases exact, 154/2322 words wrong, 139 layout switches; 84 of the failed phrases hold a sibling pair, 91 wrong words are sibling pairs
+SIBLING RISK uk on uk with one ru-only word inserted (173 candidates): 0/341 phrases changed, 0 layout switches: 
+SIBLING RISK ru on ru with one uk-only word inserted (104 candidates): 0/387 phrases changed, 0 layout switches: 
+LONE off RECOVERY uk typed on en: 137/171 phrases exact, 36/1026 words wrong, 36/200 lone letters wrong, letters taken 0
+LONE off RECOVERY uk typed on ru: 115/171 phrases exact, 66/1026 words wrong, 40/200 lone letters wrong, letters taken 0
+LONE off RECOVERY ru typed on en: 173/251 phrases exact, 94/1506 words wrong, 58/317 lone letters wrong, letters taken 0
+LONE off RECOVERY ru typed on uk: 170/251 phrases exact, 102/1506 words wrong, 0/317 lone letters wrong, letters taken 0
+LONE off RECOVERY en typed on uk: 123/157 phrases exact, 34/942 words wrong, 32/186 lone letters wrong, letters taken 0
+LONE off RECOVERY en typed on ru: 123/157 phrases exact, 34/942 words wrong, 32/186 lone letters wrong, letters taken 0
+LONE off DAMAGE uk on uk, one fumble anywhere: 6/12271 phrases changed, 11 layout switches, letters taken 0: [я рукую швидко то часто помиляюся] => [я here. швидко то часто помиляюся] | [рукую швидко то часто помиляюся і] => [here. швидко то часто помиляюся і]
+LONE off DAMAGE ru on ru, one fumble anywhere: 3/18820 phrases changed, 5 layout switches, letters taken 0: [овый день и все получится меня] => [овій день и все получится меня] | [и пшиу короткие письма заказчикам работа] => [и gibe короткие письма заказчикам 
+LONE off DAMAGE en on en, one fumble anywhere: 4/8294 phrases changed, 25 layout switches, letters taken 0: [my nmae is helen and i] => [my тьфу ші рудут фтв ш] | [enxt week i plan to take] => [утче week i plan to take] | [it fels like i finished university] =
+LONE on  RECOVERY uk typed on en: 171/171 phrases exact, 0/1026 words wrong, 0/200 lone letters wrong, letters taken 36
+LONE on  RECOVERY uk typed on ru: 122/171 phrases exact, 58/1026 words wrong, 32/200 lone letters wrong, letters taken 8
+LONE on  RECOVERY ru typed on en: 219/251 phrases exact, 43/1506 words wrong, 7/317 lone letters wrong, letters taken 51
+LONE on  RECOVERY ru typed on uk: 170/251 phrases exact, 102/1506 words wrong, 0/317 lone letters wrong, letters taken 0
+LONE on  RECOVERY en typed on uk: 155/157 phrases exact, 2/942 words wrong, 0/186 lone letters wrong, letters taken 32
+LONE on  RECOVERY en typed on ru: 155/157 phrases exact, 2/942 words wrong, 0/186 lone letters wrong, letters taken 32
+LONE on  DAMAGE uk on uk, one fumble anywhere: 6/12271 phrases changed, 11 layout switches, letters taken 0: [я рукую швидко то часто помиляюся] => [я here. швидко то часто помиляюся] | [рукую швидко то часто помиляюся і] => [here. швидко то часто помиляюся і]
+LONE on  DAMAGE ru on ru, one fumble anywhere: 3/18820 phrases changed, 5 layout switches, letters taken 1: [овый день и все получится меня] => [овій день и все получится меня] | [и пшиу короткие письма заказчикам работа] => [и gibe короткие письма заказчикам 
+LONE on  DAMAGE en on en, one fumble anywhere: 4/8294 phrases changed, 25 layout switches, letters taken 2: [my nmae is helen and i] => [my тьфу ші рудут фтв ш] | [enxt week i plan to take] => [утче week i plan to take] | [it fels like i finished university] =

@@ -30,7 +30,7 @@ Windows terms (Win32/WinUI constraints, what the user sees), not by what macOS d
 pwsh windows/build-msi.ps1 -Version 0.4.0           # direct-download installer (WiX)
 pwsh windows/build-msix.ps1 -Version 0.4.0          # Store package → windows/dist/
 pwsh windows/build-msix.ps1 -Sideload -Sign         # a package you can actually install locally
-dotnet test windows/tests/Switcher3way.Core.Tests   # 373 tests, no app or permissions needed
+dotnet test windows/tests/Switcher3way.Core.Tests   # 386 tests, no app or permissions needed
 python windows/tools/verify-typo-guard.py           # drives the installed app, reads its own log
 ```
 
@@ -245,7 +245,7 @@ legible side by side.
   the Windows port, which shares this algorithm.
 - **`PhraseTracker.swift`** — phrase memory and retro-corrections; takes a renderer closure.
 
-`Tests/Switcher3wCoreTests/` covers it (225 cases, `swift test`): soft gates, evaluate outcomes,
+`Tests/Switcher3wCoreTests/` covers it (242 cases, `swift test`): soft gates, evaluate outcomes,
 manual plan, phrase tracking, the typo guard, and a **dictionary-quality** test measuring the real
 NSSpellChecker against `WordFixture.swift`. Everything except that last file is Foundation-only and
 guarded with `#if canImport(AppKit)`, so the decision core can be built — and its logic exercised —
@@ -407,6 +407,42 @@ when it is on, because the watch starts only if debug logging was on when monito
   original. There is no user-configurable layout pair (the old Layout 1/2 pickers were removed).
 
 ## Current state
+
+- **Both ports, unreleased: a word real in Ukrainian and Russian follows the phrase** (26 December
+  2026, branch `measure-sibling-pairs`, `openspec/changes/ukrainian-on-the-russian-layout`). From a
+  field report on 1.8.0: `так, обламала мены прогулянку лысом` (Ukrainian typed on the Russian
+  layout) stayed as typed, because `мены` and `лысом` are real Russian words and locked the phrase.
+  Now a kept word real in both languages whose readings differ only at the sibling keys (і/ы, є/э,
+  ї/ъ) is a **sibling pair** and locks nothing; once the phrase holds a word only the other
+  language has and none only the typed one has, the pairs are converted to it in one rewrite and
+  the layout switches (`NWayResolver.keptKind` / `KeptKind`, `PhraseTracker.siblingCorrection` /
+  `BuildSiblingCorrection`). Both directions: the mirror is Russian on the Ukrainian layout
+  (`сіном сегодня` → `сыном сегодня`). **The rule as first written failed its gate in both
+  directions**: it fixed 340 of 341 and 382 of 387 target phrases and moved both damage counts
+  (30 → 40 and 38 of 87,843; 13 → 18 and 21 of 39,385), by two routes. A writer's own typo that is
+  a real word of the sibling (`мого` for `много`, `дивился` for `дивилися`) counted as evidence;
+  and pairs and long shared words (`мой`, `ноутбук`) no longer protected the phrase against a typo
+  the sibling-letter rule converts (`мой ноутбук уже стрый` → `стрій`). **What ships carries both
+  constraints**: a sibling-only word is evidence only when the typed language holds no word one
+  edit away (`siblingEvidenceSkipsNearMiss`), and every word that locked before still guards the
+  judgement of the next word, without being evidence (`siblingPairsStillProtect`, `guardLang`,
+  the shared word filed as `.shared(lang:)` in Swift and `Neutral(Guards)` on Windows). Each alone
+  still failed; together, **every line of the Windows suite outside the recovery rows equals the
+  baseline**, and the target phrases come out exact 269 → 307 of 341 (Ukrainian on Russian) and
+  276 → 340 of 387 (Russian on Ukrainian), risk rows 1 of 387 and 3 of 341 (design decision 7;
+  figures in the change's `measurements/`). Four switches, all on in both cores. Two things the
+  constraints cost: many common Russian words are one edit from a Ukrainian word in Hunspell
+  (`очень`, `спасибо`, `только`, `здесь`) and are no evidence, so the spec's mirror example became
+  `сегодня горжусь`; and words under four letters (`да`) never count, so `та да, обламала мены…`
+  with the Ukrainian spelling converts. **macOS's NSSpellChecker does not know `обламала`** in
+  either language; the field case converts a word later, at `прогулянку`. Typed by the user into
+  Mac test build `1.8.0-sibling-test-1` (still in `/Applications` on the development Mac), in
+  TextEdit and Telegram: the field case, the mirror, both trigger undos, and the phrases that must
+  stay. TextEdit's spelling autocorrect swaps `обламала` for `обломала` on its own; a phrase
+  correction whose segment spans a word the system autocorrected would type the original back,
+  which is older than this change. **Not done:** `Engine.cs` is written on the Mac and has never
+  been compiled (the XAML compiler is a Windows executable); the Windows test package by hand
+  (task 5.4); merging.
 
 - **macOS 1.8.0, released 25 December 2026: a word sent with Enter or ended with Tab.** Carries
   the Enter and Tab holds with their two Settings switches and the Exceptions tab (#182, entry

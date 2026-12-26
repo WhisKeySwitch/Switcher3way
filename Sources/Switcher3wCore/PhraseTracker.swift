@@ -45,6 +45,39 @@ public final class PhraseTracker {
         /// re-rendering it "back" produced the keyboard mash the rescue had just removed: on Windows
         /// `Microsoft Store була` came out as `Ьшскщіщае Store була` (field log, 8 December 2026).
         case rescued(lang: String)
+        /// Kept as a real word of `typed`, the language of the layout it was typed on, whose keys are
+        /// just as real a word of its sibling `other`, with a different spelling: `мены` on the Russian
+        /// layout is the keys of Ukrainian `мені`. Evidence for neither language, so it does not lock
+        /// the phrase. When the phrase holds a word of `other` alone and none of `typed` alone, it goes
+        /// to `other` (`siblingCorrection`). Recorded only while `NWayResolver.siblingPairsFollowThePhrase`
+        /// holds for that direction. openspec/changes/ukrainian-on-the-russian-layout.
+        case siblingPair(typed: String, other: String)
+        /// A real word spelled the same in `lang`, the language it was typed in, and in its sibling
+        /// (`ноутбук`), long enough to settle a phrase. Reproduced verbatim like `neutral` and no
+        /// evidence for either language, but it locked the phrase before sibling pairs existed, so it
+        /// still guards the judgement of the next word (`guardLang`). The Windows core files it as
+        /// `Neutral(Guards: lang)`.
+        case shared(lang: String)
+    }
+
+    /// The other language of a Ukrainian/Russian pair, nil for any other language.
+    public static func siblingOf(_ lang: String) -> String? {
+        switch lang {
+        case "uk": return "ru"
+        case "ru": return "uk"
+        default:   return nil
+        }
+    }
+
+    /// Whether the phrase holds one-language evidence for `lang` and none for its sibling: a word
+    /// locked to `lang` (converted to it, or kept as a word of it alone), and no word locked to the
+    /// sibling. `currentLocks` counts the word about to be recorded as locked to `lang`.
+    public func siblingEvidence(for lang: String, currentLocks: Bool = false) -> Bool {
+        guard let other = Self.siblingOf(lang) else { return false }
+        let locks = words.compactMap { w -> String? in
+            if case .locked(let l) = w.kind { return l } else { return nil }
+        }
+        return !locks.contains(other) && (currentLocks || locks.contains(lang))
     }
 
     public struct PhraseWord {
@@ -70,6 +103,29 @@ public final class PhraseTracker {
     /// The language the phrase is locked to (first exactly-one-language word), nil if none yet.
     public var lockedLang: String? {
         for w in words { if case .locked(let lang) = w.kind { return lang } }
+        return nil
+    }
+
+    /// A word that locked the phrase before the sibling-pair rule (a sibling pair, or a shared word
+    /// long enough to settle it) still protects it. Without it, both damage counts of the Windows
+    /// measurement moved in both directions (ukrainian-on-the-russian-layout, task 3.5).
+    nonisolated(unsafe) public static var siblingPairsStillProtect = true
+
+    /// The language a new word is judged against (the resolver's `phraseLang`). `lockedLang`, unless
+    /// `siblingPairsStillProtect` is on: then the first word that locks, is a sibling pair, or is shared
+    /// by both siblings, read as the language it was typed in, as it was before sibling pairs stopped
+    /// locking. Only the judgement of the next word uses it; corrections and the ambiguity default
+    /// still read `lockedLang`.
+    public var guardLang: String? {
+        guard Self.siblingPairsStillProtect else { return lockedLang }
+        for w in words {
+            switch w.kind {
+            case .locked(let l): return l
+            case .siblingPair(let typed, _): return typed
+            case .shared(let l): return l
+            default: continue
+            }
+        }
         return nil
     }
 
@@ -114,11 +170,14 @@ public final class PhraseTracker {
     /// a word of `lang`; the segment starts at the first word that really changes.
     /// nil — nothing to re-render, the phrase is locked to a
     /// conflicting language, a re-render failed, or the segment exceeds the length cap.
-    public func correction(toLang lang: String, layoutID: String) -> Correction? {
+    public func correction(toLang lang: String, layoutID: String, currentLocks: Bool = false) -> Correction? {
         if let locked = lockedLang, locked != lang {
             CoreLog.write("phrase: contradictory (locked \(locked), new \(lang)) — no correction")
             return nil
         }
+        // Sibling pairs join a correction toward their other language only when the phrase reads as
+        // that language alone (`currentLocks`: the word being converted is the evidence).
+        let siblings = siblingEvidence(for: lang, currentLocks: currentLocks)
 
         // What each word becomes: its re-rendering, or nil to reproduce it as shown.
         var plan = [String?](repeating: nil, count: words.count)
@@ -129,6 +188,7 @@ public final class PhraseTracker {
             switch word.kind {
             case .defaulted(let l): starts = l != lang
             case .rescued(let l):   starts = l != lang; isRescue = true
+            case .siblingPair(_, let other): starts = siblings && other == lang
             default:                starts = false
             }
             // An unrecognised word never starts a correction; one that already spans it converts it.
@@ -256,6 +316,28 @@ public final class PhraseTracker {
         guard Self.loneLettersCrossALock, let locked = lockedLang, locked != lang else { return nil }
         var plan = [String?](repeating: nil, count: words.count)
         let first = takeLoneLetters(&plan, first: nil, lang: lang, layoutID: layoutID)
+        return assemble(plan, first: first, lang: lang)
+    }
+
+    /// The correction a kept word can start: every `siblingPair` that reads as `lang`, re-rendered
+    /// through `layoutID`, from the first of them through the last recorded word. Only those words
+    /// change; everything else in the segment is reproduced as shown. nil unless the phrase holds
+    /// evidence for `lang` and none for its sibling (`siblingEvidence`), or when nothing changes, a
+    /// re-render fails, or the segment exceeds the length cap. It does not look at `lockedLang`: a
+    /// phrase opened by an English word says nothing about which of the two siblings it continues in.
+    public func siblingCorrection(toLang lang: String, layoutID: String) -> Correction? {
+        guard siblingEvidence(for: lang) else { return nil }
+        var plan = [String?](repeating: nil, count: words.count)
+        var first: Int?
+        for (index, word) in words.enumerated() {
+            guard case .siblingPair(_, let other) = word.kind, other == lang else { continue }
+            guard let rerendered = render(word.keys, layoutID) else {
+                CoreLog.write("phrase: re-render failed — no sibling correction")
+                return nil
+            }
+            plan[index] = SoftGates.keepingRepair(rerendered, shown: word.shownText)
+            if first == nil { first = index }
+        }
         return assemble(plan, first: first, lang: lang)
     }
 
