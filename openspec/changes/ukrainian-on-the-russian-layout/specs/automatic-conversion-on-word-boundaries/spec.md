@@ -5,7 +5,7 @@ The system SHALL treat a word valid in both Russian and Ukrainian, whose two rea
 
 #### Scenario: Ukrainian typed on the Russian layout is converted
 - **WHEN** the user, with the Russian layout active, types the keys of `так, обламала мені прогулянку лісом` (on screen `так, обламала мены прогулянку лысом`)
-- **THEN** the system SHALL convert `мены` to `мені` when `прогулянку` is typed, SHALL switch the layout to Ukrainian, and SHALL convert `лысом` to `лісом`, leaving `так,`, `обламала` and `прогулянку` as typed
+- **THEN** the system SHALL convert `мены` to `мені` and `лысом` to `лісом` and SHALL switch the layout to Ukrainian, leaving `так,`, `обламала` and `прогулянку` as typed (`обламала` is valid only in Ukrainian, so the phrase reads as Ukrainian from it on)
 
 #### Scenario: A phrase with a Russian-only word is left as typed
 - **WHEN** the user, with the Russian layout active, types `та да, обломала мены прогулянку лысом`, in which `да` and `обломала` are valid only in Russian

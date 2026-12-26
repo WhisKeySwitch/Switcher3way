@@ -117,6 +117,60 @@ public sealed class NWayResolver
         SoftGates.LetterCore(shownText).Length >= UndecidableBelow;
 
     /// <summary>
+    /// Ukrainian typed on the Russian layout: a kept word real in both languages with different
+    /// spellings ("мены"/"мені") does not lock the phrase, and goes to Ukrainian when the phrase reads
+    /// as Ukrainian alone. Off until its gate passes (openspec/changes/ukrainian-on-the-russian-layout,
+    /// design decision 5; <c>TypingSimulationTests.Sibling_pairs_baseline</c> prints the figures).
+    /// </summary>
+    public static bool SiblingPairsUkOnRu { get; set; }
+
+    /// <summary>The mirror: Russian typed on the Ukrainian layout ("сіном"/"сыном"). Gated on its own.</summary>
+    public static bool SiblingPairsRuOnUk { get; set; }
+
+    /// <summary>Whether the sibling-pair rule runs for words typed on a layout of <paramref name="typedLang"/>.</summary>
+    public static bool SiblingPairsFollowThePhrase(string typedLang) =>
+        typedLang == "ru" ? SiblingPairsUkOnRu : typedLang == "uk" && SiblingPairsRuOnUk;
+
+    /// <summary>
+    /// What a kept word means for the phrase. Both apps and the typing simulation ask this instead of
+    /// building the kind themselves, so the three cannot drift apart.
+    ///
+    /// With the sibling-pair rule off for <paramref name="typedLang"/>, exactly the kinds the apps used
+    /// to build: a real word of the typed language that settles the phrase locks it; a word of no
+    /// language is unrecognised; a word kept as a typo remembers what it read as; anything else is
+    /// neutral. With it on, a real word of the typed language is also read on the sibling layout: the
+    /// same text real in both (`так`) is neutral, a different text real there (`мены`/`мені`) is a
+    /// sibling pair, and only a word real in the typed language alone locks. A word spelled the same
+    /// on both layouts and real only in the sibling (`прогулянку` on the Russian layout) locks the
+    /// phrase to the sibling, without moving the layout itself.
+    /// </summary>
+    public PhraseTracker.WordKind KeptKind(IReadOnlyList<TypedKey> keys, Outcome.Keep keep, string shown, string typedLang)
+    {
+        var sibling = PhraseTracker.SiblingOf(typedLang);
+        var rule = sibling is not null && SiblingPairsFollowThePhrase(typedLang);
+
+        if (keep.ValidInCurrent && SettlesPhrase(shown))
+        {
+            if (rule && SiblingLayoutOf(sibling!) is Layout sl && _layouts.Render(keys, sl) is string other
+                && IsWord(other, sibling!))
+                return SoftGates.LetterCore(other).ToLowerInvariant() == SoftGates.LetterCore(shown).ToLowerInvariant()
+                    ? new PhraseTracker.WordKind.Neutral()
+                    : new PhraseTracker.WordKind.SiblingPair(typedLang, sibling!);
+            return new PhraseTracker.WordKind.Locked(typedLang);
+        }
+        if (keep.Reason == KeepReason.NotAWordAnywhere) return new PhraseTracker.WordKind.Unrecognised(typedLang);
+        if (keep.WouldBe is Winner wouldBe)
+            return rule && keep.SameText && keep.Reason == KeepReason.SameTextUncorroborated && wouldBe.Lang == sibling
+                ? new PhraseTracker.WordKind.Locked(sibling!)
+                : new PhraseTracker.WordKind.KeptAsTypo(wouldBe.Lang, keep.SameText);
+        return new PhraseTracker.WordKind.Neutral();
+    }
+
+    /// <summary>The first installed layout of <paramref name="lang"/>, the one a correction toward it renders through.</summary>
+    public Layout? SiblingLayoutOf(string lang) =>
+        _layouts.InstalledLayouts().FirstOrDefault(l => l.Lang is string ll && Two(ll) == lang);
+
+    /// <summary>
     /// Which candidate an ambiguous word resolves to. The phrase lock wins when it is one of the
     /// candidates; when it is not — the phrase reads as English and the word is Ukrainian or Russian
     /// — it says nothing about which of the two is right, and the preference decides as if there were

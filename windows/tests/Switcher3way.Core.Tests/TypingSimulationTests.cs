@@ -130,6 +130,7 @@ public class TypingSimulationTests
 
         /// <summary>The writer changes the layout themselves; not a switch the app made.</summary>
         public void SwitchByHand(string layoutId) => _cat.Current = layoutId;
+        public string CurrentLayout => _cat.Current;
 
         private void SwitchTo(string layoutId)
         {
@@ -157,10 +158,11 @@ public class TypingSimulationTests
         public int LoneLetters;
 
         /// <summary>Re-render the earlier deferred words into the settled language, as the engine does.</summary>
-        private void Retro(string lang, string layoutId, bool heldOnly = false, bool forAWord = false)
+        private void Retro(string lang, string layoutId, bool heldOnly = false, bool forAWord = false,
+                           bool currentLocks = false)
         {
             var corr = heldOnly ? _phrase.BuildHeldCorrection(lang, layoutId)
-                                : _phrase.BuildCorrection(lang, layoutId);
+                                : _phrase.BuildCorrection(lang, layoutId, currentLocks);
             // As Engine: only for a word that is being converted, never for a held-run settlement.
             if (forAWord) corr ??= _phrase.BuildLoneLetterCorrection(lang, layoutId);
             if (corr is null) return;
@@ -173,6 +175,30 @@ public class TypingSimulationTests
                 Screen[corr.FirstIndex + i] = corr.CorrectedWords[i].ShownText;
             }
             _phrase.Confirm(corr, _phrase.Generation);
+        }
+
+        /// <summary>Sibling-pair corrections made after a kept word, as the engine makes them.</summary>
+        public int SiblingFixes;
+
+        /// <summary>After a kept word: the sibling pairs of the phrase go to the language it now reads as
+        /// alone, and the layout follows (openspec/changes/ukrainian-on-the-russian-layout).</summary>
+        private void FollowSiblings()
+        {
+            foreach (var lang in new[] { "uk", "ru" })
+            {
+                if (_r.SiblingLayoutOf(lang) is not Layout layout) continue;
+                var corr = _phrase.BuildSiblingCorrection(lang, layout.Id);
+                if (corr is null) continue;
+                for (int i = 0; i < corr.CorrectedWords.Count; i++)
+                {
+                    if (Screen[corr.FirstIndex + i] != corr.CorrectedWords[i].ShownText) RetroFixed++;
+                    Screen[corr.FirstIndex + i] = corr.CorrectedWords[i].ShownText;
+                }
+                _phrase.Confirm(corr, _phrase.Generation);
+                SwitchTo(layout.Id);
+                SiblingFixes++;
+                return;
+            }
         }
 
         public void Type(string word)
@@ -189,18 +215,13 @@ public class TypingSimulationTests
                     _heldLang = null; _heldRun = 0; _settledLang = null;
                     if (k.WouldBe is Winner agreed && _phrase.AgreesWithAKeptTypo(agreed.Lang, k.SameText))
                     {
-                        Retro(agreed.Lang, agreed.LayoutId);
+                        Retro(agreed.Lang, agreed.LayoutId, currentLocks: true);
                         Apply(keys, agreed.Converted, agreed.LayoutId,
                               new PhraseTracker.WordKind.Locked(agreed.Lang), gen);
                         break;
                     }
-                    Keep(keys, shown, k.ValidInCurrent && NWayResolver.SettlesPhrase(shown)
-                            ? new PhraseTracker.WordKind.Locked(currentLang)
-                            : k.Reason == KeepReason.NotAWordAnywhere
-                                ? new PhraseTracker.WordKind.Unrecognised(currentLang)
-                                : k.WouldBe is Winner wouldBe
-                                    ? new PhraseTracker.WordKind.KeptAsTypo(wouldBe.Lang, k.SameText)
-                                    : new PhraseTracker.WordKind.Neutral(), gen);
+                    Keep(keys, shown, _r.KeptKind(keys, k, shown, currentLang), gen);
+                    FollowSiblings();
                     break;
 
                 case Outcome.Defer defer:
@@ -226,7 +247,7 @@ public class TypingSimulationTests
                 {
                     _heldLang = null; _heldRun = 0; _settledLang = null;
                     var d = conv.Decision;
-                    Retro(d.TargetLayoutId, d.TargetLayoutId, forAWord: true);
+                    Retro(d.TargetLayoutId, d.TargetLayoutId, forAWord: true, currentLocks: true);
                     Apply(keys, d.Converted, d.TargetLayoutId,
                           new PhraseTracker.WordKind.Locked(d.TargetLayoutId), gen);
                     break;
@@ -1020,18 +1041,14 @@ public class TypingSimulationTests
         const int Window = 6;
         var installed = new[] { "en", "uk", "ru" };
 
+        var mode = "off";
         void Field(string label, string start, Dictionary<char, char> map, params string[] meant)
         {
             var s = new Session(start, installed, map: map, ambiguityAsEngine: true);
             foreach (var w in meant) s.Type(w);
-            _out.WriteLine($"SIBLING FIELD {label}: typed on {start} [{string.Join(" ", meant)}] => "
-                           + $"[{string.Join(" ", s.Screen)}], {s.LayoutSwitches} layout switch(es)");
+            _out.WriteLine($"SIBLING {mode} FIELD {label}: typed on {start} [{string.Join(" ", meant)}] => "
+                           + $"[{string.Join(" ", s.Screen)}], {s.LayoutSwitches} layout switch(es), {s.SiblingFixes} sibling fix(es)");
         }
-        Field("uk on ru", "ru", UkToKey, "так", "обламала", "мені", "прогулянку", "лісом");
-        Field("mixed on ru", "ru", UkToKey, "та", "да", "обломала", "мені", "прогулянку", "лісом");
-        Field("ru on uk", "uk", RuToKey, "очень", "горжусь", "сыном");
-        Field("ru on uk, pair first", "uk", RuToKey, "сыном", "очень", "горжусь");
-        Field("uk on uk", "uk", UkToKey, "пахло", "сіном");
         foreach (var w in new[] { "так", "обламала", "обломала", "та", "да", "мені", "мены", "прогулянку",
                                   "лісом", "лысом", "очень", "горжусь", "сыном", "сіном", "пахло" })
             _out.WriteLine($"SIBLING WORD {w}: uk={Real.IsValidWord(w, "uk")} ru={Real.IsValidWord(w, "ru")}");
@@ -1067,65 +1084,117 @@ public class TypingSimulationTests
                            + string.Join(" ", ex));
         }
 
-        foreach (var t in texts)
+        var was = (NWayResolver.SiblingPairsUkOnRu, NWayResolver.SiblingPairsRuOnUk);
+        try
         {
-            bool IsPair(string w)
+            foreach (var (m, ukOnRu, ruOnUk) in new[] { ("off", false, false), ("uk-on-ru", true, false),
+                                                       ("ru-on-uk", false, true), ("both", true, true) })
             {
-                var shown = On(w, t.Map, t.Sib);
-                return shown is not null && shown != w && Real.IsValidWord(w, t.Lang) && Real.IsValidWord(shown, t.Sib);
-            }
-            int phrases = 0, exact = 0, wrongWords = 0, switches = 0, failedWithPair = 0, wrongPairs = 0;
-            for (int i = 0; i + Window <= t.Words.Length; i++)
-            {
-                var meant = t.Words.Skip(i).Take(Window).ToArray();
-                if (meant.Any(w => KeysFor(w, t.Map) is null)) continue;
-                var s = new Session(t.Sib, installed, map: t.Map, ambiguityAsEngine: true);
-                foreach (var w in meant) s.Type(w);
-                phrases++; switches += s.LayoutSwitches;
-                int bad = Enumerable.Range(0, Window).Count(j => s.Screen[j] != meant[j]);
-                wrongWords += bad;
-                wrongPairs += Enumerable.Range(0, Window).Count(j => s.Screen[j] != meant[j] && IsPair(meant[j]));
-                if (bad == 0) exact++;
-                else if (meant.Any(IsPair)) failedWithPair++;
-            }
-            _out.WriteLine($"SIBLING FIX {t.Lang} typed on {t.Sib}: {exact}/{phrases} phrases exact, "
-                           + $"{wrongWords}/{phrases * Window} words wrong, {switches} layout switches; "
-                           + $"{failedWithPair} of the failed phrases hold a sibling pair, {wrongPairs} wrong words are sibling pairs");
-        }
+                mode = m;
+                NWayResolver.SiblingPairsUkOnRu = ukOnRu; NWayResolver.SiblingPairsRuOnUk = ruOnUk;
+                Field("uk on ru", "ru", UkToKey, "так", "обламала", "мені", "прогулянку", "лісом");
+                Field("mixed on ru", "ru", UkToKey, "та", "да", "обломала", "мені", "прогулянку", "лісом");
+                Field("ru on uk", "uk", RuToKey, "очень", "горжусь", "сыном");
+                Field("ru on uk, pair first", "uk", RuToKey, "сыном", "очень", "горжусь");
+                Field("uk on uk", "uk", UkToKey, "пахло", "сіном");
+                foreach (var t in texts)
+                {
+                    bool IsPair(string w)
+                    {
+                        var shown = On(w, t.Map, t.Sib);
+                        return shown is not null && shown != w && Real.IsValidWord(w, t.Lang) && Real.IsValidWord(shown, t.Sib);
+                    }
+                    int phrases = 0, exact = 0, wrongWords = 0, switches = 0, failedWithPair = 0, wrongPairs = 0;
+                    for (int i = 0; i + Window <= t.Words.Length; i++)
+                    {
+                        var meant = t.Words.Skip(i).Take(Window).ToArray();
+                        if (meant.Any(w => KeysFor(w, t.Map) is null)) continue;
+                        var s = new Session(t.Sib, installed, map: t.Map, ambiguityAsEngine: true);
+                        foreach (var w in meant) s.Type(w);
+                        phrases++; switches += s.LayoutSwitches;
+                        int bad = Enumerable.Range(0, Window).Count(j => s.Screen[j] != meant[j]);
+                        wrongWords += bad;
+                        wrongPairs += Enumerable.Range(0, Window).Count(j => s.Screen[j] != meant[j] && IsPair(meant[j]));
+                        if (bad == 0) exact++;
+                        else if (meant.Any(IsPair)) failedWithPair++;
+                    }
+                    _out.WriteLine($"SIBLING {mode} FIX {t.Lang} typed on {t.Sib}: {exact}/{phrases} phrases exact, "
+                                   + $"{wrongWords}/{phrases * Window} words wrong, {switches} layout switches; "
+                                   + $"{failedWithPair} of the failed phrases hold a sibling pair, {wrongPairs} wrong words are sibling pairs");
+                }
 
-        foreach (var t in texts)
-        {
-            // The other corpus's words that a writer of t.Lang could drop in unchanged: real only in
-            // the sibling language, spelled the same on both layouts, four letters and up.
-            var other = texts.First(x => x.Lang == t.Sib);
-            var inserts = other.Words.Distinct()
-                .Where(w => w.Length >= 4 && On(w, other.Map, t.Lang) == w
-                            && Real.IsValidWord(w, t.Sib) && !Real.IsValidWord(w, t.Lang))
-                .ToArray();
-            int phrases = 0, changed = 0, switches = 0;
-            var ex = new List<string>();
-            for (int i = 0; i + Window <= t.Words.Length; i++)
-            {
-                var window = t.Words.Skip(i).Take(Window).ToList();
-                window.Insert(i % (Window + 1), inserts[i % inserts.Length]);
-                if (window.Any(w => KeysFor(w, t.Map) is null && KeysFor(w, other.Map) is null)) continue;
-                var s = new Session(t.Lang, installed, map: t.Map, ambiguityAsEngine: true);
-                foreach (var w in window)
+                foreach (var t in texts)
                 {
-                    // The inserted word is typed with the same keys on either layout.
-                    if (KeysFor(w, t.Map) is null) s.Type(On(w, other.Map, t.Lang)!); else s.Type(w);
+                    // The other corpus's words that a writer of t.Lang could drop in unchanged: real only in
+                    // the sibling language, spelled the same on both layouts, four letters and up.
+                    var other = texts.First(x => x.Lang == t.Sib);
+                    var inserts = other.Words.Distinct()
+                        .Where(w => w.Length >= 4 && On(w, other.Map, t.Lang) == w
+                                    && Real.IsValidWord(w, t.Sib) && !Real.IsValidWord(w, t.Lang))
+                        .ToArray();
+                    int phrases = 0, changed = 0, switches = 0;
+                    var ex = new List<string>();
+                    for (int i = 0; i + Window <= t.Words.Length; i++)
+                    {
+                        var window = t.Words.Skip(i).Take(Window).ToList();
+                        window.Insert(i % (Window + 1), inserts[i % inserts.Length]);
+                        if (window.Any(w => KeysFor(w, t.Map) is null && KeysFor(w, other.Map) is null)) continue;
+                        var s = new Session(t.Lang, installed, map: t.Map, ambiguityAsEngine: true);
+                        foreach (var w in window)
+                        {
+                            // The inserted word is typed with the same keys on either layout.
+                            if (KeysFor(w, t.Map) is null) s.Type(On(w, other.Map, t.Lang)!); else s.Type(w);
+                        }
+                        phrases++; switches += s.LayoutSwitches;
+                        if (!s.Screen.SequenceEqual(window))
+                        {
+                            changed++;
+                            if (ex.Count < 8) ex.Add($"[{string.Join(" ", window)}] => [{string.Join(" ", s.Screen)}]");
+                        }
+                    }
+                    _out.WriteLine($"SIBLING {mode} RISK {t.Lang} on {t.Lang} with one {t.Sib}-only word inserted "
+                                   + $"({inserts.Length} candidates): {changed}/{phrases} phrases changed, {switches} layout switches: "
+                                   + string.Join(" | ", ex));
                 }
-                phrases++; switches += s.LayoutSwitches;
-                if (!s.Screen.SequenceEqual(window))
-                {
-                    changed++;
-                    if (ex.Count < 8) ex.Add($"[{string.Join(" ", window)}] => [{string.Join(" ", s.Screen)}]");
-                }
+
             }
-            _out.WriteLine($"SIBLING RISK {t.Lang} on {t.Lang} with one {t.Sib}-only word inserted "
-                           + $"({inserts.Length} candidates): {changed}/{phrases} phrases changed, {switches} layout switches: "
-                           + string.Join(" | ", ex));
         }
+        finally { (NWayResolver.SiblingPairsUkOnRu, NWayResolver.SiblingPairsRuOnUk) = was; }
+    }
+
+
+    /// <summary>The spec's scenarios, end to end on Hunspell, with both directions on.</summary>
+    [Fact]
+    public void Sibling_pairs_field_cases()
+    {
+        var installed = new[] { "en", "uk", "ru" };
+        var was = (NWayResolver.SiblingPairsUkOnRu, NWayResolver.SiblingPairsRuOnUk);
+        try
+        {
+            NWayResolver.SiblingPairsUkOnRu = true; NWayResolver.SiblingPairsRuOnUk = true;
+            (string[] Screen, string Layout) Run(string start, Dictionary<char, char> map, params string[] meant)
+            {
+                var s = new Session(start, installed, map: map, ambiguityAsEngine: true);
+                foreach (var w in meant) s.Type(w);
+                return (s.Screen.ToArray(), s.CurrentLayout);
+            }
+            var a = Run("ru", UkToKey, "так", "обламала", "мені", "прогулянку", "лісом");
+            Assert.Equal(new[] { "так", "обламала", "мені", "прогулянку", "лісом" }, a.Screen);
+            Assert.Equal("uk", a.Layout);
+            var b = Run("ru", UkToKey, "та", "да", "обломала", "мені", "прогулянку", "лісом");
+            Assert.Equal(new[] { "та", "да", "обломала", "мены", "прогулянку", "лысом" }, b.Screen);
+            Assert.Equal("ru", b.Layout);
+            var c = Run("uk", RuToKey, "очень", "горжусь", "сыном");
+            Assert.Equal(new[] { "очень", "горжусь", "сыном" }, c.Screen);
+            Assert.Equal("ru", c.Layout);
+            var d = Run("uk", RuToKey, "сыном", "очень", "горжусь");
+            Assert.Equal(new[] { "сыном", "очень", "горжусь" }, d.Screen);
+            Assert.Equal("ru", d.Layout);
+            var e = Run("uk", UkToKey, "пахло", "сіном");
+            Assert.Equal(new[] { "пахло", "сіном" }, e.Screen);
+            Assert.Equal("uk", e.Layout);
+        }
+        finally { (NWayResolver.SiblingPairsUkOnRu, NWayResolver.SiblingPairsRuOnUk) = was; }
     }
 
 
