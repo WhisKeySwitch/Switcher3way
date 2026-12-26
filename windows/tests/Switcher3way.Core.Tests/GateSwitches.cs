@@ -6,7 +6,8 @@ namespace Switcher3way.Core.Tests;
 
 /// <summary>
 /// Lets a whole run be measured with a rule's switch on, without editing its default.
-/// SIBLING_PAIRS = uk-on-ru | ru-on-uk | both (ukrainian-on-the-russian-layout, task 3.1/3.2).
+/// SIBLING_PAIRS = uk-on-ru | ru-on-uk | both (ukrainian-on-the-russian-layout, task 3.1/3.2);
+/// SIBLING_NEARMISS = 1 adds the near-miss variant (3.4).
 /// Unset, nothing changes. Tests that set a switch themselves restore it to this value.
 /// </summary>
 static class GateSwitches
@@ -20,5 +21,6 @@ static class GateSwitches
             case "ru-on-uk": NWayResolver.SiblingPairsRuOnUk = true; break;
             case "both": NWayResolver.SiblingPairsUkOnRu = NWayResolver.SiblingPairsRuOnUk = true; break;
         }
+        if (Environment.GetEnvironmentVariable("SIBLING_NEARMISS") == "1") NWayResolver.SiblingEvidenceSkipsNearMiss = true;
     }
 }

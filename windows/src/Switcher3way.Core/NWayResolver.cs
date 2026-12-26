@@ -127,6 +127,14 @@ public sealed class NWayResolver
     /// <summary>The mirror: Russian typed on the Ukrainian layout ("сіном"/"сыном"). Gated on its own.</summary>
     public static bool SiblingPairsRuOnUk { get; set; }
 
+    /// <summary>
+    /// Variant measured at the gate (ukrainian-on-the-russian-layout, 3.4): a word spelled the same on both
+    /// layouts and real only in the sibling is not evidence for the sibling when the typed language holds a
+    /// word one edit away. That is what a fumble looks like: `мого` beside `много`, `дивился` beside
+    /// `дивилися`. Off by default; on, such a word is kept as a typo exactly as with the rule off.
+    /// </summary>
+    public static bool SiblingEvidenceSkipsNearMiss { get; set; }
+
     /// <summary>Whether the sibling-pair rule runs for words typed on a layout of <paramref name="typedLang"/>.</summary>
     public static bool SiblingPairsFollowThePhrase(string typedLang) =>
         typedLang == "ru" ? SiblingPairsUkOnRu : typedLang == "uk" && SiblingPairsRuOnUk;
@@ -161,6 +169,8 @@ public sealed class NWayResolver
         if (keep.Reason == KeepReason.NotAWordAnywhere) return new PhraseTracker.WordKind.Unrecognised(typedLang);
         if (keep.WouldBe is Winner wouldBe)
             return rule && keep.SameText && keep.Reason == KeepReason.SameTextUncorroborated && wouldBe.Lang == sibling
+                   && !(SiblingEvidenceSkipsNearMiss
+                        && TypoGuard.NearMiss(SoftGates.LetterCore(shown).ToLowerInvariant(), typedLang, _dict))
                 ? new PhraseTracker.WordKind.Locked(sibling!)
                 : new PhraseTracker.WordKind.KeptAsTypo(wouldBe.Lang, keep.SameText);
         return new PhraseTracker.WordKind.Neutral();
