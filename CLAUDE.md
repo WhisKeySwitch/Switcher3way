@@ -440,9 +440,22 @@ when it is on, because the watch starts only if debug logging was on when monito
   TextEdit and Telegram: the field case, the mirror, both trigger undos, and the phrases that must
   stay. TextEdit's spelling autocorrect swaps `обламала` for `обломала` on its own; a phrase
   correction whose segment spans a word the system autocorrected would type the original back,
-  which is older than this change. **Not done:** `Engine.cs` is written on the Mac and has never
-  been compiled (the XAML compiler is a Windows executable); the Windows test package by hand
-  (task 5.4); merging.
+  which is older than this change. **On Windows, 26 December 2026:** `Engine.cs`, written on the Mac,
+  compiled as written in both flavours (0 warnings, 0 errors), and the suite is 386 passed. Run by
+  scripted keys in Notepad on test package 0.10.1.1 (own identity), 5 of 5: the field case without
+  its comma becomes `так обламала мені прогулянку лісом`, `сіном сегодня` becomes `сыном сегодня`,
+  and `сегодня мены были`, `та да обломала мены` and `пахло сіном дуже` stay; both rewrites
+  logged `Ok` as "sibling pairs", no mismatch. **Not done:** the Windows test package by hand
+  (task 5.4), a browser, a messenger, and the trigger undoing such a conversion on Windows.
+
+- **Windows 0.10.1, built 26 December 2026, not submitted.** The first Windows build of the
+  sibling-pair rule (entry above), and the first whose Help describes Enter and Tab; no other
+  code over 0.10.0. The four guides again give one path, "Settings → Exceptions", and five tabs
+  for both platforms (the Windows exception had come back with #182), and the Bulgarian guide's
+  Settings reference has an Exceptions entry. Store package read back from the artifact as
+  0.10.1.0. On test package 0.10.1.1, beside the sibling cases: lone letters after an English
+  word 3 of 3, Enter 27 of 27, in Notepad. Not done: the Store package itself installed, the App
+  Certification Kit, Tab rerun, and the what's-new text in uk/ru/bg read by anyone else.
 
 - **macOS 1.8.0, released 25 December 2026: a word sent with Enter or ended with Tab.** Carries
   the Enter and Tab holds with their two Settings switches and the Exceptions tab (#182, entry
