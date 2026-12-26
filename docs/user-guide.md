@@ -310,7 +310,7 @@ as you typed it — after which that word is left alone until you restart the ap
 
 ## Exceptions
 
-**Settings → Exceptions** (on Windows, **Settings → Auto-fix**) manages all three lists in one place. Use the segmented
+**Settings → Exceptions** manages all three lists in one place. Use the segmented
 filter to switch between them (counts shown live), the search field to find entries, and the
 **+ Add** button to add an app (file picker) or a word (text prompt). Select an entry and press
 **−** or the Delete key to remove it, or right-click it and choose **Remove**. Cmd-click and
@@ -328,8 +328,7 @@ The exception lists apply to **Auto-fix**; the manual trigger always obeys you.
 
 ## Settings reference
 
-Open with **⌘,** from the menu. Five tabs (four on Windows, where the exception lists are on the
-Auto-fix page):
+Open with **⌘,** from the menu. Five tabs:
 
 ### General
 
