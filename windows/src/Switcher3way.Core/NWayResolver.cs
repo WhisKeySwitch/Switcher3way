@@ -119,21 +119,24 @@ public sealed class NWayResolver
     /// <summary>
     /// Ukrainian typed on the Russian layout: a kept word real in both languages with different
     /// spellings ("мены"/"мені") does not lock the phrase, and goes to Ukrainian when the phrase reads
-    /// as Ukrainian alone. Off until its gate passes (openspec/changes/ukrainian-on-the-russian-layout,
-    /// design decision 5; <c>TypingSimulationTests.Sibling_pairs_baseline</c> prints the figures).
+    /// as Ukrainian alone. On since its gate passed together with <see cref="SiblingEvidenceSkipsNearMiss"/>
+    /// and <see cref="PhraseTracker.SiblingPairsStillProtect"/>, and only with them
+    /// (openspec/changes/ukrainian-on-the-russian-layout, design decision 7; tasks 3.1 to 3.5 have the
+    /// figures). Off restores the earlier locking exactly.
     /// </summary>
-    public static bool SiblingPairsUkOnRu { get; set; }
+    public static bool SiblingPairsUkOnRu { get; set; } = true;
 
-    /// <summary>The mirror: Russian typed on the Ukrainian layout ("сіном"/"сыном"). Gated on its own.</summary>
-    public static bool SiblingPairsRuOnUk { get; set; }
+    /// <summary>The mirror: Russian typed on the Ukrainian layout ("сіном"/"сыном"). Gated on its own; on, with the same two constraints.</summary>
+    public static bool SiblingPairsRuOnUk { get; set; } = true;
 
     /// <summary>
-    /// Variant measured at the gate (ukrainian-on-the-russian-layout, 3.4): a word spelled the same on both
+    /// Constraint the gate required (ukrainian-on-the-russian-layout, 3.4): a word spelled the same on both
     /// layouts and real only in the sibling is not evidence for the sibling when the typed language holds a
     /// word one edit away. That is what a fumble looks like: `мого` beside `много`, `дивился` beside
-    /// `дивилися`. Off by default; on, such a word is kept as a typo exactly as with the rule off.
+    /// `дивилися`. Such a word is kept as a typo exactly as with the rule off. On: without it, both damage
+    /// counts moved in both directions (task 3.4).
     /// </summary>
-    public static bool SiblingEvidenceSkipsNearMiss { get; set; }
+    public static bool SiblingEvidenceSkipsNearMiss { get; set; } = true;
 
     /// <summary>Whether the sibling-pair rule runs for words typed on a layout of <paramref name="typedLang"/>.</summary>
     public static bool SiblingPairsFollowThePhrase(string typedLang) =>

@@ -1163,15 +1163,17 @@ public class TypingSimulationTests
     }
 
 
-    /// <summary>The spec's scenarios, end to end on Hunspell, with both directions on.</summary>
+    /// <summary>The spec's scenarios, end to end on Hunspell, with both directions and both constraints on.</summary>
     [Fact]
     public void Sibling_pairs_field_cases()
     {
         var installed = new[] { "en", "uk", "ru" };
-        var was = (NWayResolver.SiblingPairsUkOnRu, NWayResolver.SiblingPairsRuOnUk);
+        var was = (NWayResolver.SiblingPairsUkOnRu, NWayResolver.SiblingPairsRuOnUk,
+                   NWayResolver.SiblingEvidenceSkipsNearMiss, PhraseTracker.SiblingPairsStillProtect);
         try
         {
             NWayResolver.SiblingPairsUkOnRu = true; NWayResolver.SiblingPairsRuOnUk = true;
+            NWayResolver.SiblingEvidenceSkipsNearMiss = true; PhraseTracker.SiblingPairsStillProtect = true;
             (string[] Screen, string Layout) Run(string start, Dictionary<char, char> map, params string[] meant)
             {
                 var s = new Session(start, installed, map: map, ambiguityAsEngine: true);
@@ -1184,17 +1186,35 @@ public class TypingSimulationTests
             var b = Run("ru", UkToKey, "та", "да", "обломала", "мені", "прогулянку", "лісом");
             Assert.Equal(new[] { "та", "да", "обломала", "мены", "прогулянку", "лысом" }, b.Screen);
             Assert.Equal("ru", b.Layout);
-            var c = Run("uk", RuToKey, "очень", "горжусь", "сыном");
-            Assert.Equal(new[] { "очень", "горжусь", "сыном" }, c.Screen);
+            var c = Run("uk", RuToKey, "сегодня", "горжусь", "сыном");
+            Assert.Equal(new[] { "сегодня", "горжусь", "сыном" }, c.Screen);
             Assert.Equal("ru", c.Layout);
-            var d = Run("uk", RuToKey, "сыном", "очень", "горжусь");
-            Assert.Equal(new[] { "сыном", "очень", "горжусь" }, d.Screen);
+            var d = Run("uk", RuToKey, "сыном", "сегодня", "горжусь");
+            Assert.Equal(new[] { "сыном", "сегодня", "горжусь" }, d.Screen);
             Assert.Equal("ru", d.Layout);
             var e = Run("uk", UkToKey, "пахло", "сіном");
             Assert.Equal(new[] { "пахло", "сіном" }, e.Screen);
             Assert.Equal("uk", e.Layout);
+            // A writer's own typo that is a real word of the sibling is no evidence (near-miss).
+            var f = Run("ru", RuToKey, "мого", "думаю", "о", "том", "как", "быстро");
+            Assert.Equal(new[] { "мого", "думаю", "о", "том", "как", "быстро" }, f.Screen);
+            Assert.Equal("ru", f.Layout);
+            var h = Run("uk", UkToKey, "дивился", "старі", "фільми");
+            Assert.Equal(new[] { "дивился", "старі", "фільми" }, h.Screen);
+            Assert.Equal("uk", h.Layout);
+            // A word that settled the phrase before the rule still protects it.
+            var g = Run("ru", RuToKey, "мой", "ноутбук", "уже", "стрый");
+            Assert.Equal(new[] { "мой", "ноутбук", "уже", "стрый" }, g.Screen);
+            Assert.Equal("ru", g.Layout);
+            var i = Run("uk", UkToKey, "на", "околиці", "міта");
+            Assert.Equal(new[] { "на", "околиці", "міта" }, i.Screen);
+            Assert.Equal("uk", i.Layout);
         }
-        finally { (NWayResolver.SiblingPairsUkOnRu, NWayResolver.SiblingPairsRuOnUk) = was; }
+        finally
+        {
+            (NWayResolver.SiblingPairsUkOnRu, NWayResolver.SiblingPairsRuOnUk,
+             NWayResolver.SiblingEvidenceSkipsNearMiss, PhraseTracker.SiblingPairsStillProtect) = was;
+        }
     }
 
 

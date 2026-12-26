@@ -154,10 +154,11 @@ public sealed class PhraseTracker
         _words.Select(w => w.Kind).OfType<WordKind.Locked>().Select(l => l.Lang).FirstOrDefault();
 
     /// <summary>
-    /// Variant measured at the gate (ukrainian-on-the-russian-layout, 3.5): a sibling pair, which no longer
-    /// locks the phrase, still protects it. Off by default.
+    /// Constraint the gate required (ukrainian-on-the-russian-layout, 3.5): a word that locked the phrase
+    /// before the sibling-pair rule (a sibling pair, or a shared word long enough to settle it) still
+    /// protects it. On: without it, both damage counts moved in both directions.
     /// </summary>
-    public static bool SiblingPairsStillProtect { get; set; }
+    public static bool SiblingPairsStillProtect { get; set; } = true;
 
     /// <summary>
     /// The language a new word is judged against (the resolver's phraseLang). <see cref="LockedLang"/>,
