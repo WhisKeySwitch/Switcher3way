@@ -449,8 +449,27 @@ when it is on, because the watch starts only if debug logging was on when monito
   `WhisKeySwitch/ironmade-site`, a Cloudflare Worker). **Seen** on the development Mac, in a
   local trial build: `trial(daysRemaining: 14)` on first launch, and with the start set 15 days
   back `expired`, an auto conversion and a trigger refused, the red line and Buy in the menu, no
-  Check for Updates. **Not seen:** the published image installed and run, Buy opening the page,
-  the hourly flip to expired in a running app. The free 1.8.0 image is still downloadable from
+  Check for Updates. **The published image, the same day**: downloaded anonymously (checksum
+  as published, Gatekeeper `Notarized Developer ID`) and installed over the local build;
+  permissions carried over; first launch `trial clock started`, `trial(daysRemaining: 14)`, the
+  menu "Trial — 14 days left" with Buy. With the start set 15 days back: `expired`, the red line,
+  **Buy opened `https://ironmade.site/#switcher3way` in the default browser** (Chrome). Typed by
+  the maintainer while expired: 9 words refused (`auto: bail — trial over`), 8 ended with a
+  space and 1 sent with Enter, whose Enter was sent on in 6 ms; 2 trigger taps suppressed. Then downloaded in Chrome by
+  the maintainer and dragged into `/Applications` (Chrome's quarantine flag on the app):
+  **Gatekeeper asked once, "downloaded from the Internet… Apple checked it for malicious software
+  and none was detected"**, and after Open the app started with both permissions. The clock was
+  reset afterwards. **Not seen:** the hourly flip to expired in a running app (only a launch with
+  the start date already past was tried), and the published image on a Mac that never had the
+  app, where the permission checklist would appear. **The trial can be reset by its user**, by
+  design of a local clock: deleting the keychain item and the defaults key (Keychain Access and
+  one `defaults delete`, no admin rights) starts 14 new days; so does a second macOS account,
+  since nothing ties the trial to the machine; a system date set back holds it at 14 days for as
+  long as it stays back; and a patched binary, re-signed by its user, gets its permissions back
+  when granted again. Reinstalling does not reset it. Accepted as a known limit (27 December
+  2026): a server that remembers machines would make the trial build talk to the network, which
+  it does not today. The part that has to hold is the unlock, which does not exist yet; the
+  suggestion is a licence key signed by the seller and checked offline with a public key. The free 1.8.0 image is still downloadable from
   the same releases page, and has to stay there for the updater.
 
 - **Windows 0.10.1, not submitted: the first word of a sentence in Word** (27 December 2026,
