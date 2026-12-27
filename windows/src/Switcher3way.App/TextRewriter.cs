@@ -374,9 +374,16 @@ internal static class TextRewriter
         // is only available when the "before" photograph actually ended with the text we set out to
         // replace; when it did not, our model of the screen was already wrong and the loose check is all
         // that can honestly be claimed.
+        //
+        // The photograph is matched as the application shows the typed word, which need not be as it
+        // was typed: Word has capitalised the first word of a sentence by the time the space lands
+        // ("Ghbdsn " for "ghbdsn "), and curled an apostrophe. Taken as "no photograph", that sent every
+        // such rewrite in a real document into the wait for a reader that is behind. `shown` is the
+        // typed word as the screen has it, and it is what the screen is compared with from here on.
         string? wanted = null;
-        if (before is not null && original is not null && before.EndsWith(original, StringComparison.Ordinal))
-            wanted = before[..(before.Length - original.Length)] + replacement;
+        string? shown = before is not null && original is not null ? ReadBackJudge.TailAsTyped(before, original) : null;
+        if (shown is not null)
+            wanted = before![..(before!.Length - original!.Length)] + replacement;
 
         // What preceded the old text in the photograph, when the photograph showed the old text.
         string? prefix = wanted is null ? null : before![..(before!.Length - original!.Length)];
@@ -386,8 +393,8 @@ internal static class TextRewriter
         {
             if (attempt == 1) Thread.Sleep(60);         // give the target a moment to catch up
             else if (attempt > 1) Thread.Sleep(100);    // waiting for a reader that is behind
-            var landed = ReadBack((wanted ?? replacement).Length);
-            if (landed is null)
+            var seen = ReadBack((wanted ?? replacement).Length);
+            if (seen is null)
             {
                 // Retry rather than give up: Chromium builds its accessibility tree only once a client
                 // asks for it, so the first read of a browser text box legitimately returns nothing and
@@ -396,6 +403,10 @@ internal static class TextRewriter
                 Diagnostics.Log("  rewrite: unverified — the target exposes no readable text");
                 return Result.Unverified;
             }
+            // What the application made of the replacement as it was typed (a capital on a sentence's
+            // first word, a typographic apostrophe) is read as the replacement. `seen` is the screen,
+            // for the log; `landed` is what the comparisons below are made on.
+            var landed = ReadBackJudge.AsTyped(seen, replacement);
 
             // How many characters *should* now precede the caret, if the old text went and the new text
             // arrived. A saturated or unavailable count (-1) means this cannot be judged and only the text
@@ -414,7 +425,7 @@ internal static class TextRewriter
             int tailAfter = tailBefore >= 0 ? Selection.CharsAfterCaret(cap) : -1;
             bool tailUsable = tailBefore >= 0 && tailBefore < cap && tailAfter >= 0 && tailAfter < cap;
             bool tailOk = !tailUsable || tailAfter <= tailBefore;
-            Diagnostics.Log($"  rewrite: read {attempt + 1} shows {Show(landed)}, caret {countAfter}, trailing {tailAfter}" +
+            Diagnostics.Log($"  rewrite: read {attempt + 1} shows {Show(seen)}{(seen == landed ? "" : ", which the application made of what was typed")}, caret {countAfter}, trailing {tailAfter}" +
                             $" (wanted {Show(wanted ?? replacement)}{(wanted is null ? ", no photograph of the old text" : "")}, caret {expected})");
 
             if (textOk && (!countUsable || countAfter == expected) && tailOk)
@@ -430,7 +441,7 @@ internal static class TextRewriter
             // while there is time left, and only where no caret count vouches for the reader.
             bool hadTyped = before is not null && original is { Length: > 0 };
             bool unchanged = hadTyped && ReadBackJudge.SameTail(before!, landed) && (!countUsable || countAfter == countBefore);
-            bool passing = !countUsable && prefix is not null && ReadBackJudge.IsPassing(landed, prefix, original!, replacement);
+            bool passing = !countUsable && prefix is not null && ReadBackJudge.IsPassing(landed, prefix, shown!, replacement);
             bool behind = !countUsable && wanted is null && hadTyped;
             if (!countUsable && (unchanged || passing || behind) && clock.ElapsedMilliseconds < VerifyBudgetMs)
                 continue;
@@ -440,7 +451,7 @@ internal static class TextRewriter
             if (passing)
             {
                 Diagnostics.LogAlways($"  rewrite: MISMATCH — after {clock.ElapsedMilliseconds} ms the reader still shows the rewrite half done, " +
-                                      $"{Show(landed)} for {Show(wanted ?? replacement)}; not repairing, " +
+                                      $"{Show(seen)} for {Show(wanted ?? replacement)}; not repairing, " +
                                       "because a reader this far behind cannot say what is on screen");
                 return Result.Mismatch;
             }
@@ -456,14 +467,14 @@ internal static class TextRewriter
             // show the word is believed, and this is a mismatch as before.)
             if (unchanged && (wanted is null || !countUsable))
             {
-                Diagnostics.LogAlways($"  rewrite: unverified — the read-back shows {Show(landed)} before and after, not what was typed");
+                Diagnostics.LogAlways($"  rewrite: unverified — the read-back shows {Show(seen)} before and after, not what was typed");
                 return Result.Unverified;
             }
             // The reader was behind the keyboard before the rewrite began and has still not shown the
             // new text. What it shows is some earlier moment; it says nothing about what landed.
             if (behind)
             {
-                Diagnostics.LogAlways($"  rewrite: unverified — the reader was behind before the rewrite and shows {Show(landed)} " +
+                Diagnostics.LogAlways($"  rewrite: unverified — the reader was behind before the rewrite and shows {Show(seen)} " +
                                       $"after {clock.ElapsedMilliseconds} ms, not {Show(replacement)}");
                 return Result.Unverified;
             }
@@ -476,8 +487,8 @@ internal static class TextRewriter
                                 && ((tailUsable && tailAfter > tailBefore)
                                     || (countUsable
                                             ? countAfter == countBefore + replacement.Length
-                                            : landed.EndsWith(original + replacement, StringComparison.Ordinal)));
-            Diagnostics.LogAlways($"  rewrite: MISMATCH — wanted \"{wanted ?? replacement}\", landed \"{landed}\"" +
+                                            : landed.EndsWith((shown ?? original) + replacement, StringComparison.Ordinal)));
+            Diagnostics.LogAlways($"  rewrite: MISMATCH — wanted \"{wanted ?? replacement}\", landed \"{seen}\"" +
                                   (countUsable ? $" [caret {countBefore} -> {countAfter}, expected {expected}]" : "") +
                                   (tailUsable ? $" [trailing {tailBefore} -> {tailAfter}]" : "") +
                                   (oldTextSurvived ? " (the old text was never removed)" : ""));
