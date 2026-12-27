@@ -214,6 +214,7 @@ enum L10n {
     static var purchaseExpired: String { s("purchase.expired") }
     static var purchaseRestore: String { s("purchase.restore") }
     static var purchaseMenuItem: String { s("purchase.menuItem") }
+    static var purchaseBuy: String { s("purchase.buy") }
     static var purchaseWindowTitle: String { s("purchase.window.title") }
     static var purchaseWindowHeading: String { s("purchase.window.heading") }
     static var purchaseThanks: String { s("purchase.thanks") }
@@ -427,6 +428,7 @@ enum L10n {
             "purchase.expired": "Trial over — conversion is off",
             "purchase.restore": "Restore Purchases",
             "purchase.menuItem": "Unlock Switcher3Way…",
+            "purchase.buy": "Buy Switcher3Way…",
             "purchase.window.title": "Switcher3Way",
             "purchase.window.heading": "Keep fixing your layout",
             "purchase.thanks": "Thank you — Switcher3Way is unlocked on this Mac.",

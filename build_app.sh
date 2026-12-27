@@ -9,6 +9,8 @@ APP_NAME="Switcher3way"     # user-facing app + bundle name
 #
 #   bash build_app.sh              direct     unsandboxed, Developer ID, self-updating
 #   bash build_app.sh --appstore   App Store  sandboxed, updater compiled out
+#   bash build_app.sh --trial      trial      as direct, updater compiled out, 14-day trial
+#                                             (version gets a "-trial" suffix; dist/trial/)
 #
 # Both produce a bundle called Switcher3way.app — the user-facing name is the same product —
 # but in different directories and under different bundle identifiers, so both can be installed
@@ -18,15 +20,27 @@ APP_NAME="Switcher3way"     # user-facing app + bundle name
 FLAVOUR="direct"
 if [ "${1:-}" = "--appstore" ] || [ "${SWITCHER_APPSTORE:-0}" = "1" ]; then
     FLAVOUR="appstore"
+elif [ "${1:-}" = "--trial" ] || [ "${SWITCHER_TRIAL:-0}" = "1" ]; then
+    FLAVOUR="trial"
 fi
 
 if [ "$FLAVOUR" = "appstore" ]; then
+    unset SWITCHER_TRIAL
     export SWITCHER_APPSTORE=1          # read by Package.swift → -DSWITCHER_APPSTORE
     APP_BUNDLE="$PROJECT_DIR/dist/appstore/$APP_NAME.app"
     BUNDLE_ID="site.ironmade.switcher3way"
     ENTITLEMENTS="$PROJECT_DIR/signing/appstore.entitlements"
+elif [ "$FLAVOUR" = "trial" ]; then
+    # Signed and identified exactly as the direct build, so it keeps the same permissions and
+    # notarizes the same way; it differs only in what is compiled in (Package.swift).
+    unset SWITCHER_APPSTORE
+    export SWITCHER_TRIAL=1             # read by Package.swift → -DSWITCHER_TRIAL
+    APP_BUNDLE="$PROJECT_DIR/dist/trial/$APP_NAME.app"
+    BUNDLE_ID="com.switcher3way.app"
+    ENTITLEMENTS=""
 else
     unset SWITCHER_APPSTORE
+    unset SWITCHER_TRIAL
     APP_BUNDLE="$PROJECT_DIR/$APP_NAME.app"
     # Unchanged on purpose: this identifier holds the Accessibility and Input Monitoring grants
     # on every machine the app is already installed on. Changing it would drop them silently.
@@ -45,6 +59,12 @@ VERSION_JSON="$PROJECT_DIR/version.json"
 SHORT_VERSION=$(/usr/bin/python3 -c "import json,sys;print(json.load(open('$VERSION_JSON'))['version'])")
 BUILD_VERSION=$(/usr/bin/python3 -c "import json,sys;print(json.load(open('$VERSION_JSON')).get('build','1'))")
 DEV_TAG=$(/usr/bin/python3 -c "import json,sys;print(json.load(open('$VERSION_JSON')).get('dev',''))")
+
+# A trial build says so in its version, so its log lines and About tab are never mistaken for
+# the free build's.
+if [ "$FLAVOUR" = "trial" ] && [ -z "$DEV_TAG" ]; then
+    DEV_TAG="-trial"
+fi
 
 if [ -z "$SHORT_VERSION" ]; then
     echo "ERROR: could not read version from $VERSION_JSON"

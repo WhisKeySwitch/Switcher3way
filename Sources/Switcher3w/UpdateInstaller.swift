@@ -1,5 +1,5 @@
 // Compiled out of the App Store flavour alongside UpdateChecker — see that file.
-#if !SWITCHER_APPSTORE
+#if !SWITCHER_APPSTORE && !SWITCHER_TRIAL
 import AppKit
 import CryptoKit
 import Security
@@ -209,4 +209,4 @@ enum UpdateInstaller {
     }
 }
 
-#endif  // !SWITCHER_APPSTORE
+#endif  // !SWITCHER_APPSTORE && !SWITCHER_TRIAL
