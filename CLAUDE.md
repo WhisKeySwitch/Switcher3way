@@ -445,8 +445,10 @@ when it is on, because the watch starts only if debug logging was on when monito
   scripted keys in Notepad on test package 0.10.1.1 (own identity), 5 of 5: the field case without
   its comma becomes `так обламала мені прогулянку лісом`, `сіном сегодня` becomes `сыном сегодня`,
   and `сегодня мены были`, `та да обломала мены` and `пахло сіном дуже` stay; both rewrites
-  logged `Ok` as "sibling pairs", no mismatch. **Not done:** the Windows test package by hand
-  (task 5.4), a browser, a messenger, and the trigger undoing such a conversion on Windows.
+  logged `Ok` as "sibling pairs", no mismatch. **By hand, 27 December 2026**, on the user's
+  word, test package 0.10.1.2 in Notepad and Telegram: the field case with its comma, the mirror,
+  one trigger tap undoing each, and the two phrases that must stay (task 5.4; no log kept).
+  **Not done:** a browser.
 
 - **Windows 0.10.1, built 26 December 2026, not submitted.** The first Windows build of the
   sibling-pair rule (entry above), and the first whose Help describes Enter and Tab; no other
