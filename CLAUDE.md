@@ -30,7 +30,7 @@ Windows terms (Win32/WinUI constraints, what the user sees), not by what macOS d
 pwsh windows/build-msi.ps1 -Version 0.4.0           # direct-download installer (WiX)
 pwsh windows/build-msix.ps1 -Version 0.4.0          # Store package → windows/dist/
 pwsh windows/build-msix.ps1 -Sideload -Sign         # a package you can actually install locally
-dotnet test windows/tests/Switcher3way.Core.Tests   # 386 tests, no app or permissions needed
+dotnet test windows/tests/Switcher3way.Core.Tests   # 413 tests, no app or permissions needed
 python windows/tools/verify-typo-guard.py           # drives the installed app, reads its own log
 ```
 
@@ -100,6 +100,12 @@ is how a whole test session once ran against the wrong binary. `windows/RELEASIN
   page) the verification now waits up to 1.2 s for a reading it can believe and never repairs on one
   that does not reflect the rewrite. **A browser test of the rewrite needs a page that re-renders on
   input, as well as a plain one**: the plain page passes on every build.
+  **The application can change what was typed** (unreleased, December 2026): Word capitalises the
+  first word of a sentence and curls an apostrophe when the word ends, so the app's own `привіт `
+  read back as `Привіт ` and was called a mismatch. The read-back now takes a word-initial capital
+  and a typographic apostrophe as the text that was typed (`ReadBackJudge.TailAsTyped`), and
+  nothing else. **A Word test needs the caret both under about 78 characters and well past it**:
+  the two fail differently, and only the second is what a real document does.
 - Injected input is deliberately *accepted* (only the app's own `dwExtraInfo`-tagged events are
   ignored), so Remote Desktop and remappers work — and so trigger behaviour can be driven end to end
   by a script.
@@ -408,6 +414,42 @@ when it is on, because the watch starts only if debug logging was on when monito
 
 ## Current state
 
+- **Windows 0.10.1, not submitted: the first word of a sentence in Word** (27 December 2026,
+  `openspec/changes/accept-word-capitalising-the-rewrite`). A one-star Store review of
+  0.10.0 says the app does not work in Word and slows manual layout switching. Both reproduced on
+  the Store 0.10.0.0 and on a test package from `main`, by scripted keys in a blank Word document;
+  one defect. Word capitalises the first letter of a sentence when the word ends, the app's
+  retyped `привіт ` reads back as `Привіт `, and the comparison was exact. **With under about 78
+  characters before the caret** (it can be counted): `Mismatch`, the wrong-layout text typed back,
+  the "couldn't convert" notice, 20 of 20, hold about 620 ms. **Past that, which is every real
+  document:** Word had already capitalised the typed word, so the photograph did not match, the
+  reader was taken to be behind, and the verification waited out its 1.2 s; the conversion stayed,
+  `Unverified`, with the keys held about 1,570 ms, 20 of 20. A Ctrl+Shift pressed in that time
+  took effect 1.2 to 1.5 s late (78 ms when nothing is being rewritten) and then moved the layout
+  off the one just set. Mid-sentence words, a word ended with Enter and the trigger with no space
+  were fine throughout, which is why earlier Word checks passed. **The gate found a second
+  cause:** Word turns the straight apostrophe the app types into U+2019, so `комп'ютер` and
+  `don't` were put back anywhere in a sentence, 12 of 12; and day names (`monday` to `Monday`),
+  6 of 6. **The fix** (`ReadBackJudge.TailAsTyped`, used in `TextRewriter.Verify` for the
+  photograph and for the reading): a lowercase letter at the start of a word read as its capital,
+  and a typed U+0027 read as U+2019 or U+2018, stand for what was typed. Nothing else: an interior
+  capital, a typed capital read as lowercase and the letter after an apostrophe are still
+  differences, which keeps the two-capitals correction verified. The capital and the apostrophe
+  stay on screen. **After, on test package 0.10.1.4:** sentence-initial words `Ok` 40 of 40 at
+  both lengths, hold about 290 ms; `Monday`, `don’t`, `комп’ютер`, a phrase correction that begins
+  a sentence and the trigger undoing a first-word conversion all `Ok`; 413 tests. **The change
+  also closes two holes:** on a local page that capitalises like Word, with the caret uncountable,
+  the unchanged build reported a replacement landing beside the original as `Ok` and one that never
+  arrived as `Unverified`; both are `Mismatch` now. Unchanged: Notepad Enter 27 of 27, the plain
+  Edge page 16 of 16, lone letters 3 of 3, sibling pairs 5 of 5. **By hand, 27 December 2026**, on the user's
+  word, the same package in Word: all worked (task 3.6; no log kept). **Not done:** Outlook (both Outlooks here open the user's mail), the heavy page (not
+  kept), Tab (its switch is off here), the layout after a trigger undo, double quotes inside a
+  phrase correction, and Word settings other than this machine's. **Open, found on the way and
+  not this change:** in a short rich-text box in Edge, 1 conversion in 10 was put back although
+  the text had landed exactly; the photograph was taken before the reader showed the space the
+  user typed, so the caret count came out one too many. Its rate on 0.10.0 is not measured. The
+  earlier "hangs" review of 0.8.1 may be the 1.5 s hold; nothing ties them together.
+
 - **Both ports, unreleased: a word real in Ukrainian and Russian follows the phrase** (26 December
   2026, branch `measure-sibling-pairs`, `openspec/changes/ukrainian-on-the-russian-layout`). From a
   field report on 1.8.0: `так, обламала мены прогулянку лысом` (Ukrainian typed on the Russian
@@ -450,12 +492,12 @@ when it is on, because the watch starts only if debug logging was on when monito
   one trigger tap undoing each, and the two phrases that must stay (task 5.4; no log kept).
   **Not done:** a browser.
 
-- **Windows 0.10.1, built 26 December 2026, not submitted.** The first Windows build of the
-  sibling-pair rule (entry above), and the first whose Help describes Enter and Tab; no other
-  code over 0.10.0. The four guides again give one path, "Settings → Exceptions", and five tabs
+- **Windows 0.10.1, built 26 December 2026 and rebuilt 27 December with the Word fix, not
+  submitted.** The first Windows build of the sibling-pair rule and of the Word fix (the two
+  entries above), and the first whose Help describes Enter and Tab; no other code over 0.10.0. The four guides again give one path, "Settings → Exceptions", and five tabs
   for both platforms (the Windows exception had come back with #182), and the Bulgarian guide's
-  Settings reference has an Exceptions entry. Store package read back from the artifact as
-  0.10.1.0. On test package 0.10.1.1, beside the sibling cases: lone letters after an English
+  Settings reference has an Exceptions entry. Store package of 27 December read back from the artifact as
+  0.10.1.0; the 26 December file was overwritten and was never submitted. On test package 0.10.1.1, beside the sibling cases: lone letters after an English
   word 3 of 3, Enter 27 of 27, in Notepad. Not done: the Store package itself installed, the App
   Certification Kit, Tab rerun, and the what's-new text in uk/ru/bg read by anyone else.
 

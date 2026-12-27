@@ -89,4 +89,54 @@ public class ReadBackJudgeTests
         Assert.True(ReadBackJudge.SameTail("ghbdsn", "ghbdsn"));
         Assert.False(ReadBackJudge.SameTail("ghbdsn", "привіт"));
     }
+
+    // What Word did to typed text, read from a blank document in December 2026: the first letter
+    // of a sentence, a day's name and a lone "i" capitalised, a straight apostrophe made typographic.
+    [Theory]
+    [InlineData("привіт ", "привіт ")]                       // as typed
+    [InlineData("Привіт ", "привіт ")]                       // the first word of a sentence
+    [InlineData("Ghbdsn ", "ghbdsn ")]                       // the same, on the word the user typed
+    [InlineData("Test one. Привіт ", "привіт ")]             // text before it is not compared
+    [InlineData("тест Monday ", "monday ")]                  // a day's name, mid-sentence
+    [InlineData("Я з тобою ", "я з тобою ")]                 // a phrase correction that begins a sentence
+    [InlineData("one. Привіт це ", "one. привіт це ")]       // a sentence starting inside the segment
+    [InlineData("it was I who ", "i who ")]                  // a lone letter
+    [InlineData("комп\u2019ютер ", "комп'ютер ")]            // the apostrophe
+    [InlineData("Don\u2019t ", "don't ")]                    // both
+    [InlineData("\u2018nj ", "'nj ")]                        // an opening one, as Word makes it at a word's start
+    [InlineData("Привіт", "привіт")]                         // no boundary
+    public void Text_the_application_changed_stands_for_what_was_typed(string screen, string typed)
+    {
+        Assert.Equal(screen[^typed.Length..], ReadBackJudge.TailAsTyped(screen, typed));
+        Assert.EndsWith(typed, ReadBackJudge.AsTyped(screen, typed));
+        Assert.Equal(screen.Length, ReadBackJudge.AsTyped(screen, typed).Length);
+    }
+
+    [Theory]
+    [InlineData("прИвіт ", "привіт ")]                       // a capital inside the word
+    [InlineData("ВІтаю ", "Вітаю ")]                         // the two-capitals correction that did not land
+    [InlineData("Вітаю ", "ВІтаю ")]                         // and the other way round
+    [InlineData("привіт ", "Привіт ")]                       // a typed capital read as lowercase
+    [InlineData("привит ", "привіт ")]                       // a different letter
+    [InlineData("Ривіт ", "привіт ")]                        // a different letter that happens to be a capital
+    [InlineData("привіт", "привіт ")]                        // the boundary missing
+    [InlineData("віт ", "привіт ")]                          // the screen shorter than what was typed
+    [InlineData("don'T ", "don't ")]                         // the letter after an apostrophe is not a word start
+    [InlineData("don\u2019T ", "don't ")]
+    [InlineData("don't ", "don\u2019t ")]                    // a typographic apostrophe is never typed
+    [InlineData("don\"t ", "don't ")]                        // another quote
+    [InlineData("1St ", "1st ")]                             // nor is the letter after a digit
+    [InlineData("ghbdsn привіт ", "Ghbdsn привіт ")]
+    public void Any_other_difference_is_still_a_difference(string screen, string typed)
+    {
+        Assert.Null(ReadBackJudge.TailAsTyped(screen, typed));
+        Assert.Equal(screen, ReadBackJudge.AsTyped(screen, typed));
+    }
+
+    [Fact]
+    public void Nothing_typed_stands_for_nothing()
+    {
+        Assert.Equal("", ReadBackJudge.TailAsTyped("привіт ", ""));
+        Assert.Equal("привіт ", ReadBackJudge.AsTyped("привіт ", ""));
+    }
 }
