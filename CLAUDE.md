@@ -454,8 +454,8 @@ when it is on, because the watch starts only if debug logging was on when monito
   permissions carried over; first launch `trial clock started`, `trial(daysRemaining: 14)`, the
   menu "Trial — 14 days left" with Buy. With the start set 15 days back: `expired`, the red line,
   **Buy opened `https://ironmade.site/#switcher3way` in the default browser** (Chrome). Typed by
-  the maintainer while expired: 9 words `auto: bail — trial over`, 2 trigger taps suppressed, and
-  a word sent with Enter declined with the Enter sent on in 6 ms. Then downloaded in Chrome by
+  the maintainer while expired: 9 words refused (`auto: bail — trial over`), 8 ended with a
+  space and 1 sent with Enter, whose Enter was sent on in 6 ms; 2 trigger taps suppressed. Then downloaded in Chrome by
   the maintainer and dragged into `/Applications` (Chrome's quarantine flag on the app):
   **Gatekeeper asked once, "downloaded from the Internet… Apple checked it for malicious software
   and none was detected"**, and after Open the app started with both permissions. The clock was
