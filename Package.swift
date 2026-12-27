@@ -6,6 +6,7 @@ import Foundation
 //
 //   swift build                      → direct build (unsandboxed, Developer ID, self-updating)
 //   SWITCHER_APPSTORE=1 swift build  → App Store build (sandboxed, no updater)
+//   SWITCHER_TRIAL=1 swift build     → direct trial build (as direct, no updater, 14-day trial)
 //
 // This mirrors the Windows port's `-p:Packaged=true`, for the same reason: a second target
 // would duplicate the packaging and the two copies would drift.
@@ -14,7 +15,10 @@ import Foundation
 // both flavours — if detection could differ between them, a conversion correct in one build
 // could be wrong in the other, and no test would catch it.
 let appStoreFlavour = ProcessInfo.processInfo.environment["SWITCHER_APPSTORE"] == "1"
-let executableSwiftSettings: [SwiftSetting] = appStoreFlavour ? [.define("SWITCHER_APPSTORE")] : []
+let trialFlavour = ProcessInfo.processInfo.environment["SWITCHER_TRIAL"] == "1"
+let executableSwiftSettings: [SwiftSetting] =
+    appStoreFlavour ? [.define("SWITCHER_APPSTORE")] :
+    trialFlavour ? [.define("SWITCHER_TRIAL")] : []
 
 let package = Package(
     name: "Switcher3w",

@@ -92,16 +92,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, @preconcurrency UNUser
 
         // Software updates: menu state follows the checker; first background check ~15 s
         // after launch, then daily (gated on the setting inside startSchedule).
-#if !SWITCHER_APPSTORE
-        UpdateChecker.shared.onStateChange = { [weak self] in self?.rebuildMenu() }
-        UpdateChecker.shared.startSchedule()
-#else
+#if SWITCHER_APPSTORE
         Purchases.shared.onChange = { [weak self] in
             self?.rebuildMenu()
             self?.updateStatusIcon()
             self?.purchaseWindow.refreshContents()
         }
         Purchases.shared.start()
+#elseif SWITCHER_TRIAL
+        // The trial build has no updater: an update from the free releases would end the trial.
+        Purchases.shared.onChange = { [weak self] in
+            self?.rebuildMenu()
+            self?.updateStatusIcon()
+        }
+        Purchases.shared.start()
+#else
+        UpdateChecker.shared.onStateChange = { [weak self] in self?.rebuildMenu() }
+        UpdateChecker.shared.startSchedule()
 #endif
     }
 
@@ -444,7 +451,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, @preconcurrency UNUser
             onAltTap: { [weak self] in
                 guard let self else { return }
                 guard SettingsManager.shared.effectivelyEnabled else { return }
-#if SWITCHER_APPSTORE
+#if SWITCHER_APPSTORE || SWITCHER_TRIAL
                 guard Purchases.shared.entitlement.allowsConversion else {
                     rslog("trigger: suppressed — trial over, nothing purchased")
                     return
@@ -527,7 +534,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, @preconcurrency UNUser
             onAltReconvert: { [weak self] in
                 guard let self else { return }
                 guard SettingsManager.shared.effectivelyEnabled else { return }
-#if SWITCHER_APPSTORE
+#if SWITCHER_APPSTORE || SWITCHER_TRIAL
                 guard Purchases.shared.entitlement.allowsConversion else {
                     rslog("trigger: suppressed — trial over, nothing purchased")
                     return
@@ -810,7 +817,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, @preconcurrency UNUser
         }
         rslog("auto: fired" + (enterHeld ? (keyboardMonitor.prevWordHeldKeyIsTab ? " (Tab held)" : " (Enter held)") : ""))
         guard SettingsManager.shared.effectivelyEnabled else { rslog("auto: bail master-off"); return }
-#if SWITCHER_APPSTORE
+#if SWITCHER_APPSTORE || SWITCHER_TRIAL
         guard Purchases.shared.entitlement.allowsConversion else {
             rslog("auto: bail — trial over, nothing purchased")
             return
@@ -1370,7 +1377,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, @preconcurrency UNUser
             menu.addItem(remoteDesktopItem)
         }
 
-#if SWITCHER_APPSTORE
+#if SWITCHER_APPSTORE || SWITCHER_TRIAL
         menu.addItem(NSMenuItem.separator())
         switch Purchases.shared.entitlement {
         case .trial(let daysRemaining):
@@ -1449,7 +1456,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, @preconcurrency UNUser
         helpItem.target = self
         menu.addItem(helpItem)
 
-#if !SWITCHER_APPSTORE
+#if !SWITCHER_APPSTORE && !SWITCHER_TRIAL
         // Updates: the fork's own updater (source = this repo's own releases).
         // Disabled with a busy title while a check or install is in progress.
         // Absent from the App Store flavour, which is updated by the store itself.
@@ -1741,9 +1748,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, @preconcurrency UNUser
     @objc private func showPurchaseWindow() {
         purchaseWindow.show()
     }
+#elseif SWITCHER_TRIAL
+    /// One entry that opens the page to buy from. Nothing can be bought inside this build.
+    private func addPurchaseItems(to menu: NSMenu) {
+        let item = NSMenuItem(title: L10n.purchaseBuy, action: #selector(openBuyPage), keyEquivalent: "")
+        item.target = self
+        menu.addItem(item)
+    }
+
+    @objc private func openBuyPage() {
+        Purchases.shared.openBuyPage()
+    }
 #endif
 
-#if !SWITCHER_APPSTORE
+#if !SWITCHER_APPSTORE && !SWITCHER_TRIAL
     @objc private func checkForUpdatesTapped() {
         UpdateChecker.shared.checkManually()
     }

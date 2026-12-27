@@ -186,7 +186,7 @@ final class SettingsWindowController {
         systemBox.addRow(FormUI.row(title: L10n.settingsPerAppLayout,
                                     control: FormUI.makeSwitch(isOn: settings.perAppLayout,
                                                                target: self, action: #selector(perAppLayoutChanged))))
-#if !SWITCHER_APPSTORE
+#if !SWITCHER_APPSTORE && !SWITCHER_TRIAL
         // No automatic-update preference in the App Store flavour: there is nothing it could
         // control, and offering a dead switch is worse than offering none.
         systemBox.addRow(FormUI.row(title: L10n.settingsCheckUpdates,
@@ -433,7 +433,7 @@ final class SettingsWindowController {
         onAutoSwitchChanged?(enabled)
     }
 
-#if !SWITCHER_APPSTORE
+#if !SWITCHER_APPSTORE && !SWITCHER_TRIAL
     @objc private func checkUpdatesChanged(_ sender: NSSwitch) {
         SettingsManager.shared.checkForUpdates = sender.state == .on
         UpdateChecker.shared.startSchedule()   // apply immediately: starts or stops the daily timer
