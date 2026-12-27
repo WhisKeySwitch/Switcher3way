@@ -139,7 +139,16 @@ cd ~/Switcher-3way
 bash build_app.sh                       # SwiftPM release (universal) → Switcher3way.app, signed
 cp -R Switcher3way.app /Applications/    # install
 open /Applications/Switcher3way.app
+bash build_app.sh --trial               # 14-day trial flavour → dist/trial/Switcher3way.app
 ```
+
+- **Three flavours from one source**, chosen by an environment flag that `Package.swift` reads
+  for the executable only (the core never differs): direct (free, self-updating), `--appstore`
+  (`SWITCHER_APPSTORE`, StoreKit, rejected by the Mac App Store) and `--trial`
+  (`SWITCHER_TRIAL`). **Check the binary, not the flag**: merge-verifier once got a build
+  compiled with the other flavour's flag, most likely SwiftPM's manifest cache. The tell is
+  `strings` on the executable: the trial has `directtrial` and no `switcher3way-releases`, the
+  App Store build links StoreKit, the direct build has the updater.
 
 - `version.json` is the **single source of truth** for version/build (stamped into Info.plist by
   the script; the repo Info.plist version is ignored).
@@ -181,7 +190,10 @@ Rationale + detail: `NOTES-3WAY.md`. Summary:
    releases on the public downloads repo `WhisKeySwitch/switcher3way-releases`. Hosting started
    there, moved to the main repo in August 2026, and moved back with the 1.6.1 bridge, because the main repo
    is going private and the releases API returns 404 to anonymous clients for a private repo.
-   **Publish macOS releases to `switcher3way-releases` only.** The main repo's `latest` stays
+   **Publish macOS releases to `switcher3way-releases` only, and a trial build only ever as a
+   pre-release**: the updater reads `releases/latest`, which skips pre-releases, so a trial
+   published as an ordinary release would be offered to every free install, and installing it
+   would start a 14-day clock on people who had the app for free. The main repo's `latest` stays
    pinned at the 1.6.1 bridge for installs at 1.5.2 or older; a notarized build there would
    fail their update silently (pin expires 31 Dec 2026 — see `NOTES-3WAY.md`):
    daily background check
@@ -413,6 +425,33 @@ when it is on, because the watch starts only if debug logging was on when monito
   original. There is no user-configurable layout pair (the old Layout 1/2 pickers were removed).
 
 ## Current state
+
+- **macOS 1.8.0-trial, published 27 December 2026 as a pre-release: a 14-day trial build**
+  (#201). The maintainer does not want the Mac build handed out free while the App Store has
+  refused it and there is no other way to sell it. `bash build_app.sh --trial` builds the
+  direct flavour with the updater compiled out (an update from the free releases would end the
+  trial) and `DirectTrial.swift` in its place: 14 days from the first launch, then auto and the
+  trigger stop, the menu says "Trial over — conversion is off" in red and offers "Buy
+  Switcher3Way…", which opens `https://ironmade.site/#switcher3way` (`Purchases.buyURL`).
+  **Nothing can be bought or unlocked in this build**; a licence key, a seller or a paid build
+  is undecided. The start date is kept in its own keychain item
+  (`site.ironmade.switcher3way.directtrial`, plus defaults `com.switcher3w.directTrialStarted`),
+  so reinstalling does not reset it; the App Store flavour keeps its own item, since reading
+  another app's item makes macOS ask the user. Recounted hourly, capped at 14 days if the clock
+  goes back. Same Developer ID signature and bundle identifier as the direct build, so
+  permissions carry over; the version shows `-trial` (`RSDevTag`). English strings only, like the
+  App Store flavour. **Published** as `v1.8.0-trial` on `switcher3way-releases`, pre-release,
+  one asset `Switcher3way-1.8.0-trial.dmg` (SHA-256 `8a900e2f…5e7e41`), app and image both
+  notarized and stapled, built from `87451e1` by hand (sign, notarize, staple the app; a plain
+  image with an Applications link; sign, notarize, staple the image), because `create_dmg.sh`
+  builds only the direct flavour and writes `version.json`. `releases/latest` still read
+  `v1.8.0` afterwards. Linked from the studio site, `ironmade.site` (repo
+  `WhisKeySwitch/ironmade-site`, a Cloudflare Worker). **Seen** on the development Mac, in a
+  local trial build: `trial(daysRemaining: 14)` on first launch, and with the start set 15 days
+  back `expired`, an auto conversion and a trigger refused, the red line and Buy in the menu, no
+  Check for Updates. **Not seen:** the published image installed and run, Buy opening the page,
+  the hourly flip to expired in a running app. The free 1.8.0 image is still downloadable from
+  the same releases page, and has to stay there for the updater.
 
 - **Windows 0.10.1, not submitted: the first word of a sentence in Word** (27 December 2026,
   `openspec/changes/accept-word-capitalising-the-rewrite`). A one-star Store review of
