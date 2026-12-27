@@ -51,7 +51,7 @@ public sealed class PhraseTracker
         /// <summary>Valid in exactly one language — locks the phrase.</summary>
         public sealed record Locked(string Lang) : WordKind;
         /// <summary>Kept / valid as typed — reproduced verbatim in corrections. <paramref name="Guards"/>: a word real and spelled the same in the
-        /// typed language and its sibling (`так`), which locked the phrase before sibling pairs, names the
+        /// typed language and its sibling (`ноутбук`), long enough to settle a phrase, which locked the phrase before sibling pairs, names the
         /// typed language so <see cref="GuardLang"/> can still protect with it.</summary>
         public sealed record Neutral(string? Guards = null) : WordKind;
         /// <summary>Left alone because it is not a word in <paramref name="Lang"/>, the language of the
