@@ -150,7 +150,8 @@ public sealed class NWayResolver
     /// to build: a real word of the typed language that settles the phrase locks it; a word of no
     /// language is unrecognised; a word kept as a typo remembers what it read as; anything else is
     /// neutral. With it on, a real word of the typed language is also read on the sibling layout: the
-    /// same text real in both (`так`) is neutral, a different text real there (`мены`/`мені`) is a
+    /// same text real in both (`ноутбук`) is neutral but still guards the phrase (`так`, too short
+    /// to settle it, is plain neutral), a different text real there (`мены`/`мені`) is a
     /// sibling pair, and only a word real in the typed language alone locks. A word spelled the same
     /// on both layouts and real only in the sibling (`прогулянку` on the Russian layout) locks the
     /// phrase to the sibling, without moving the layout itself.
