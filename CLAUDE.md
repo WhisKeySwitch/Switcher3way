@@ -148,7 +148,10 @@ bash build_app.sh --trial               # 14-day trial flavour → dist/trial/Sw
   (`SWITCHER_TRIAL`). **Check the binary, not the flag**: merge-verifier once got a build
   compiled with the other flavour's flag, most likely SwiftPM's manifest cache. The tell is
   `strings` on the executable: the trial has `directtrial` and no `switcher3way-releases`, the
-  App Store build links StoreKit, the direct build has the updater.
+  App Store build links StoreKit, the direct build has the updater. **`build_app.sh` now checks
+  this itself** (step 3b) and packages nothing if the binary is not the flavour asked for, or if
+  it trusts the Paddle-sandbox licence key without `SWITCHER_LICENCE_SANDBOX=1`, or lacks it with;
+  it also builds with `--manifest-cache none`.
 
 - `version.json` is the **single source of truth** for version/build (stamped into Info.plist by
   the script; the repo Info.plist version is ignored).
@@ -403,14 +406,17 @@ when it is on, because the watch starts only if debug logging was on when monito
   prints usage and builds nothing). `gh pr merge` asks when no verification is recorded for the
   pull request's head commit as GitHub holds it. Ticking a task in an OpenSpec `tasks.md` is
   refused while a decision core has changes newer than its last full, passing test run; the task
-  guard covers the two cores only, not either app. **"Full" means the total is in the output**:
-  the stamp needs `Test Suite 'All tests' passed` and the count under it, so `swift test | head`
-  or a `grep -c` over the output leaves none, and `| tail -30` does. The first version stamped a
-  six-test sub-suite as the whole suite.
+  guard covers the two cores and the licence library, not either app. **"Full" means every
+  total is in the output**: `swift test` runs one bundle per test target (two since December
+  2026: licence, then core), each with its own `Test Suite 'All tests' passed` and count, and the
+  stamp needs all of them, at least as many as `Package.swift` has `.testTarget(`s, and records
+  their sum. So `swift test | head`, `| tail -30` (the first bundle scrolls out) or a `grep -c`
+  leaves none; `| grep -E "Test Suite 'All tests'|Executed|error|failed"` does. The first version
+  stamped a six-test sub-suite as the whole suite, and the second the 12 licence tests.
   **Every hook fails open, so each leaves a trace**: `.claude/state/ran-<hook>` is rewritten
   whenever it starts, and `.claude/state/hooks.log` holds each decision and each exception. A
   missing `ran-` file means the hook never started (on Windows, usually no `python3` under that
-  name). `python3 .claude/hooks/test_hooks.py` runs their 28 tests. The guards read ordinary
+  name). `python3 .claude/hooks/test_hooks.py` runs their 32 tests. The guards read ordinary
   commands and catch a slip; a tick made with `sed`, or a hand-written `verified-` file, gets
   past them, and `merge-verifier` is the check that counts.
 - Module/target name is `Switcher3w` (core library: `Switcher3wCore`); product is `Switcher3way`.

@@ -52,7 +52,9 @@ fi
 # The products directory moves between toolchains (.build/apple/… on older SwiftPM,
 # .build/out/… on the swiftbuild system), so ask the toolchain instead of hardcoding:
 # a wrong guess here silently packages whatever stale binary the old path still holds.
-BUILD_DIR=$(swift build -c release --arch arm64 --arch x86_64 --show-bin-path)
+# --manifest-cache none: Package.swift reads the flavour from the environment, and a cached
+# manifest once built one flavour with another's flags (merge-verifier, December 2026).
+BUILD_DIR=$(swift build -c release --arch arm64 --arch x86_64 --manifest-cache none --show-bin-path)
 VERSION_JSON="$PROJECT_DIR/version.json"
 
 # version.json — единый источник правды. Значения в Info.plist в репо
@@ -89,7 +91,7 @@ echo "=== Building $APP_NAME v$SHORT_VERSION (build $BUILD_VERSION) — $FLAVOUR
 # 1. Собираем release — universal (arm64 + x86_64), чтобы работало и на Intel-маках
 echo "→ swift build -c release --arch arm64 --arch x86_64 (universal)..."
 cd "$PROJECT_DIR"
-swift build -c release --arch arm64 --arch x86_64
+swift build -c release --arch arm64 --arch x86_64 --manifest-cache none
 
 # 2. Создаём .app bundle
 echo "→ Creating app bundle..."
@@ -107,6 +109,37 @@ if [[ "$ARCHS" != *"arm64"* || "$ARCHS" != *"x86_64"* ]]; then
     echo "ERROR: бинарь не universal (получено: $ARCHS)"; exit 1
 fi
 echo "→ Universal OK: $ARCHS"
+
+# 3b. The binary, not the flag: what was compiled in decides what this build is. A flavour flag
+# lost to a cached manifest produced the wrong flavour once, and the one that matters most is the
+# licence: a binary that trusts Paddle SANDBOX keys can be unlocked by anyone with a test card,
+# and must never go out under a plain version. Each marker is a string only that code contains.
+BIN="$APP_BUNDLE/Contents/MacOS/$APP_NAME"
+has() { strings - "$BIN" | grep -q -- "$1"; }
+SANDBOX_KEY="btWc/4ZO4+46uB6ShECrcJblUjRYrSHmhjpXByx3D3o="   # TrustedLicenceKeys.sandbox
+fail_flavour() { echo "ERROR: the binary is not a $FLAVOUR build: $1. Nothing packaged."; rm -rf "$APP_BUNDLE"; exit 1; }
+case "$FLAVOUR" in
+    trial)
+        has directtrial || fail_flavour "no trial clock"
+        has switcher3way-releases && fail_flavour "it contains the updater"
+        if has "$SANDBOX_KEY"; then
+            [ "${SWITCHER_LICENCE_SANDBOX:-0}" = "1" ] || fail_flavour "it trusts SANDBOX licence keys, which were not asked for"
+        else
+            [ "${SWITCHER_LICENCE_SANDBOX:-0}" = "1" ] && fail_flavour "SWITCHER_LICENCE_SANDBOX=1 was asked for and the sandbox key is not in it"
+        fi
+        ;;
+    direct)
+        has switcher3way-releases || fail_flavour "no updater"
+        has directtrial && fail_flavour "it contains the trial clock"
+        has "$SANDBOX_KEY" && fail_flavour "it trusts SANDBOX licence keys"
+        ;;
+    appstore)
+        otool -L "$BIN" | grep -q StoreKit || fail_flavour "it does not link StoreKit"
+        has switcher3way-releases && fail_flavour "it contains the updater"
+        has "$SANDBOX_KEY" && fail_flavour "it trusts SANDBOX licence keys"
+        ;;
+esac
+echo "→ Flavour OK: $FLAVOUR$( [ "${SWITCHER_LICENCE_SANDBOX:-0}" = "1" ] && echo ", trusts SANDBOX licence keys" )"
 
 # 4. Копируем Info.plist и штампуем версию из version.json
 cp "$PROJECT_DIR/Info.plist" "$APP_BUNDLE/Contents/Info.plist"

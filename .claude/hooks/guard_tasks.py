@@ -20,7 +20,8 @@ from _common import ROOT, STATE, log, started
 
 HOOK = "guard_tasks"
 SIDES = {
-    "swift": (("Sources/Switcher3wCore/", "Tests/Switcher3wCoreTests/", "Package.swift"),
+    "swift": (("Sources/Switcher3wCore/", "Tests/Switcher3wCoreTests/",
+               "Sources/Switcher3wLicence/", "Tests/Switcher3wLicenceTests/", "Package.swift"),
               "tests-swift.ok", "swift test"),
     "dotnet": (("windows/src/Switcher3way.Core/", "windows/tests/Switcher3way.Core.Tests/"),
                "tests-dotnet.ok",
