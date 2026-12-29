@@ -17,6 +17,9 @@
 
 ## 3. In the app
 
-- [ ] 3.1 A sandbox trial build (`SWITCHER_LICENCE_SANDBOX=1 bash build_app.sh --trial`), trial set expired: the key from the 29 December sandbox purchase unlocks it; conversion works; the menu says licensed; relaunch keeps it.
-- [ ] 3.2 Same build: a changed key, a non-key and a wrapped key give the messages in the spec.
-- [ ] 3.3 A trial build without the flag refuses the sandbox key.
+- [x] 3.1 A sandbox trial build (`SWITCHER_LICENCE_SANDBOX=1 bash build_app.sh --trial`), trial set expired: the key from the 29 December sandbox purchase unlocks it; conversion works; the menu says licensed; relaunch keeps it.
+  29 December 2026, `1.8.0-trial-sandbox` run from `dist/trial` on the development Mac, keys entered by the user. **Not expired**: the trial had 12 days left, because moving its start date means writing the app's keychain item from outside, which makes macOS ask and leaves an item the app then has to ask about. The unlock reads the licence before the clock, so the path is the same. `licence: key accepted for <txn>`, `entitlement = purchased`; the menu said "Licensed to …" with the trial line and Buy gone; a wrong-layout word converted 13 s later; relaunched, the first entitlement was `purchased`.
+- [x] 3.2 Same build: a changed key, a non-key and a wrapped key give the messages in the spec.
+  Same session: `hello` gave the not-a-key message (`refused (notAKey)`), the key with one character changed gave the not-valid message (`refused (invalidSignature)`). **A wrapped key was not tried in the app**; `LicenceKeyTests.testAKeyWrappedByAnEmailClientVerifies` covers the same function.
+- [x] 3.3 A trial build without the flag refuses the sandbox key.
+  Same day, a `1.8.0-trial` built from this branch without the flag (no sandbox key in the binary) started with the stored sandbox key: `licence: stored key not accepted by this build (invalidSignature)`, `entitlement = trial(daysRemaining: 12)`; the key stayed stored.

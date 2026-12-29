@@ -426,6 +426,27 @@ when it is on, because the watch starts only if debug logging was on when monito
 
 ## Current state
 
+- **macOS, unreleased: a licence key unlocks the trial build** (29 December 2026,
+  `openspec/changes/unlock-the-trial-with-a-licence-key`). Paddle sells the Mac licence from
+  ironmade.site (one-time $14.99; sandbox only so far, `WhisKeySwitch/ironmade-site` PRs #1 and #2),
+  and the licence Worker at `licence.ironmade.site` issues `S3W1-<base64url JSON>.<Ed25519 signature>`.
+  The trial build takes it from "Enter Licence Key…" beside Buy, checks it **offline** with
+  `Switcher3wLicence` (a new library target, Foundation and CryptoKit, kept out of the detection
+  core; 12 tests), keeps it in the keychain (`site.ironmade.switcher3way.licence`, defaults
+  `com.switcher3w.licenceKey`) and checks it again every launch; a valid key is `.purchased` and
+  the menu says "Licensed to …". **Which public keys a build trusts is compile-time**
+  (`TrustedLicenceKeys`): **no live key exists yet, so a published build cannot be unlocked**; the
+  Paddle-sandbox key, under which anyone "buys" with a test card, only with
+  `SWITCHER_LICENCE_SANDBOX=1 bash build_app.sh --trial`, which marks the version
+  `-trial-sandbox`. **Never publish a `-sandbox` build.** The sandbox private key is
+  `~/.ironmade/licence-signing-sandbox.pem` on the development Mac, in no repository. `swift test`
+  now runs two bundles (licence 12, core 242) and prints an `All tests` line for each. Seen in the
+  app: a sandbox build took the user's own sandbox purchase key, converted, kept it across a
+  relaunch, and gave the not-a-key and not-valid messages; a build without the flag refused the
+  same stored key. **Not done:** the live key pair, entering a key after the trial has expired in
+  the app (the path is the same), a wrapped key typed into the app, and the direct and App Store
+  builds are unaffected by design.
+
 - **macOS 1.8.0-trial, published 27 December 2026 as a pre-release: a 14-day trial build**
   (#201). The maintainer does not want the Mac build handed out free while the App Store has
   refused it and there is no other way to sell it. `bash build_app.sh --trial` builds the
