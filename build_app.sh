@@ -11,6 +11,8 @@ APP_NAME="Switcher3way"     # user-facing app + bundle name
 #   bash build_app.sh --appstore   App Store  sandboxed, updater compiled out
 #   bash build_app.sh --trial      trial      as direct, updater compiled out, 14-day trial
 #                                             (version gets a "-trial" suffix; dist/trial/)
+#   SWITCHER_LICENCE_SANDBOX=1 bash build_app.sh --trial
+#                                  trial that also accepts Paddle SANDBOX licence keys; testing only
 #
 # Both produce a bundle called Switcher3way.app — the user-facing name is the same product —
 # but in different directories and under different bundle identifiers, so both can be installed
@@ -64,6 +66,17 @@ DEV_TAG=$(/usr/bin/python3 -c "import json,sys;print(json.load(open('$VERSION_JS
 # the free build's.
 if [ "$FLAVOUR" = "trial" ] && [ -z "$DEV_TAG" ]; then
     DEV_TAG="-trial"
+fi
+
+# SWITCHER_LICENCE_SANDBOX=1 also trusts licence keys from Paddle's sandbox, which anyone can
+# "buy" with a test card. Trial builds only, for testing, and the version says so: a build with
+# "-sandbox" in it must never be published.
+if [ "${SWITCHER_LICENCE_SANDBOX:-0}" = "1" ] && [ "$FLAVOUR" = "trial" ]; then
+    export SWITCHER_LICENCE_SANDBOX=1
+    DEV_TAG="${DEV_TAG}-sandbox"
+    echo "WARNING: this build accepts Paddle SANDBOX licence keys. Never publish it."
+else
+    unset SWITCHER_LICENCE_SANDBOX
 fi
 
 if [ -z "$SHORT_VERSION" ]; then

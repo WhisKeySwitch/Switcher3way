@@ -16,9 +16,14 @@ import Foundation
 // could be wrong in the other, and no test would catch it.
 let appStoreFlavour = ProcessInfo.processInfo.environment["SWITCHER_APPSTORE"] == "1"
 let trialFlavour = ProcessInfo.processInfo.environment["SWITCHER_TRIAL"] == "1"
+// SWITCHER_LICENCE_SANDBOX=1 makes a trial build also trust licence keys signed for Paddle's
+// SANDBOX, where anyone can "buy" with a test card. For testing only: nothing published sets it,
+// and it is compile-time so that no setting can switch it on (TrustedLicenceKeys.swift).
+let licenceSandbox = ProcessInfo.processInfo.environment["SWITCHER_LICENCE_SANDBOX"] == "1"
 let executableSwiftSettings: [SwiftSetting] =
-    appStoreFlavour ? [.define("SWITCHER_APPSTORE")] :
-    trialFlavour ? [.define("SWITCHER_TRIAL")] : []
+    (appStoreFlavour ? [.define("SWITCHER_APPSTORE")] :
+     trialFlavour ? [.define("SWITCHER_TRIAL")] : [])
+    + (licenceSandbox ? [.define("SWITCHER_LICENCE_SANDBOX")] : [])
 
 let package = Package(
     name: "Switcher3w",
@@ -27,6 +32,7 @@ let package = Package(
         // The decision core as a library, so another package can depend on it and there stays one
         // copy of the rules. Used by the input-method product (WhisKeySwitch/switcher3way-input-method).
         .library(name: "Switcher3wCore", targets: ["Switcher3wCore"]),
+        .library(name: "Switcher3wLicence", targets: ["Switcher3wLicence"]),
         .executable(name: "Switcher3w", targets: ["Switcher3w"]),
     ],
     targets: [
@@ -37,9 +43,16 @@ let package = Package(
             name: "Switcher3wCore",
             path: "Sources/Switcher3wCore"
         ),
+        // Offline licence-key checking for the trial build: Foundation and CryptoKit. Kept out of
+        // the decision core, which has nothing to do with licences. It trusts no key of its own;
+        // the app passes the public keys it was built to trust.
+        .target(
+            name: "Switcher3wLicence",
+            path: "Sources/Switcher3wLicence"
+        ),
         .executableTarget(
             name: "Switcher3w",
-            dependencies: ["Switcher3wCore"],
+            dependencies: ["Switcher3wCore", "Switcher3wLicence"],
             path: "Sources/Switcher3w",
             swiftSettings: executableSwiftSettings,
             linkerSettings: [
@@ -55,6 +68,11 @@ let package = Package(
             name: "Switcher3wCoreTests",
             dependencies: ["Switcher3wCore"],
             path: "Tests/Switcher3wCoreTests"
+        ),
+        .testTarget(
+            name: "Switcher3wLicenceTests",
+            dependencies: ["Switcher3wLicence"],
+            path: "Tests/Switcher3wLicenceTests"
         ),
     ]
 )
