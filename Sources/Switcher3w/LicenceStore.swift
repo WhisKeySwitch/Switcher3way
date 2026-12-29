@@ -11,16 +11,16 @@ enum TrustedLicenceKeys {
     /// unlocked, which is right. Add the raw 32-byte key (base64) here before selling.
     static let live: [Data] = []
 
-    /// Paddle sandbox, `licence/public-key-sandbox.txt` in ironmade-site.
+#if SWITCHER_LICENCE_SANDBOX
+    /// Paddle sandbox, `licence/public-key-sandbox.txt` in ironmade-site. Compiled only into a
+    /// sandbox build, so a plain trial binary cannot contain it whatever the optimiser does;
+    /// `build_app.sh` checks the binary for this string.
     static let sandbox = Data(base64Encoded: "btWc/4ZO4+46uB6ShECrcJblUjRYrSHmhjpXByx3D3o=")!
 
-    static var all: [Data] {
-#if SWITCHER_LICENCE_SANDBOX
-        live + [sandbox]
+    static var all: [Data] { live + [sandbox] }
 #else
-        live
+    static var all: [Data] { live }
 #endif
-    }
 
     static var trustsSandbox: Bool {
 #if SWITCHER_LICENCE_SANDBOX

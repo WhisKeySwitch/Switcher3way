@@ -78,6 +78,9 @@ if [ "${SWITCHER_LICENCE_SANDBOX:-0}" = "1" ] && [ "$FLAVOUR" = "trial" ]; then
     DEV_TAG="${DEV_TAG}-sandbox"
     echo "WARNING: this build accepts Paddle SANDBOX licence keys. Never publish it."
 else
+    if [ "${SWITCHER_LICENCE_SANDBOX:-0}" = "1" ]; then
+        echo "Note: SWITCHER_LICENCE_SANDBOX=1 is ignored for a $FLAVOUR build (trial builds only)."
+    fi
     unset SWITCHER_LICENCE_SANDBOX
 fi
 
