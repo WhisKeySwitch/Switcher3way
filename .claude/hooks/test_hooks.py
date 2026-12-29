@@ -38,6 +38,23 @@ SWIFT_FAILED = """Test Suite 'TypoGuardTests' failed at 2026-12-11 16:05:02.000.
 Test Suite 'All tests' failed at 2026-12-11 16:05:21.000.
 \t Executed 207 tests, with 2 failures (0 unexpected) in 19.771 (19.787) seconds
 """
+# Two bundles, as `swift test` prints them since the licence tests got their own target.
+SWIFT_LICENCE_BUNDLE = """Test Suite 'All tests' started at 2026-12-29 16:27:06.072.
+Test Suite 'Switcher3wLicenceTests.xctest' passed at 2026-12-29 16:27:06.078.
+\t Executed 12 tests, with 0 failures (0 unexpected) in 0.004 (0.006) seconds
+Test Suite 'All tests' passed at 2026-12-29 16:27:06.078.
+\t Executed 12 tests, with 0 failures (0 unexpected) in 0.004 (0.007) seconds
+"""
+SWIFT_CORE_BUNDLE = """Test Suite 'All tests' started at 2026-12-29 16:27:06.161.
+Test Suite 'Switcher3wCoreTests.xctest' passed at 2026-12-29 16:27:26.130.
+\t Executed 242 tests, with 1 test skipped and 0 failures (0 unexpected) in 19.943 (19.968) seconds
+Test Suite 'All tests' passed at 2026-12-29 16:27:26.131.
+\t Executed 242 tests, with 1 test skipped and 0 failures (0 unexpected) in 19.943 (19.969) seconds
+"""
+SWIFT_CORE_STARTED = """Test Suite 'All tests' started at 2026-12-29 16:27:06.161.
+Test Suite 'TypoGuardTests' passed at 2026-12-29 16:27:07.000.
+\t Executed 9 tests, with 0 failures (0 unexpected) in 0.020 (0.020) seconds
+"""
 DOTNET_PASSED = "Passed!  - Failed:     0, Passed:   359, Skipped:     0, Total:   359, Duration: 13 s"
 DOTNET_FAILED = "Failed!  - Failed:     2, Passed:   357, Skipped:     0, Total:   359, Duration: 13 s"
 
@@ -79,6 +96,12 @@ class HookCase(unittest.TestCase):
 
 
 class RecordTests(HookCase):
+    def setUp(self):
+        super().setUp()
+        # A root of its own, with no Package.swift unless a test writes one: the repository's own
+        # declares the real number of test bundles, which the fixtures here do not all have.
+        self.env["SWITCHER3W_HOOK_ROOT"] = self.tmp
+
     def ran(self, command, output):
         self.run_hook("record_tests.py", {"tool_input": {"command": command},
                                           "tool_response": {"stdout": output, "stderr": ""}})
@@ -164,6 +187,28 @@ class RecordTests(HookCase):
     def test_zero_tests_is_not_a_pass(self):
         self.assertIsNone(record_tests.swift_pass(
             "Test Suite 'All tests' passed at x.\n\t Executed 0 tests, with 0 failures (0 unexpected)"))
+
+    def test_every_bundle_is_summed(self):
+        self.assertEqual(record_tests.swift_pass(SWIFT_LICENCE_BUNDLE + SWIFT_CORE_BUNDLE, bundles=2),
+                         "Executed 254 tests, with 1 test skipped and 0 failures (All tests, 2 bundles: 12 + 242)")
+
+    def test_the_first_bundle_alone_is_not_the_suite(self):
+        # The 12 licence tests passed and the core bundle never reported: cut off, or crashed.
+        self.assertIsNone(record_tests.swift_pass(SWIFT_LICENCE_BUNDLE, bundles=2))
+        self.assertIsNone(record_tests.swift_pass(SWIFT_LICENCE_BUNDLE + SWIFT_CORE_STARTED, bundles=2))
+        self.assertIsNone(record_tests.swift_pass(
+            SWIFT_LICENCE_BUNDLE + SWIFT_CORE_STARTED + "error: Exited with signal code 11\n", bundles=2))
+
+    def test_a_later_bundle_failing_is_not_stamped(self):
+        self.assertIsNone(record_tests.swift_pass(SWIFT_LICENCE_BUNDLE + SWIFT_FAILED, bundles=2))
+
+    def test_the_bundle_count_comes_from_package_swift(self):
+        with open(os.path.join(self.tmp, "Package.swift"), "w") as f:
+            f.write('.testTarget(name: "A")\n.testTarget(name: "B")\n')
+        self.ran("swift test", SWIFT_LICENCE_BUNDLE)
+        self.assertIsNone(self.state_file("tests-swift.ok"))
+        self.ran("swift test", SWIFT_LICENCE_BUNDLE + SWIFT_CORE_BUNDLE)
+        self.assertIn("254 tests", self.state_file("tests-swift.ok"))
 
     def test_a_crash_is_logged_and_does_not_fail_the_command(self):
         self.run_hook("record_tests.py", None, raw="not json")

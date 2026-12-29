@@ -21,7 +21,7 @@ import os
 import re
 import sys
 
-from _common import STATE, log, now, program, segments, started
+from _common import ROOT, STATE, log, now, program, segments, started
 
 HOOK = "record_tests"
 PARTIAL = ("--filter", "--skip", "--list-tests", "-l", "-t", "--no-build")
@@ -69,18 +69,43 @@ def runs_suite(command, name):
                for words in segments(command))
 
 
-def swift_pass(out):
-    """The total line of a fully passing `swift test`, or None.
+def swift_bundles_declared():
+    """How many test bundles `swift test` should report: the `.testTarget(` entries in Package.swift.
 
-    The count is the one printed directly under `Test Suite 'All tests' passed`, not the first
-    or the last `Executed` line in the output: the first is a sub-suite, and the last can be
-    anything the same command printed afterwards.
+    1 when Package.swift cannot be read (the hook's own tests run without one), which is the
+    old single-bundle rule.
     """
-    if re.search(r"with [1-9]\d* failures?|Test Suite '[^']*' failed|error: fatalError", out):
+    try:
+        with open(os.path.join(ROOT, "Package.swift")) as f:
+            return max(1, len(re.findall(r"\.testTarget\(", f.read())))
+    except OSError:
+        return 1
+
+
+def swift_pass(out, bundles=None):
+    """The summed total of a fully passing `swift test`, or None.
+
+    `swift test` runs each test bundle on its own and prints a `Test Suite 'All tests'` block for
+    each (two since December 2026: the licence tests, then the core). Every block that started must
+    have passed, and there must be at least as many as Package.swift declares: taking the first
+    block alone stamped the 12 licence tests as the whole suite, and a core bundle that crashed or
+    was cut off by `| head` after it would have left the stamp in place. The count of each is the
+    one printed directly under its `passed` line, not the first or the last `Executed` line.
+    """
+    if re.search(r"with [1-9]\d* failures?|Test Suite '[^']*' failed|error: fatalError|error: Exited with", out):
         return None
-    total = re.search(r"Test Suite 'All tests' passed[^\n]*\n\s*"
-                      r"(Executed [1-9]\d* tests?, with (?:\d+ tests? skipped and )?0 failures)", out)
-    return total.group(1) + " (All tests)" if total else None
+    started = len(re.findall(r"Test Suite 'All tests' started", out))
+    totals = re.findall(r"Test Suite 'All tests' passed[^\n]*\n\s*"
+                        r"Executed ([1-9]\d*) tests?, with (?:(\d+) tests? skipped and )?0 failures", out)
+    expected = swift_bundles_declared() if bundles is None else bundles
+    if not totals or len(totals) < expected or (started and len(totals) != started):
+        return None
+    tests = sum(int(t) for t, _ in totals)
+    skipped = sum(int(k or 0) for _, k in totals)
+    skip = "with %d test%s skipped and " % (skipped, "" if skipped == 1 else "s") if skipped else "with "
+    parts = " + ".join(t for t, _ in totals)
+    where = "All tests" if len(totals) == 1 else "All tests, %d bundles: %s" % (len(totals), parts)
+    return "Executed %d tests, %s0 failures (%s)" % (tests, skip, where)
 
 
 def dotnet_pass(out):
