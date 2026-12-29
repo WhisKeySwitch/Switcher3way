@@ -38,6 +38,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, @preconcurrency UNUser
 #if SWITCHER_APPSTORE
     private let purchaseWindow = PurchaseWindowController()
 #endif
+#if SWITCHER_TRIAL
+    private let licenceWindow = LicenceWindowController()
+#endif
     private let perAppLayoutManager = PerAppLayoutManager()
     private var iconRefreshTimer: Timer?
     private var pauseTimer: Timer?         // auto-resume when the timed pause expires (W4)
@@ -1396,7 +1399,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, @preconcurrency UNUser
                              .font: NSFont.menuFont(ofSize: 0)])
             menu.addItem(item)
             addPurchaseItems(to: menu)
-        case .purchased, .unknown:
+        case .purchased:
+#if SWITCHER_TRIAL
+            let licensed = Purchases.shared.licence?.email.map { "Licensed to \($0)" } ?? "Licensed"
+            let item = NSMenuItem(title: licensed, action: nil, keyEquivalent: "")
+            item.isEnabled = false
+            menu.addItem(item)
+#endif
+        case .unknown:
             break
         }
 #endif
@@ -1749,11 +1759,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, @preconcurrency UNUser
         purchaseWindow.show()
     }
 #elseif SWITCHER_TRIAL
-    /// One entry that opens the page to buy from. Nothing can be bought inside this build.
+    /// The page to buy from, and the window that takes the key the purchase sends back.
     private func addPurchaseItems(to menu: NSMenu) {
         let item = NSMenuItem(title: L10n.purchaseBuy, action: #selector(openBuyPage), keyEquivalent: "")
         item.target = self
         menu.addItem(item)
+        let enter = NSMenuItem(title: "Enter Licence Key…", action: #selector(showLicenceWindow), keyEquivalent: "")
+        enter.target = self
+        menu.addItem(enter)
+    }
+
+    @objc private func showLicenceWindow() {
+        licenceWindow.show()
     }
 
     @objc private func openBuyPage() {
