@@ -434,7 +434,7 @@ when it is on, because the watch starts only if debug logging was on when monito
 
 - **macOS, unreleased: a licence key unlocks the trial build** (29 December 2026,
   `openspec/changes/unlock-the-trial-with-a-licence-key`). Paddle sells the Mac licence from
-  ironmade.site (one-time $14.99; sandbox only so far, `WhisKeySwitch/ironmade-site` PRs #1 and #2),
+  ironmade.site (one-time $14.99; live since 31 December 2026, `WhisKeySwitch/ironmade-site` PRs #1 and #2),
   and the licence Worker at `licence.ironmade.site` issues `S3W1-<base64url JSON>.<Ed25519 signature>`.
   The trial build takes it from "Enter Licence Key…" beside Buy, checks it **offline** with
   `Switcher3wLicence` (a new library target, Foundation and CryptoKit, kept out of the detection
@@ -452,11 +452,32 @@ when it is on, because the watch starts only if debug logging was on when monito
   app: a sandbox build took the user's own sandbox purchase key, converted, kept it across a
   relaunch, and gave the not-a-key and not-valid messages; a build without the flag refused the
   same stored key. The live key is checked only by its bytes (the app's constant, `public-key-live.txt`
-  and the private key agree) and by a key the live Worker issued verifying against it; **no live
-  key has been entered in the app**, since one for a made-up purchase would unlock any copy and the
-  repository is public. **Not done:** a real purchase, entering a key after the trial has expired in
+  and the private key agree) and by a key the live Worker issued verifying against it; no live key made for a test is entered,
+  since one for a made-up purchase would unlock any copy and the repository is public. The first
+  real purchase (31 December, the 1.8.1-trial entry below) unlocked the published app. **Not done:**
+  entering a key after the trial has expired in
   the app (the path is the same), a wrapped key typed into the app, and the direct and App Store
   builds are unaffected by design.
+
+- **macOS 1.8.1-trial, published 31 December 2026 as a pre-release: the trial a licence unlocks.**
+  `v1.8.1-trial` on `switcher3way-releases`, one asset `Switcher3way-1.8.1-trial.dmg` (SHA-256
+  `52260364…5138ad`), built from `3051e67` (#207) by hand: `REQUIRE_DEVELOPER_ID=1 bash build_app.sh
+  --trial` with `version.json` set to 1.8.1 build 67 for the build only and restored after (the repo's
+  file still describes the direct 1.8.0 release), then the app notarized and stapled, a plain image with
+  an Applications link, the image signed, notarized and stapled. Checked before upload: 1.8.1-trial
+  build 67, x86_64 + arm64, live licence key 2 copies, sandbox key 0, trial clock present, no updater,
+  Developer ID (KRLH2MYRS7), the app in the image the same CDHash. Read back anonymously: the checksum
+  matches, Gatekeeper `Notarized Developer ID`, `releases/latest` still `v1.8.0`. Published after
+  Paddle completed business verification and approved ironmade.site (31 December). The same day
+  ironmade-site PRs #1 and #2 were merged and deployed: the Buy button opens a **live** Paddle
+  checkout (`public/assets/checkout.js`: live token and price everywhere except a localhost preview, which
+  uses the sandbox), and Download links this image. **One real purchase, by the maintainer:** the
+  1.8.1 trial downloaded from the site, a licence bought with Google Pay (Paddle charged it in UAH,
+  679.99 including 113.33 VAT, not the $14.99 the site shows), the webhook delivered on the first
+  attempt through the Paddle address check, the key issued 0.5 s after billing and emailed 1.1 s
+  later, valid against the live public key, and the app's menu showing "Licensed to …" (seen by the
+  maintainer). Refunded the same day (full, pending Paddle's approval). **Not done:** the key entered
+  after the trial has expired, and the price buyers outside the US are shown.
 
 - **macOS 1.8.0-trial, published 27 December 2026 as a pre-release: a 14-day trial build**
   (#201). The maintainer does not want the Mac build handed out free while the App Store has
