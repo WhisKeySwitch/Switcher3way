@@ -434,7 +434,7 @@ when it is on, because the watch starts only if debug logging was on when monito
 
 - **macOS, unreleased: a licence key unlocks the trial build** (29 December 2026,
   `openspec/changes/unlock-the-trial-with-a-licence-key`). Paddle sells the Mac licence from
-  ironmade.site (one-time $14.99; sandbox only so far, `WhisKeySwitch/ironmade-site` PRs #1 and #2),
+  ironmade.site (one-time $14.99; live since 31 December 2026, `WhisKeySwitch/ironmade-site` PRs #1 and #2),
   and the licence Worker at `licence.ironmade.site` issues `S3W1-<base64url JSON>.<Ed25519 signature>`.
   The trial build takes it from "Enter Licence Key…" beside Buy, checks it **offline** with
   `Switcher3wLicence` (a new library target, Foundation and CryptoKit, kept out of the detection
@@ -467,9 +467,16 @@ when it is on, because the watch starts only if debug logging was on when monito
   build 67, x86_64 + arm64, live licence key 2 copies, sandbox key 0, trial clock present, no updater,
   Developer ID (KRLH2MYRS7), the app in the image the same CDHash. Read back anonymously: the checksum
   matches, Gatekeeper `Notarized Developer ID`, `releases/latest` still `v1.8.0`. Published after
-  Paddle completed business verification and approved ironmade.site (31 December). **Not done:** the
-  published image installed or run, a licence key entered in it, and the site's Download and Buy
-  buttons (ironmade-site PRs #1 and #2; the live site still links the 1.8.0 trial, which no key unlocks).
+  Paddle completed business verification and approved ironmade.site (31 December). The same day
+  ironmade-site PRs #1 and #2 were merged and deployed: the Buy button opens a **live** Paddle
+  checkout (`assets/checkout.js`: live token and price everywhere except a localhost preview, which
+  uses the sandbox), and Download links this image. **One real purchase, by the maintainer:** the
+  1.8.1 trial downloaded from the site, a licence bought with Google Pay (Paddle charged it in UAH,
+  679.99 including 113.33 VAT, not the $14.99 the site shows), the webhook delivered on the first
+  attempt through the Paddle address check, the key issued 0.5 s after billing and emailed 1.1 s
+  later, valid against the live public key, and the app's menu showing "Licensed to …" (seen by the
+  maintainer). Refunded the same day (full, pending Paddle's approval). **Not done:** the key entered
+  after the trial has expired, and the price buyers outside the US are shown.
 
 - **macOS 1.8.0-trial, published 27 December 2026 as a pre-release: a 14-day trial build**
   (#201). The maintainer does not want the Mac build handed out free while the App Store has
