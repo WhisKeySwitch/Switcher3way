@@ -458,6 +458,19 @@ when it is on, because the watch starts only if debug logging was on when monito
   the app (the path is the same), a wrapped key typed into the app, and the direct and App Store
   builds are unaffected by design.
 
+- **macOS 1.8.1-trial, published 31 December 2026 as a pre-release: the trial a licence unlocks.**
+  `v1.8.1-trial` on `switcher3way-releases`, one asset `Switcher3way-1.8.1-trial.dmg` (SHA-256
+  `52260364…5138ad`), built from `3051e67` (#207) by hand: `REQUIRE_DEVELOPER_ID=1 bash build_app.sh
+  --trial` with `version.json` set to 1.8.1 build 67 for the build only and restored after (the repo's
+  file still describes the direct 1.8.0 release), then the app notarized and stapled, a plain image with
+  an Applications link, the image signed, notarized and stapled. Checked before upload: 1.8.1-trial
+  build 67, x86_64 + arm64, live licence key 2 copies, sandbox key 0, trial clock present, no updater,
+  Developer ID (KRLH2MYRS7), the app in the image the same CDHash. Read back anonymously: the checksum
+  matches, Gatekeeper `Notarized Developer ID`, `releases/latest` still `v1.8.0`. Published after
+  Paddle completed business verification and approved ironmade.site (31 December). **Not done:** the
+  published image installed or run, a licence key entered in it, and the site's Download and Buy
+  buttons (ironmade-site PRs #1 and #2; the live site still links the 1.8.0 trial, which no key unlocks).
+
 - **macOS 1.8.0-trial, published 27 December 2026 as a pre-release: a 14-day trial build**
   (#201). The maintainer does not want the Mac build handed out free while the App Store has
   refused it and there is no other way to sell it. `bash build_app.sh --trial` builds the
