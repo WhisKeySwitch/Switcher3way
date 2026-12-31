@@ -441,7 +441,9 @@ when it is on, because the watch starts only if debug logging was on when monito
   core; 12 tests), keeps it in the keychain (`site.ironmade.switcher3way.licence`, defaults
   `com.switcher3w.licenceKey`) and checks it again every launch; a valid key is `.purchased` and
   the menu says "Licensed to …". **Which public keys a build trusts is compile-time**
-  (`TrustedLicenceKeys`): **no live key exists yet, so a published build cannot be unlocked**; the
+  (`TrustedLicenceKeys`): every trial build trusts the **live** key (31 December 2026; private half
+  `~/.ironmade/licence-signing-live.pem`, held by the live Worker), and `build_app.sh` refuses a
+  trial binary without it and a direct or App Store binary with it; the
   Paddle-sandbox key, under which anyone "buys" with a test card, only with
   `SWITCHER_LICENCE_SANDBOX=1 bash build_app.sh --trial`, which marks the version
   `-trial-sandbox`. **Never publish a `-sandbox` build.** The sandbox private key is
@@ -449,7 +451,10 @@ when it is on, because the watch starts only if debug logging was on when monito
   now runs two bundles (licence 12, core 242) and prints an `All tests` line for each. Seen in the
   app: a sandbox build took the user's own sandbox purchase key, converted, kept it across a
   relaunch, and gave the not-a-key and not-valid messages; a build without the flag refused the
-  same stored key. **Not done:** the live key pair, entering a key after the trial has expired in
+  same stored key. The live key is checked only by its bytes (the app's constant, `public-key-live.txt`
+  and the private key agree) and by a key the live Worker issued verifying against it; **no live
+  key has been entered in the app**, since one for a made-up purchase would unlock any copy and the
+  repository is public. **Not done:** a real purchase, entering a key after the trial has expired in
   the app (the path is the same), a wrapped key typed into the app, and the direct and App Store
   builds are unaffected by design.
 

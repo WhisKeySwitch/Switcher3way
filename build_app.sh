@@ -120,10 +120,12 @@ echo "→ Universal OK: $ARCHS"
 BIN="$APP_BUNDLE/Contents/MacOS/$APP_NAME"
 has() { strings - "$BIN" | grep -q -- "$1"; }
 SANDBOX_KEY="btWc/4ZO4+46uB6ShECrcJblUjRYrSHmhjpXByx3D3o="   # TrustedLicenceKeys.sandbox
+LIVE_KEY="iJMYyCilU6yNCmU/Ld0UjdV58+QMttvmWI3D1EhJjNg="      # TrustedLicenceKeys.live
 fail_flavour() { echo "ERROR: the binary is not a $FLAVOUR build: $1. Nothing packaged."; rm -rf "$APP_BUNDLE"; exit 1; }
 case "$FLAVOUR" in
     trial)
         has directtrial || fail_flavour "no trial clock"
+        has "$LIVE_KEY" || fail_flavour "it does not trust the live licence key, so a bought key would not unlock it"
         has switcher3way-releases && fail_flavour "it contains the updater"
         if has "$SANDBOX_KEY"; then
             [ "${SWITCHER_LICENCE_SANDBOX:-0}" = "1" ] || fail_flavour "it trusts SANDBOX licence keys, which were not asked for"
@@ -135,11 +137,13 @@ case "$FLAVOUR" in
         has switcher3way-releases || fail_flavour "no updater"
         has directtrial && fail_flavour "it contains the trial clock"
         has "$SANDBOX_KEY" && fail_flavour "it trusts SANDBOX licence keys"
+        has "$LIVE_KEY" && fail_flavour "it contains the licence check, which only the trial has"
         ;;
     appstore)
         otool -L "$BIN" | grep -q StoreKit || fail_flavour "it does not link StoreKit"
         has switcher3way-releases && fail_flavour "it contains the updater"
         has "$SANDBOX_KEY" && fail_flavour "it trusts SANDBOX licence keys"
+        has "$LIVE_KEY" && fail_flavour "it contains the licence check, which only the trial has"
         ;;
 esac
 echo "→ Flavour OK: $FLAVOUR$( [ "${SWITCHER_LICENCE_SANDBOX:-0}" = "1" ] && echo ", trusts SANDBOX licence keys" )"

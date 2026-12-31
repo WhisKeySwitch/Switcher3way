@@ -7,9 +7,10 @@ import Switcher3wLicence
 /// a setting or a defaults value that chose the keys would let anyone trust the sandbox, where a
 /// "purchase" takes a test card.
 enum TrustedLicenceKeys {
-    /// The live seller key. None yet: until the live pair exists, a published build cannot be
-    /// unlocked, which is right. Add the raw 32-byte key (base64) here before selling.
-    static let live: [Data] = []
+    /// The live seller key, `licence/public-key-live.txt` in ironmade-site: the licence Worker at
+    /// licence.ironmade.site signs every key sold through live Paddle with its private half.
+    /// `build_app.sh` checks every trial binary for this string.
+    static let live: [Data] = [Data(base64Encoded: "iJMYyCilU6yNCmU/Ld0UjdV58+QMttvmWI3D1EhJjNg=")!]
 
 #if SWITCHER_LICENCE_SANDBOX
     /// Paddle sandbox, `licence/public-key-sandbox.txt` in ironmade-site. Compiled only into a
