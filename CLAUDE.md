@@ -432,7 +432,7 @@ when it is on, because the watch starts only if debug logging was on when monito
 
 ## Current state
 
-- **macOS, unreleased: a licence key unlocks the trial build** (29 December 2026,
+- **macOS, released in 1.8.1-trial: a licence key unlocks the trial build** (29 December 2026,
   `openspec/changes/unlock-the-trial-with-a-licence-key`). Paddle sells the Mac licence from
   ironmade.site (one-time $14.99; live since 31 December 2026, `WhisKeySwitch/ironmade-site` PRs #1 and #2),
   and the licence Worker at `licence.ironmade.site` issues `S3W1-<base64url JSON>.<Ed25519 signature>`.
