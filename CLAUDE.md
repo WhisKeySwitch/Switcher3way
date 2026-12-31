@@ -452,9 +452,10 @@ when it is on, because the watch starts only if debug logging was on when monito
   app: a sandbox build took the user's own sandbox purchase key, converted, kept it across a
   relaunch, and gave the not-a-key and not-valid messages; a build without the flag refused the
   same stored key. The live key is checked only by its bytes (the app's constant, `public-key-live.txt`
-  and the private key agree) and by a key the live Worker issued verifying against it; **no live
-  key has been entered in the app**, since one for a made-up purchase would unlock any copy and the
-  repository is public. **Not done:** a real purchase, entering a key after the trial has expired in
+  and the private key agree) and by a key the live Worker issued verifying against it; no live key made for a test is entered,
+  since one for a made-up purchase would unlock any copy and the repository is public. The first
+  real purchase (31 December, the 1.8.1-trial entry below) unlocked the published app. **Not done:**
+  entering a key after the trial has expired in
   the app (the path is the same), a wrapped key typed into the app, and the direct and App Store
   builds are unaffected by design.
 
@@ -469,7 +470,7 @@ when it is on, because the watch starts only if debug logging was on when monito
   matches, Gatekeeper `Notarized Developer ID`, `releases/latest` still `v1.8.0`. Published after
   Paddle completed business verification and approved ironmade.site (31 December). The same day
   ironmade-site PRs #1 and #2 were merged and deployed: the Buy button opens a **live** Paddle
-  checkout (`assets/checkout.js`: live token and price everywhere except a localhost preview, which
+  checkout (`public/assets/checkout.js`: live token and price everywhere except a localhost preview, which
   uses the sandbox), and Download links this image. **One real purchase, by the maintainer:** the
   1.8.1 trial downloaded from the site, a licence bought with Google Pay (Paddle charged it in UAH,
   679.99 including 113.33 VAT, not the $14.99 the site shows), the webhook delivered on the first
