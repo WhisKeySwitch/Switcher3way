@@ -525,7 +525,7 @@ when it is on, because the watch starts only if debug logging was on when monito
   suggestion is a licence key signed by the seller and checked offline with a public key. The free 1.8.0 image is still downloadable from
   the same releases page, and has to stay there for the updater.
 
-- **Windows 0.10.1, not submitted: the first word of a sentence in Word** (27 December 2026,
+- **Windows 0.10.1, live on the Store: the first word of a sentence in Word** (27 December 2026,
   `openspec/changes/accept-word-capitalising-the-rewrite`). A one-star Store review of
   0.10.0 says the app does not work in Word and slows manual layout switching. Both reproduced on
   the Store 0.10.0.0 and on a test package from `main`, by scripted keys in a blank Word document;
@@ -561,7 +561,7 @@ when it is on, because the watch starts only if debug logging was on when monito
   user typed, so the caret count came out one too many. Its rate on 0.10.0 is not measured. The
   earlier "hangs" review of 0.8.1 may be the 1.5 s hold; nothing ties them together.
 
-- **Both ports, unreleased: a word real in Ukrainian and Russian follows the phrase** (26 December
+- **Both ports, live in Windows 0.10.1, unreleased on macOS: a word real in Ukrainian and Russian follows the phrase** (26 December
   2026, branch `measure-sibling-pairs`, `openspec/changes/ukrainian-on-the-russian-layout`). From a
   field report on 1.8.0: `так, обламала мены прогулянку лысом` (Ukrainian typed on the Russian
   layout) stayed as typed, because `мены` and `лысом` are real Russian words and locked the phrase.
@@ -603,14 +603,20 @@ when it is on, because the watch starts only if debug logging was on when monito
   one trigger tap undoing each, and the two phrases that must stay (task 5.4; no log kept).
   **Not done:** a browser.
 
-- **Windows 0.10.1, built 26 December 2026 and rebuilt 27 December with the Word fix, not
-  submitted.** The first Windows build of the sibling-pair rule and of the Word fix (the two
+- **Windows 0.10.1, built 26 December 2026 and rebuilt 27 December with the Word fix, live on
+  the Store** (on the maintainer's word, 2 January 2027). The development machine held a
+  Store-signed 0.10.1.0 from 27 December 2026, 15:48; its `Switcher3way.Core.dll` contains
+  `TailAsTyped`, so it carries the Word fix. **Its binaries are not the ones in the package left
+  in `windows/dist`** (rebuilt at 13:55 that day from merged `main`): three files compared, three
+  differ. The likely source is the build made from the branch before the merge, which was
+  overwritten and cannot be compared; the only source difference would be #199, comments only.
+  The first Windows build of the sibling-pair rule and of the Word fix (the two
   entries above), and the first whose Help describes Enter and Tab; no other code over 0.10.0. The four guides again give one path, "Settings → Exceptions", and five tabs
   for both platforms (the Windows exception had come back with #182), and the Bulgarian guide's
   Settings reference has an Exceptions entry. Store package of 27 December read back from the artifact as
-  0.10.1.0; the 26 December file was overwritten and was never submitted. On test package 0.10.1.1, beside the sibling cases: lone letters after an English
-  word 3 of 3, Enter 27 of 27, in Notepad. Not done: the Store package itself installed, the App
-  Certification Kit, Tab rerun, and the what's-new text in uk/ru/bg read by anyone else.
+  0.10.1.0; the 26 December file was overwritten, and is not what is live, since it had no Word fix. On test package 0.10.1.1, beside the sibling cases: lone letters after an English
+  word 3 of 3, Enter 27 of 27, in Notepad. Not done: the Store build typed into (its binaries were read, nothing was typed),
+  the App Certification Kit, Tab rerun, and the what's-new text in uk/ru/bg read by anyone else.
 
 - **macOS 1.8.0, released 25 December 2026: a word sent with Enter or ended with Tab.** Carries
   the Enter and Tab holds with their two Settings switches and the Exceptions tab (#182, entry
