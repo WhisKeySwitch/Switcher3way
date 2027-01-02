@@ -432,6 +432,27 @@ when it is on, because the watch starts only if debug logging was on when monito
 
 ## Current state
 
+- **Windows, unreleased: Caps Lock is read as a state** (2 January 2027,
+  `openspec/changes/read-caps-lock-as-a-toggle`). A user of the Store 0.10.1.0 reported that a word
+  typed quickly with Shift gets a second capital when converted (`Ghbdtn` to `ПРивет`) and that the
+  two-capitals correction does nothing; their log had a word kept as "Caps Lock is on" with the
+  lock off. **The cause is on every machine.** `KeyboardMonitor` read the lock with
+  `GetAsyncKeyState(VK_CAPITAL) & 1`, whose low bit means "pressed since the last call": measured
+  in a hook over 18 keys, it was set for exactly one key after any Caps Lock press, on or off, and
+  never otherwise, while `GetKeyState(VK_CAPITAL) & 1` was right on all 18. A key with the bit is
+  rendered as under Caps Lock and puts the whole word under the Caps Lock rules (no second capital
+  lowered, capital checks skipped, correction refused). **On the Store 0.10.1.0, scripted keys in
+  Notepad, 14 of 15 wrong:** after Caps Lock on and off, `Ghbdtn` gave `привет` and `ПРивет` on the
+  Russian layout stayed; with Caps Lock on, `GHBDTN` was rewritten as `Привет` and `NFR GHBDTN` as
+  `Так привет`. On the reporter's machine (Windows 11 Home 26H2) the same bit comes up for the key
+  after Shift is released; why is not known, and Shift timing here was right 40 of 40 on the Store
+  build. **The fix** is the one call. **After, on test package 0.10.1.5:** the Caps Lock cases 15
+  of 15, Shift timing 40 of 40, Notepad Enter 27 of 27; 413 tests, none added, since the reading
+  is outside the core. **Not done:** the reporter's machine, anything outside Notepad or by hand,
+  a release. macOS was not examined. **A Caps Lock test needs a word typed after the lock is
+  switched off as well as words typed under it, and more than one word under it**: the old reading
+  was right only for a word with no Caps Lock press before it.
+
 - **macOS, released in 1.8.1-trial: a licence key unlocks the trial build** (29 December 2026,
   `openspec/changes/unlock-the-trial-with-a-licence-key`). Paddle sells the Mac licence from
   ironmade.site (one-time $14.99; live since 31 December 2026, `WhisKeySwitch/ironmade-site` PRs #1 and #2),
