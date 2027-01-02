@@ -432,7 +432,15 @@ when it is on, because the watch starts only if debug logging was on when monito
 
 ## Current state
 
-- **Windows, unreleased: Caps Lock is read as a state** (2 January 2027,
+- **Windows 0.10.2, built 2 January 2027, not submitted.** The Caps Lock fix (entry below) and
+  nothing else over 0.10.1. Store package read back from the artifact as 0.10.2.0, and its main
+  binary holds the `GetKeyState` import; 413 tests. What's-new in en/uk/ru/bg says capitals after
+  Caps Lock and words typed under it are right; it does not say the after-Shift case is fixed,
+  because the reporter has not confirmed it. Not done: this package installed or typed into (the
+  cases were run on test package 0.10.1.5, the same two changed lines), the App Certification
+  Kit, the uk/ru/bg wording read by anyone else.
+
+- **Windows 0.10.2, built, not submitted: Caps Lock is read as a state** (2 January 2027,
   `openspec/changes/read-caps-lock-as-a-toggle`). A user of the Store 0.10.1.0 reported that a word
   typed quickly with Shift gets a second capital when converted (`Ghbdtn` to `ПРивет`) and that the
   two-capitals correction does nothing; their log had a word kept as "Caps Lock is on" with the
@@ -448,8 +456,8 @@ when it is on, because the watch starts only if debug logging was on when monito
   after Shift is released; why is not known, and Shift timing here was right 40 of 40 on the Store
   build. **The fix** is the one call. **After, on test package 0.10.1.5:** the Caps Lock cases 15
   of 15, Shift timing 40 of 40, Notepad Enter 27 of 27; 413 tests, none added, since the reading
-  is outside the core. **Not done:** the reporter's machine, anything outside Notepad or by hand,
-  a release. macOS was not examined. **A Caps Lock test needs a word typed after the lock is
+  is outside the core. **Not done:** the reporter's machine, anything outside Notepad or by hand.
+  macOS was not examined. **A Caps Lock test needs a word typed after the lock is
   switched off as well as words typed under it, and more than one word under it**: the old reading
   was right only for a word with no Caps Lock press before it.
 
