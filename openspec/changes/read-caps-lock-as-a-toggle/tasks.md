@@ -32,4 +32,6 @@
 
 - [ ] 4.1 The reporter's machine. The Shift symptom occurs only there.
 - [ ] 4.2 Anything outside Notepad, and anything by hand.
-- [ ] 4.3 A release: no version, what's-new text or Store package.
+- [x] 4.3 A release: Windows 0.10.2, built 2 January 2027 (#212). Store package read back as
+      0.10.2.0 with the `GetKeyState` import in its main binary; submitted the same day, on the
+      maintainer's word. The package itself was not installed or typed into.

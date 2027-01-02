@@ -432,7 +432,8 @@ when it is on, because the watch starts only if debug logging was on when monito
 
 ## Current state
 
-- **Windows 0.10.2, built 2 January 2027, not submitted.** The Caps Lock fix (entry below) and
+- **Windows 0.10.2, built and submitted 2 January 2027; in Store certification** (on the
+  maintainer's word, not read back from the Store here). The Caps Lock fix (entry below) and
   nothing else over 0.10.1. Store package read back from the artifact as 0.10.2.0, and its main
   binary holds the `GetKeyState` import; 413 tests. What's-new in en/uk/ru/bg says capitals after
   Caps Lock and words typed under it are right; it does not say the after-Shift case is fixed,
@@ -440,7 +441,7 @@ when it is on, because the watch starts only if debug logging was on when monito
   cases were run on test package 0.10.1.5, the same two changed lines), the App Certification
   Kit, the uk/ru/bg wording read by anyone else.
 
-- **Windows 0.10.2, built, not submitted: Caps Lock is read as a state** (2 January 2027,
+- **Windows 0.10.2, in Store certification: Caps Lock is read as a state** (2 January 2027,
   `openspec/changes/read-caps-lock-as-a-toggle`). A user of the Store 0.10.1.0 reported that a word
   typed quickly with Shift gets a second capital when converted (`Ghbdtn` to `ПРивет`) and that the
   two-capitals correction does nothing; their log had a word kept as "Caps Lock is on" with the
