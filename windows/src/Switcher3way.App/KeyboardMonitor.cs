@@ -506,7 +506,14 @@ internal sealed class KeyboardMonitor
             case KeyKind.Letter:
             case KeyKind.Character:
                 bool shift = (Native.GetAsyncKeyState((int)Native.VK_SHIFT) & 0x8000) != 0;
-                bool caps = (Native.GetAsyncKeyState((int)Native.VK_CAPITAL) & 0x0001) != 0;
+                // GetKeyState, not GetAsyncKeyState: only the first reports whether Caps Lock is on.
+                // The low bit of GetAsyncKeyState means "pressed since the last call", so it was set
+                // for exactly one key after any Caps Lock press, on or off, and never otherwise
+                // (measured January 2027, 18 keys). Under Caps Lock a wrong-layout "GHBDTN" was
+                // rewritten as "Привет"; after switching it off the next word lost its capital; and
+                // on one user's machine the bit came up after Shift, which refused the two-capitals
+                // correction as "Caps Lock is on".
+                bool caps = (Native.GetKeyState((int)Native.VK_CAPITAL) & 0x0001) != 0;
                 int n;
                 lock (_lock)
                 {
